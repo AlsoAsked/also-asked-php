@@ -1,0 +1,11 @@
+# PHPStan for the examples (plan section 2.17), with the SDK's settings, against examples/vendor: the SDK through
+# the path repository, plus Laravel. The deprecation rules catch framework APIs a newer release deprecates.
+includes:
+    - ../tools/phpstan-common.neon
+
+parameters:
+    paths:
+        - core
+        - webhooks
+    bootstrapFiles:
+        - vendor/autoload.php

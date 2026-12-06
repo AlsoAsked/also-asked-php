@@ -1,0 +1,6 @@
+# This repo's words, layered under conformance/shared/_typos.toml (plan section 4.7).
+[default.extend-words]
+# API region codes in src/Enum/Region.php: Bosnia and Herzegovina, Faroe Islands, Pitcairn.
+ba = "ba"
+fo = "fo"
+pn = "pn"

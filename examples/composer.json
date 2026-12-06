@@ -1,0 +1,38 @@
+{
+  "name": "alsoasked/also-asked-php-examples",
+  "description": "Examples for alsoasked/also-asked-php, type-checked against the SDK in CI on PHP 8.5",
+  "license": "MIT",
+  "type": "project",
+  "require": {
+    "php": "^8.5",
+    "alsoasked/also-asked-php": "^2.0@dev",
+    "guzzlehttp/guzzle": "^8.6",
+    "laravel/framework": "^13.44"
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "..",
+      "options": {
+        "symlink": true,
+        "versions": {
+          "alsoasked/also-asked-php": "2.0.x-dev"
+        }
+      }
+    }
+  ],
+  "autoload": {
+    "psr-4": {
+      "App\\": "webhooks/laravel/app/"
+    }
+  },
+  "config": {
+    "allow-plugins": {},
+    "policy": {
+      "cooldown": {
+        "period": "7 days"
+      }
+    },
+    "sort-packages": true
+  }
+}
