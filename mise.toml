@@ -1,0 +1,20 @@
+[settings]
+minimum_release_age = "7d"
+
+# BEGIN shared
+[tools]
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
+zizmor = "1.33.1"
+# END shared
+
+[tasks.lint]
+description = "Lint the workflows"
+run = [
+  'actionlint -shellcheck="$(mise which shellcheck)"',
+  "zizmor --offline .",
+]
+
+[tasks.check]
+description = "Run every check CI runs on a push"
+depends = ["lint"]
