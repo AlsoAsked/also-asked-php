@@ -1,7 +1,6 @@
 {
     "name": "alsoasked/also-asked-php",
     "description": "A PHP library for the AlsoAsked API",
-    "version": "1.2.0",
     "homepage": "https://alsoasked.com",
     "type": "library",
     "license": "MIT",

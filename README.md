@@ -1,5 +1,9 @@
 # AlsoAsked PHP Client
 
+> [!WARNING]
+> Version 1 of the AlsoAsked PHP client is no longer maintained and gets no fixes, security fixes included.
+> Version 2, built on the `main` branch, replaces it.
+
 <!-- focus: false -->
 ![AlsoAsked Logo](/assets/images/logo-blue.png)
 
