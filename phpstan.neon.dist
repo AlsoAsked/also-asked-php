@@ -1,0 +1,27 @@
+# PHPStan for src/, tests/ and tools/ (plan section 3). The examples have their own config, examples/phpstan.neon.dist.
+includes:
+    - tools/phpstan-common.neon
+
+parameters:
+    paths:
+        - src
+        - tests
+        - tools/src
+        - tools/generate-locales.php
+        - tools/surface.php
+        - .php-cs-fixer.dist.php
+        - composer-dependency-analyser.php
+    bootstrapFiles:
+        - vendor/autoload.php
+    ignoreErrors:
+        # Signature-only stub: the methods document what they will throw, but their bodies only call Stub::notImplemented().
+        # reportUnmatchedIgnoredErrors removes these entries for us once real bodies exist.
+        -
+            identifier: throws.unusedType
+            path: src/*
+        -
+            identifier: constructor.unusedParameter
+            path: src/AlsoAskedClient.php
+
+rules:
+    - AlsoAsked\Tooling\PHPStan\PublicDocSummaryRule

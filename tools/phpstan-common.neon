@@ -1,0 +1,36 @@
+# The PHPStan settings the SDK and the examples share (plan section 3): level 10 with bleedingEdge, every strict rule,
+# the deprecation and PHPUnit rules, checked exceptions, and no baseline.
+includes:
+    - vendor/phpstan/phpstan/conf/bleedingEdge.neon
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+    - vendor/phpstan/phpstan-deprecation-rules/rules.neon
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+    - vendor/phpstan/phpstan-phpunit/rules.neon
+
+parameters:
+    level: 10
+    phpVersion:
+        min: 80300
+        max: 80699
+    # Callers can pass wrong types, and the SDK checks them at runtime.
+    treatPhpDocTypesAsCertain: false
+    checkMissingOverrideMethodAttribute: true
+    checkUninitializedProperties: true
+    checkBenevolentUnionTypes: true
+    checkMissingCallableSignature: true
+    checkTooWideReturnTypesInProtectedAndPublicMethods: true
+    checkTooWideThrowTypesInProtectedAndPublicMethods: true
+    reportPossiblyNonexistentGeneralArrayOffset: true
+    reportPossiblyNonexistentConstantArrayOffset: true
+    reportAlwaysTrueInLastCondition: true
+    reportAnyTypeWideningInVarTag: true
+    reportUnmatchedIgnoredErrors: true
+    strictRules:
+        allRules: true
+    exceptions:
+        check:
+            missingCheckedExceptionInThrows: true
+            tooWideThrowType: true
+        uncheckedExceptionClasses:
+            - LogicException
+            - Error
