@@ -1,0 +1,3 @@
+[submodule "conformance"]
+	path = conformance
+	url = https://github.com/AlsoAsked/also-asked-sdk-conformance.git
