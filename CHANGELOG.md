@@ -19,6 +19,10 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   `AlsoAsked\Api\Client`, whose `create()` points to UPGRADE.md. Every other method throws a `LogicException` until it
   is implemented.
 - The `Language` and `Region` enums, generated from the contract's `locales.json` by `tools/generate-locales.php`.
+- The development tools, in `tools/` with their own lockfile under a 7-day Composer cooldown: PHPStan at level 10
+  with bleedingEdge, every strict rule, the deprecation and PHPUnit rules, checked exceptions and a rule that every
+  public symbol has a summary; php-cs-fixer; shipmonk/composer-dependency-analyser. `ci/run.sh` runs them, PHPUnit,
+  `composer validate --strict` and `composer audit` in a digest-pinned PHP 8.5 image, through `composer check`.
 
 ### Changed
 
