@@ -1,3 +1,10 @@
 /vendor/
-/.php-cs-fixer.cache
-/node_modules/
+/composer.lock
+/tools/vendor/
+/examples/vendor/
+/build/
+/.phpunit.cache/
+/.vale/styles/*
+!/.vale/styles/config/
+/.vale/styles/config/*
+!/.vale/styles/config/vocabularies/

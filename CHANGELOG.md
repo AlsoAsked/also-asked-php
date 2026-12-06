@@ -1,19 +1,39 @@
-# [1.1.0](https://github.com/AlsoAsked/also-asked-php/compare/v1.0.1...v1.1.0) (2023-09-06)
+# Changelog
 
+All notable changes to this package are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-### Features
+## [Unreleased]
 
-* add web credits and API credits to the account response ([7528ef3](https://github.com/AlsoAsked/also-asked-php/commit/7528ef3cb669530ea60b940eee688de798a62110))
+Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v1.1. The `1.x` branch keeps v1.
 
-## [1.0.1](https://github.com/AlsoAsked/also-asked-php/compare/v1.0.0...v1.0.1) (2023-08-24)
+### Removed
 
+- The generated v1 client from `main`: the Jane OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config
+  and the API specification submodule. They stay on the `1.x` branch.
 
-### Bug Fixes
+## [1.1.0] - 2023-09-06
 
-* update CHANGELOG.md [skip ci] ([179788c](https://github.com/AlsoAsked/also-asked-php/commit/179788c15b03c9240c255cb1af24ffaacc88999a))
+### Added
 
-# 1.0.0 (2023-08-24)
+- Web credits and API credits in the account response
+  ([7528ef3](https://github.com/AlsoAsked/also-asked-php/commit/7528ef3cb669530ea60b940eee688de798a62110)).
 
-### Features
+## [1.0.1] - 2023-08-24
 
-* initial release
+### Fixed
+
+- Update CHANGELOG.md
+  ([179788c](https://github.com/AlsoAsked/also-asked-php/commit/179788c15b03c9240c255cb1af24ffaacc88999a)).
+
+## [1.0.0] - 2023-08-24
+
+### Added
+
+- Initial release.
+
+[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/AlsoAsked/also-asked-php/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/AlsoAsked/also-asked-php/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/AlsoAsked/also-asked-php/releases/tag/v1.0.0
