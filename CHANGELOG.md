@@ -8,6 +8,12 @@ All notable changes to this package are documented in this file. The format is b
 
 Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v1.1. The `1.x` branch keeps v1.
 
+### Added
+
+- The SDK conformance contract as a git submodule at `conformance/` (commit a8d0825), with its shared
+  `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
+  `src/` and the docs out of the Composer dist.
+
 ### Removed
 
 - The generated v1 client from `main`: the Jane OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config
@@ -17,7 +23,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 ### Added
 
-- Web credits and API credits in the account response
+- Plan credits (`web_credits`) and pay-as-you-go credits (`api_credits`) in the account response
   ([7528ef3](https://github.com/AlsoAsked/also-asked-php/commit/7528ef3cb669530ea60b940eee688de798a62110)).
 
 ## [1.0.1] - 2023-08-24

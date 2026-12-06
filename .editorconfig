@@ -16,5 +16,6 @@ indent_size = 4
 indent_style = tab
 # END shared
 
-[{composer.json,composer.lock}]
+# Composer writes its lockfiles with 4 spaces; Biome formats composer.json with the shared 2.
+[composer.lock]
 indent_size = 4

@@ -1,6 +1,37 @@
 # BEGIN shared
 * text=auto eol=lf
+# Generated locale constants (plan section 2.4).
+**/locales_gen.go linguist-generated=true
+**/_locales.py linguist-generated=true
+**/locales.ts linguist-generated=true
+**/locales.rs linguist-generated=true
+**/Locales.cs linguist-generated=true
+**/Enum/Language.php linguist-generated=true
+**/Enum/Region.php linguist-generated=true
+*.snk binary
 *.png binary
 *.jpg binary
-*.snk binary
+*.gz binary
 # END shared
+# Kept out of the Composer dist (plan section 4.7): only src/, the licence and the docs ship.
+/.editorconfig export-ignore
+/.gitattributes export-ignore
+/.github/ export-ignore
+/.gitignore export-ignore
+/.gitmodules export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/.vale.ini export-ignore
+/.vale/ export-ignore
+/_typos.toml export-ignore
+/biome.json export-ignore
+/ci/ export-ignore
+/composer-dependency-analyser.php export-ignore
+/conformance export-ignore
+/CONTRIBUTING.md export-ignore
+/examples/ export-ignore
+/mise.lock export-ignore
+/mise.toml export-ignore
+/phpstan.neon.dist export-ignore
+/phpunit.xml.dist export-ignore
+/tests/ export-ignore
+/tools/ export-ignore
