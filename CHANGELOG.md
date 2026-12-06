@@ -25,6 +25,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   `composer validate --strict` and `composer audit` in a digest-pinned PHP 8.5 image, through `composer check`.
 - The names check: `tools/surface.php` lists the exported names with Reflection, skipping `@internal` symbols, for
   `conformance/tools/surface.py` to compare with the contract's names table.
+- The README draft, and the `quickstart`, `handle_errors` and Laravel webhook handler examples in `examples/`, its own
+  Composer project with Laravel 13, type-checked by PHPStan against the stub. The README's code blocks are copies of
+  the example regions.
 
 ### Changed
 
