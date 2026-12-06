@@ -13,6 +13,17 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The SDK conformance contract as a git submodule at `conformance/` (commit a8d0825), with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
+- A signature-only stub of the 2.0.0 public surface, for review before the contract freeze: `AlsoAskedClient`,
+  `SearchOptions`, `Webhooks`, `Testing\WebhookSigner`, the models in `AlsoAsked\Api\Model`, the enums and their
+  value objects in `AlsoAsked\Api\Enum`, the exceptions in `AlsoAsked\Api\Exception`, and the version 1
+  `AlsoAsked\Api\Client`, whose `create()` points to UPGRADE.md. Every other method throws a `LogicException` until it
+  is implemented.
+- The `Language` and `Region` enums, generated from the contract's `locales.json` by `tools/generate-locales.php`.
+
+### Changed
+
+- `composer.json` requires PHP 8.3, ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7 interfaces only, suggests
+  Guzzle or Symfony HttpClient, and has no `version` field.
 
 ### Removed
 
