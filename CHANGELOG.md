@@ -23,6 +23,8 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   with bleedingEdge, every strict rule, the deprecation and PHPUnit rules, checked exceptions and a rule that every
   public symbol has a summary; php-cs-fixer; shipmonk/composer-dependency-analyser. `ci/run.sh` runs them, PHPUnit,
   `composer validate --strict` and `composer audit` in a digest-pinned PHP 8.5 image, through `composer check`.
+- The names check: `tools/surface.php` lists the exported names with Reflection, skipping `@internal` symbols, for
+  `conformance/tools/surface.py` to compare with the contract's names table.
 
 ### Changed
 
