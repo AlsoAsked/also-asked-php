@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Model;
+
+use AlsoAsked\Api\Enum\LanguageValue;
+use AlsoAsked\Api\Enum\RegionValue;
+use AlsoAsked\Api\Enum\SearchStatusValue;
+use AlsoAsked\Api\Internal\Stub;
+
+/**
+ * A search with its terms and results, as getSearch(), performSearch(), startSearch() and webhook events return it.
+ *
+ * A deleted search has `deleted` true, its ID and timestamps, empty queries and null for the rest.
+ */
+final readonly class Search
+{
+    /**
+     * @internal
+     *
+     * @param list<Query> $queries
+     */
+    public function __construct(
+        /** The search ID. */
+        public string $id,
+        /** The search's language code, or null for a deleted search. */
+        public ?LanguageValue $language,
+        /** The search's region code, or null for a deleted search. */
+        public ?RegionValue $region,
+        /** The point the search was made from, set only when the API returned both a latitude and a longitude. */
+        public ?Coordinates $coordinates,
+        /** The search's status, or null for a deleted search: use isComplete() to test for a finished search. */
+        public ?SearchStatusValue $status,
+        /** Whether the search is deleted. */
+        public bool $deleted,
+        /** The depth of the search (1, 2 or 3), or null for a deleted search. */
+        public ?int $depth,
+        /** Whether at least one term used results stored for an earlier search; false on the sandbox, null if deleted. */
+        public ?bool $cached,
+        /** When the search was created. */
+        public \DateTimeImmutable $createdAt,
+        /** When the search last changed; for a deleted search, when it was deleted. */
+        public \DateTimeImmutable $updatedAt,
+        /** When the oldest stored results the search used were stored, or null. */
+        public ?\DateTimeImmutable $cachedAt,
+        /**
+         * One query per term, which can be fewer than the terms sent. Empty while the search runs and once it is
+         * deleted; isComplete() and isDeleted() say which.
+         */
+        public array $queries,
+        /** The response metadata of the call that returned the search; null for a search from a webhook event. */
+        public ?ResponseMeta $meta = null,
+    ) {}
+
+    /**
+     * Whether the search is complete: its status is success, no_results or error, or a status this SDK version
+     * doesn't know with queries present.
+     */
+    public function isComplete(): bool
+    {
+        Stub::notImplemented();
+    }
+
+    /**
+     * Whether the search is deleted.
+     */
+    public function isDeleted(): bool
+    {
+        Stub::notImplemented();
+    }
+
+    /**
+     * Every result of every term, in pre-order (each result before its children), so one loop prints every question.
+     *
+     * @return iterable<int, Result>
+     */
+    public function resultsDepthFirst(): iterable
+    {
+        Stub::notImplemented();
+    }
+}

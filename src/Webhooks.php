@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api;
+
+use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Exception\WebhookMalformedBodyException;
+use AlsoAsked\Api\Exception\WebhookVerificationException;
+use AlsoAsked\Api\Internal\Stub;
+use AlsoAsked\Api\Model\WebhookEvent;
+
+/**
+ * Verifies webhook requests from AlsoAsked.
+ */
+final class Webhooks
+{
+    private function __construct() {}
+
+    /**
+     * Verify a webhook request's signature and timestamp, then parse its body into a WebhookEvent.
+     *
+     * Pass the raw body exactly as received: in Laravel and Symfony `$request->getContent()` and
+     * `$request->headers->all()`, with PSR-7 `(string) $request->getBody()` and `$request->getHeaders()`. Call it inside
+     * the request handler, then queue the event or its search ID, never the raw request.
+     *
+     * @param string                               $rawBody    the request body, byte for byte
+     * @param array<null|list<null|string>|string> $headers    the request headers; names match in any case
+     * @param string                               $signingKey the webhook signing key, for example from
+     *                                                         `ALSOASKED_WEBHOOK_SIGNING_KEY`
+     *
+     * @throws WebhookVerificationException  when the request isn't authentic or is too old: answer 401
+     * @throws WebhookMalformedBodyException when the body is authentic but unusable: answer 2xx and log it
+     * @throws ConfigurationException        when the signing key is blank or has surrounding whitespace
+     */
+    public static function verify(
+        string $rawBody,
+        array $headers,
+        #[\SensitiveParameter]
+        string $signingKey,
+    ): WebhookEvent {
+        Stub::notImplemented();
+    }
+}

@@ -1,0 +1,99 @@
+{
+  "name": "alsoasked/also-asked-php",
+  "description": "PHP SDK for the AlsoAsked API: People Also Ask questions for your search terms",
+  "license": "MIT",
+  "type": "library",
+  "keywords": ["alsoasked", "people also ask", "seo", "sdk", "api"],
+  "authors": [
+    {
+      "name": "AlsoAsked",
+      "email": "service@alsoasked.com"
+    }
+  ],
+  "homepage": "https://developers.alsoasked.com",
+  "support": {
+    "email": "help@alsoasked.com",
+    "issues": "https://github.com/AlsoAsked/also-asked-php/issues",
+    "source": "https://github.com/AlsoAsked/also-asked-php",
+    "docs": "https://developers.alsoasked.com",
+    "security": "https://github.com/AlsoAsked/also-asked-php/security/policy"
+  },
+  "require": {
+    "php": "^8.3",
+    "ext-hash": "*",
+    "ext-json": "*",
+    "psr/http-client": "^1.0.3",
+    "psr/http-factory": "^1.1",
+    "psr/http-message": "^1.1 || ^2.0"
+  },
+  "require-dev": {
+    "guzzlehttp/guzzle": "^7.10 || ^8.0",
+    "nyholm/psr7": "^1.8",
+    "phpunit/phpunit": "^12.5 || ^13.5",
+    "symfony/http-client": "^7.4 || ^8.0"
+  },
+  "suggest": {
+    "ext-zlib": "Lets the SDK ask for gzip-compressed responses",
+    "guzzlehttp/guzzle": "The HTTP client the SDK builds when none is injected (with guzzlehttp/psr7)",
+    "nyholm/psr7": "PSR-7 and PSR-17 factories for symfony/http-client",
+    "symfony/http-client": "An HTTP client the SDK can build or take (with nyholm/psr7)"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true,
+  "autoload": {
+    "psr-4": {
+      "AlsoAsked\\Api\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "AlsoAsked\\Api\\Tests\\": "tests/"
+    }
+  },
+  "config": {
+    "allow-plugins": {},
+    "sort-packages": true
+  },
+  "scripts": {
+    "check": ["@lint", "@deps", "@phpunit"],
+    "cs": "tools/vendor/bin/php-cs-fixer check --config=.php-cs-fixer.dist.php --show-progress=none --diff",
+    "deps": [
+      "tools/vendor/bin/composer-dependency-analyser",
+      "@composer validate --strict",
+      "@composer validate --strict --working-dir=tools",
+      "@composer validate --strict --working-dir=examples",
+      "@composer audit",
+      "@composer audit --working-dir=tools"
+    ],
+    "fmt": [
+      "@setup",
+      "@php tools/generate-locales.php",
+      "tools/vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --show-progress=none"
+    ],
+    "lint": ["@setup", "@cs", "@phpstan", "@php tools/generate-locales.php --check"],
+    "names": ["@setup", "@php tools/surface.php build/surface.json"],
+    "phpstan": [
+      "tools/vendor/bin/phpstan analyse --no-progress --memory-limit=1G",
+      "tools/vendor/bin/phpstan analyse --no-progress --memory-limit=1G --configuration=examples/phpstan.neon.dist"
+    ],
+    "phpunit": "vendor/bin/phpunit",
+    "setup": [
+      "@composer install --no-interaction --no-progress --quiet",
+      "@composer install --no-interaction --no-progress --quiet --working-dir=tools",
+      "@composer install --no-interaction --no-progress --quiet --working-dir=examples"
+    ],
+    "test": ["@setup", "@phpunit"]
+  },
+  "scripts-descriptions": {
+    "check": "Everything the CI check job runs on PHP 8.5: lint, dependency checks and tests",
+    "cs": "php-cs-fixer in check mode",
+    "deps": "composer-dependency-analyser, composer validate and composer audit",
+    "fmt": "Regenerate the locale enums and apply php-cs-fixer",
+    "lint": "php-cs-fixer, PHPStan over src/, tests/, tools/ and examples/, and the locale drift check",
+    "names": "Write the exported names to build/surface.json for the conformance names check",
+    "phpstan": "PHPStan over the SDK and over the examples",
+    "phpunit": "The tests",
+    "setup": "Install the root, tools/ and examples/ dependencies",
+    "test": "Install, then run the tests"
+  }
+}
