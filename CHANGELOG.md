@@ -51,6 +51,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 - The generated v1 client from `main`: the Jane OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config
   and the API specification submodule. They stay on the `1.x` branch.
+
 ## [1.1.0] - 2023-09-06
 
 ### Added
