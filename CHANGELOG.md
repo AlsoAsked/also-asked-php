@@ -20,6 +20,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   is implemented.
 - `AlsoAsked\Api\SearchInputs`, the type of `SearchOutcomeUnknownException::$searchInputs` in place of an array
   shape: the `terms` as sent, in order, and the `options` the call passed, as the names table at fc35551 lists them.
+- The exceptions' serialised form, implemented ahead of the rest of the stub: `__serialize()` keeps the message,
+  code, file, line and every error field (scalars, lists and SDK value objects) and drops only `getPrevious()` and the
+  trace, which can hold the request with its `X-Api-Key`; `__unserialize()` restores them, with an empty trace.
 - The `Language` and `Region` enums, generated from the contract's `locales.json` by `tools/generate-locales.php`.
 - The development tools, in `tools/` with their own lockfile under a 7-day Composer cooldown: PHPStan at level 10
   with bleedingEdge, every strict rule, the deprecation and PHPUnit rules, checked exceptions and a rule that every
