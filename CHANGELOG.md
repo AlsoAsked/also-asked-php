@@ -10,7 +10,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 ### Added
 
-- The SDK conformance contract as a git submodule at `conformance/` (commit b29858b), with its shared
+- The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
 - A signature-only stub of the 2.0.0 public surface, for review before the contract freeze: `AlsoAskedClient`,
@@ -18,6 +18,8 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   value objects in `AlsoAsked\Api\Enum`, the exceptions in `AlsoAsked\Api\Exception`, and the version 1
   `AlsoAsked\Api\Client`, whose `create()` points to UPGRADE.md. Every other method throws a `LogicException` until it
   is implemented.
+- `AlsoAsked\Api\SearchInputs`, the type of `SearchOutcomeUnknownException::$searchInputs` in place of an array
+  shape: the `terms` as sent, in order, and the `options` the call passed, as the names table at fc35551 lists them.
 - The `Language` and `Region` enums, generated from the contract's `locales.json` by `tools/generate-locales.php`.
 - The development tools, in `tools/` with their own lockfile under a 7-day Composer cooldown: PHPStan at level 10
   with bleedingEdge, every strict rule, the deprecation and PHPUnit rules, checked exceptions and a rule that every
