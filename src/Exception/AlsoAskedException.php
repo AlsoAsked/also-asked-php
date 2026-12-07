@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Exception;
 
 use AlsoAsked\Api\Internal\ErrorContext;
-use AlsoAsked\Api\Internal\Stub;
 use AlsoAsked\Api\Model\RateLimit;
 
 /**
@@ -13,6 +12,10 @@ use AlsoAsked\Api\Model\RateLimit;
  *
  * The fields hold what the last response of the call said; each is null when that response didn't carry it. Messages
  * and the serialised form never contain the API key or the webhook signing key.
+ *
+ * serialize() keeps the message, code, file, line and every error field (scalars, lists and SDK value objects), and
+ * drops only getPrevious() and the trace, which can hold the request with its `X-Api-Key`; unserialize() restores
+ * them, with no previous exception and an empty trace.
  */
 abstract class AlsoAskedException extends \Exception
 {
@@ -57,22 +60,78 @@ abstract class AlsoAskedException extends \Exception
     }
 
     /**
-     * Keep only the message, code, file and line when serialised, so the transport cause and the trace stay out.
+     * Keep the message, code, file, line and every error field, and drop getPrevious() and the trace.
      *
      * @return array<string, mixed>
      */
-    public function __serialize(): array
+    final public function __serialize(): array
     {
-        Stub::notImplemented();
+        $data = [
+            'message' => $this->message,
+            'code' => $this->code,
+            'file' => $this->file,
+            'line' => $this->line,
+        ];
+        foreach (self::errorFields() as $field) {
+            $data[$field->getName()] = $field->getValue($this);
+        }
+
+        return $data;
     }
 
     /**
-     * Restore the message, code, file and line kept by __serialize().
+     * Restore what __serialize() kept, with no previous exception and an empty trace.
      *
-     * @param array<string, mixed> $data
+     * @param array<array-key, mixed> $data
+     *
+     * @throws \UnexpectedValueException when $data lacks a field or the message, code, file or line has the wrong type
      */
-    public function __unserialize(array $data): void
+    final public function __unserialize(array $data): void
     {
-        Stub::notImplemented();
+        $message = $data['message'] ?? null;
+        $code = $data['code'] ?? null;
+        $file = $data['file'] ?? null;
+        $line = $data['line'] ?? null;
+        if (!\is_string($message) || !\is_int($code) || !\is_string($file) || !\is_int($line)) {
+            throw new \UnexpectedValueException('The serialised '.static::class.' has no valid message, code, file or line');
+        }
+        $this->message = $message;
+        $this->code = $code;
+        $this->file = $file;
+        $this->line = $line;
+        (new \ReflectionProperty(\Exception::class, 'trace'))->setValue($this, []);
+        foreach (self::errorFields() as $field) {
+            $name = $field->getName();
+            if (!\array_key_exists($name, $data)) {
+                throw new \UnexpectedValueException('The serialised '.static::class." has no {$name}");
+            }
+            // A value of the wrong type throws a TypeError.
+            $field->setValue($this, $data[$name]);
+        }
+    }
+
+    /**
+     * The properties the SDK's exception classes declare, without those of \Exception.
+     *
+     * Each comes from the class that declares it, because PHP 8.3 lets reflection initialise a readonly property only
+     * through that class.
+     *
+     * @return list<\ReflectionProperty>
+     */
+    private static function errorFields(): array
+    {
+        $fields = [];
+        for ($class = new \ReflectionClass(static::class); $class !== false; $class = $class->getParentClass()) {
+            foreach ($class->getProperties() as $property) {
+                if (!$property->isStatic() && $property->getDeclaringClass()->getName() === $class->getName()) {
+                    $fields[] = $property;
+                }
+            }
+            if ($class->getName() === self::class) {
+                break;
+            }
+        }
+
+        return $fields;
     }
 }
