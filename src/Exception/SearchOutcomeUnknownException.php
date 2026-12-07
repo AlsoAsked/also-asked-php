@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Exception;
 
 use AlsoAsked\Api\Internal\ErrorContext;
-use AlsoAsked\Api\SearchOptions;
+use AlsoAsked\Api\SearchInputs;
 
 /**
  * POST /search ended without a usable response, so the search may have been created and charged.
@@ -19,12 +19,8 @@ final class SearchOutcomeUnknownException extends AlsoAskedException
     /** The idempotency key every attempt sent; resend with it. */
     public readonly string $idempotencyKey;
 
-    /**
-     * The terms and options as sent, never headers.
-     *
-     * @var array{terms: list<string>, options: null|SearchOptions}
-     */
-    public readonly array $searchInputs;
+    /** The terms and options as sent, never headers. */
+    public readonly SearchInputs $searchInputs;
 
     /** When the first attempt was sent. */
     public readonly \DateTimeImmutable $firstSentAt;
@@ -51,13 +47,11 @@ final class SearchOutcomeUnknownException extends AlsoAskedException
 
     /**
      * @internal
-     *
-     * @param array{terms: list<string>, options: null|SearchOptions} $searchInputs
      */
     public function __construct(
         string $message,
         string $idempotencyKey,
-        array $searchInputs,
+        SearchInputs $searchInputs,
         \DateTimeImmutable $firstSentAt,
         ErrorContext $context,
         ?\Throwable $previous = null,
