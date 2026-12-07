@@ -6,9 +6,10 @@ use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
 
-// Built-in rules only (plan section 3). The three choices below are the web repo's at a8b5034ae.
+// Built-in rules only (plan section 3). The three choices below are the web repo's at a8b5034ae. The examples have
+// their own config, examples/.php-cs-fixer.dist.php, which drops native_function_invocation.
 $finder = (new Finder())
-    ->in([__DIR__.'/src', __DIR__.'/tests', __DIR__.'/tools', __DIR__.'/examples'])
+    ->in([__DIR__.'/src', __DIR__.'/tests', __DIR__.'/tools'])
     ->exclude(['vendor'])
     ->append([__FILE__, __DIR__.'/composer-dependency-analyser.php'])
 ;

@@ -56,7 +56,10 @@
   },
   "scripts": {
     "check": ["@lint", "@deps", "@phpunit"],
-    "cs": "tools/vendor/bin/php-cs-fixer check --config=.php-cs-fixer.dist.php --show-progress=none --diff",
+    "cs": [
+      "tools/vendor/bin/php-cs-fixer check --config=.php-cs-fixer.dist.php --show-progress=none --diff",
+      "tools/vendor/bin/php-cs-fixer check --config=examples/.php-cs-fixer.dist.php --show-progress=none --diff"
+    ],
     "deps": [
       "tools/vendor/bin/composer-dependency-analyser",
       "@composer validate --strict",
@@ -68,7 +71,8 @@
     "fmt": [
       "@setup",
       "@php tools/generate-locales.php",
-      "tools/vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --show-progress=none"
+      "tools/vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --show-progress=none",
+      "tools/vendor/bin/php-cs-fixer fix --config=examples/.php-cs-fixer.dist.php --show-progress=none"
     ],
     "lint": ["@setup", "@cs", "@phpstan", "@php tools/generate-locales.php --check"],
     "names": ["@setup", "@php tools/surface.php build/surface.json"],
@@ -86,7 +90,7 @@
   },
   "scripts-descriptions": {
     "check": "Everything the CI check job runs on PHP 8.5: lint, dependency checks and tests",
-    "cs": "php-cs-fixer in check mode",
+    "cs": "php-cs-fixer in check mode, with the SDK's config and the examples' one",
     "deps": "composer-dependency-analyser, composer validate and composer audit",
     "fmt": "Regenerate the locale enums and apply php-cs-fixer",
     "lint": "php-cs-fixer, PHPStan over src/, tests/, tools/ and examples/, and the locale drift check",

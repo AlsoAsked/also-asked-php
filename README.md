@@ -80,7 +80,7 @@ use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Exception as AlsoAsked;
 
 $report = static function (AlsoAsked\AlsoAskedException $e): void {
-    \printf(
+    printf(
         "%s: %s\n  request ID %s, Ray ID %s, retryable %s\n",
         $e::class,
         $e->getMessage(),
@@ -187,31 +187,31 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
         $event = Webhooks::verify(
             $request->getContent(),
             $request->headers->all(),
-            \config()->string('services.alsoasked.webhook_signing_key'),
+            config()->string('services.alsoasked.webhook_signing_key'),
         );
     } catch (AlsoAsked\WebhookVerificationException $e) {
-        return \response()->noContent(401);
+        return response()->noContent(401);
     } catch (AlsoAsked\WebhookMalformedBodyException $e) {
         // Authentic but unusable: a retry would send the same body, so answer 2xx.
         Log::warning('AlsoAsked webhook body could not be read', ['error' => $e->getMessage()]);
 
-        return \response()->noContent();
+        return response()->noContent();
     }
 
     // One signing key signs live and sandbox events: ignore the other environment's.
-    $expected = \app()->isProduction() ? Environment::Live : Environment::Sandbox;
+    $expected = app()->isProduction() ? Environment::Live : Environment::Sandbox;
     if ($event->environment !== null && !$event->environment->is($expected)) {
-        return \response()->noContent();
+        return response()->noContent();
     }
     // A v1 body has no environment: accept it only for a search this app made.
     if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
-        return \response()->noContent();
+        return response()->noContent();
     }
 
     // Queue the search ID, never the raw request; the job branches on the search's status.
     ProcessFinishedSearch::dispatch($event->search->id, $event->eventId);
 
-    return \response()->noContent();
+    return response()->noContent();
 });
 ```
 

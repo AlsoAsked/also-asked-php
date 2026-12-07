@@ -9,7 +9,7 @@ use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Exception as AlsoAsked;
 
 $report = static function (AlsoAsked\AlsoAskedException $e): void {
-    \printf(
+    printf(
         "%s: %s\n  request ID %s, Ray ID %s, retryable %s\n",
         $e::class,
         $e->getMessage(),
