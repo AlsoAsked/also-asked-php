@@ -43,6 +43,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 ### Changed
 
+- The conformance submodule moves to 234d219, the commit the contract-v1.0.0 tag will name.
 - `composer.json` requires PHP 8.3, ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7 interfaces only, suggests
   Guzzle or Symfony HttpClient, and has no `version` field.
 
@@ -50,7 +51,6 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 - The generated v1 client from `main`: the Jane OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config
   and the API specification submodule. They stay on the `1.x` branch.
-
 ## [1.1.0] - 2023-09-06
 
 ### Added
