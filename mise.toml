@@ -29,8 +29,7 @@ run = [
   "rumdl check --config conformance/shared/.rumdl.toml .",
   "vale sync",
   "vale README.md CHANGELOG.md",
-  # biome.json is the exact line sync_shared.py writes, which Biome's own formatter would reflow, so it is left out.
-  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' | xargs -0 -r biome ci",
+  "git ls-files -z --cached --others --exclude-standard -- '*.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",
   "python3 conformance/tools/readme_check.py README.md --language php --pre-release",
