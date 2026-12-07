@@ -10,7 +10,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 ### Added
 
-- The SDK conformance contract as a git submodule at `conformance/` (commit a8d0825), with its shared
+- The SDK conformance contract as a git submodule at `conformance/` (commit b29858b), with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
 - A signature-only stub of the 2.0.0 public surface, for review before the contract freeze: `AlsoAskedClient`,
