@@ -28,6 +28,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The README draft, and the `quickstart`, `handle_errors` and Laravel webhook handler examples in `examples/`, its own
   Composer project with Laravel 13, type-checked by PHPStan against the stub. The README's code blocks are copies of
   the example regions.
+- CI runs the shared checks (actionlint, zizmor, shellcheck, typos, rumdl, Vale, Biome, the README and snippet
+  checks and the shared-file drift check), `composer check` on PHP 8.5 and the names check, all through mise tasks
+  that run the same way locally (`mise run check`).
 
 ### Changed
 

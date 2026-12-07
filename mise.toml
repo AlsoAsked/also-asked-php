@@ -1,20 +1,69 @@
 [settings]
 minimum_release_age = "7d"
-
 # BEGIN shared
 [tools]
 actionlint = "1.7.12"
+gh = "2.106.0"
+rumdl = "0.3.9"
 shellcheck = "0.11.0"
+typos = "1.52.2"
+vale = "3.28.1"
 zizmor = "1.33.1"
 # END shared
+biome = "2.6.9"
 
-[tasks.lint]
-description = "Lint the workflows"
+# The PHP tools run inside the PHP 8.5 CI image through ci/run.sh (plan section 3), so this file pins no PHP.
+
+[tasks.sync-shared]
+description = "Copy the shared blocks of mise.toml, .editorconfig and .gitattributes from the conformance submodule"
+run = "python3 conformance/tools/sync_shared.py --write ."
+
+[tasks."lint:shared"]
+description = "The shared checks: workflows, spelling, Markdown, prose, JSON, README and shared-file drift"
 run = [
-  'actionlint -shellcheck="$(mise which shellcheck)"',
-  "zizmor --offline .",
+  'actionlint -config-file conformance/shared/actionlint.yaml -shellcheck="$(mise which shellcheck)"',
+  # An empty GH_TOKEN makes zizmor try (and fail) to authenticate even offline.
+  '[ -n "${GH_TOKEN:-}" ] || unset GH_TOKEN; [ -n "${GITHUB_TOKEN:-}" ] || unset GITHUB_TOKEN; zizmor --offline --config conformance/shared/zizmor.yml .',
+  "shellcheck ci/run.sh",
+  "typos --config conformance/shared/_typos.toml",
+  "rumdl check --config conformance/shared/.rumdl.toml .",
+  "vale sync",
+  "vale README.md CHANGELOG.md",
+  # biome.json is the exact line sync_shared.py writes, which Biome's own formatter would reflow, so it is left out.
+  "git ls-files -z --cached --others --exclude-standard -- '*.json' ':!:biome.json' | xargs -0 -r biome ci",
+  "python3 conformance/tools/sync_shared.py --check .",
+  "python3 conformance/ci/release/check_template.py .",
+  "python3 conformance/tools/readme_check.py README.md --language php --pre-release",
+  "python3 conformance/tools/snippets.py check --language php --target README.md --no-coverage",
 ]
 
+[tasks.lint]
+description = "The shared checks, then php-cs-fixer, PHPStan and the locale drift check in the PHP 8.5 image"
+depends = ["lint:shared"]
+run = "ci/run.sh composer lint"
+
+[tasks.names]
+description = "The conformance names check: the exported names against contract/names.json"
+run = [
+  "ci/run.sh composer names",
+  "python3 conformance/tools/surface.py check --language php --actual build/surface.json",
+]
+
+[tasks.test]
+description = "PHPUnit in the PHP 8.5 image"
+run = "ci/run.sh composer test"
+
+[tasks."check:php"]
+description = "`composer check` in the PHP 8.5 image: php-cs-fixer, PHPStan, locale drift, dependency checks and PHPUnit"
+run = "ci/run.sh composer check"
+
 [tasks.check]
-description = "Run every check CI runs on a push"
-depends = ["lint"]
+description = "Run every check CI runs on a push: the shared checks, check:php and the names check"
+depends = ["lint:shared", "check:php", "names"]
+
+[tasks.fmt]
+description = "Regenerate the locale enums, apply php-cs-fixer and format JSON"
+run = [
+  "ci/run.sh composer fmt",
+  "biome format --write",
+]

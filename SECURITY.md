@@ -4,7 +4,7 @@
 
 Please report a security problem privately, not in a public issue. Either:
 
-- email service@alsoasked.com, or
+- email <service@alsoasked.com>, or
 - use GitHub's private vulnerability reporting, where the repository has it turned on (the "Report a vulnerability"
   button on the repository's Security tab).
 

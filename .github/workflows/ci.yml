@@ -6,26 +6,32 @@ on:
       - main
   workflow_dispatch:
 
+# BEGIN template: top
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+# END template: top
 
 jobs:
   lint:
     name: lint
+    # BEGIN template: runner
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
     timeout-minutes: 15
+    # END template: runner
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
     steps:
+      # BEGIN template: checkout
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           submodules: true
+      # END template: checkout
+      # BEGIN template: install-mise
       - name: Install mise
         env:
           MISE_VERSION: v2026.11.14
@@ -38,19 +44,72 @@ jobs:
           echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
           chmod 0755 "$bin/mise"
           echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: install-tools
       - name: Install tools
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
         run: mise install --locked
+      # END template: install-tools
       - name: Lint
-        run: mise run lint
+        run: mise run lint:shared
 
+  php:
+    name: php (8.5)
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      # The 7-day cooldown for the library's own resolves (plan section 4.7); tools/ and examples/ set theirs.
+      COMPOSER_POLICY_COOLDOWN_PERIOD: 7 days
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      # BEGIN template: install-mise
+      - name: Install mise
+        env:
+          MISE_VERSION: v2026.11.14
+          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+        run: |
+          bin="$RUNNER_TEMP/mise-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
+            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
+          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
+          chmod 0755 "$bin/mise"
+          echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: install-tools
+      - name: Install tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MISE_LOCKED_VERIFY_PROVENANCE: "true"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: mise install --locked
+      # END template: install-tools
+      # The PHP CI image: php:8.5-cli-trixie by digest from public.ecr.aws/docker/library (ci/run.sh). No secret or
+      # token reaches the container, because the image's apt-get layer isn't covered by the digest pin.
+      - name: Build the PHP 8.5 image
+        run: ci/run.sh php -v
+      - name: php-cs-fixer, PHPStan, dependency checks and PHPUnit
+        run: mise run check:php
+      - name: Names check
+        if: ${{ !cancelled() }}
+        run: mise run names
+
+  # BEGIN template: ci-passed
   ci-passed:
     name: ci-passed
     if: ${{ !cancelled() }}
-    needs:
-      - lint
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
     timeout-minutes: 5
     steps:
@@ -62,3 +121,7 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+  # END template: ci-passed
+    needs:
+      - lint
+      - php
