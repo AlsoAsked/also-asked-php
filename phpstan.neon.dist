@@ -10,6 +10,7 @@ parameters:
         - tools/generate-locales.php
         - tools/surface.php
         - .php-cs-fixer.dist.php
+        - examples/.php-cs-fixer.dist.php
         - composer-dependency-analyser.php
     bootstrapFiles:
         - vendor/autoload.php

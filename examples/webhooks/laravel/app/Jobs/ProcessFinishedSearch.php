@@ -38,7 +38,7 @@ final class ProcessFinishedSearch implements ShouldQueue
             SearchStatus::Success, SearchStatus::NoResults, SearchStatus::Error => $logger->info('AlsoAsked search complete', [
                 'search' => $search->id,
                 'event' => $this->eventId,
-                'questions' => \iterator_count($search->resultsDepthFirst()),
+                'questions' => iterator_count($search->resultsDepthFirst()),
             ]),
             // Not complete yet, deleted, or a status this SDK version doesn't know.
             default => $logger->info('AlsoAsked search not complete', ['search' => $search->id]),
