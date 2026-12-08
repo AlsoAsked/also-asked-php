@@ -23,22 +23,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversNamespace('AlsoAsked\Api')]
 final class ConformanceSocketTest extends TestCase
 {
-    /**
-     * The scenarios Symfony's curl client can't pass: it resends a GET itself, up to twice, when the connection resets
-     * before the response (symfony/http-client's CurlResponse::perform), so the server sees more requests than the SDK
-     * sent attempts.
-     */
-    private const SYMFONY_CURL_RESENDS_GET = [
-        'edge/reset-on-get-search',
-        'faults/reset-before-write',
-        'lifecycle/poll-faults-after-success',
-        'requests/secrets-redaction#injected',
-        'requests/secrets-redaction#readme-form',
-        'requests/secrets-redaction#sdk',
-        'wire/reset-after-write',
-        'wire/reset-before-write',
-    ];
-
     private static ?MockServer $server = null;
 
     #[\Override]
@@ -66,6 +50,13 @@ final class ConformanceSocketTest extends TestCase
             return;
         }
 
+        if ($result['status'] === 'not-applicable') {
+            self::assertSame('symfony-curl', $http, 'Only the scenarios that require a condition can be not applicable');
+            self::assertNotSame('', $result['reason'] ?? '');
+
+            return;
+        }
+
         self::assertSame('passed', $result['status'], $result['reason'] ?? '');
     }
 
@@ -84,9 +75,6 @@ final class ConformanceSocketTest extends TestCase
                     continue;
                 }
                 $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');
-                if ($http === 'symfony-curl' && \in_array($key, self::SYMFONY_CURL_RESENDS_GET, true)) {
-                    continue;
-                }
 
                 yield "{$http} {$key}" => [$item['id'], $item['case'], $http];
             }

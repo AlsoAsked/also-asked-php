@@ -56,7 +56,7 @@ $server?->stop();
 $unexpected = [];
 foreach ($results as $key => $result) {
     $control = \str_starts_with($key, 'controls/');
-    if (($result['status'] === 'failed') !== $control) {
+    if ($result['status'] !== 'not-applicable' && ($result['status'] === 'failed') !== $control) {
         $unexpected[$key] = $result['reason'] ?? 'a negative control passed';
     }
 }

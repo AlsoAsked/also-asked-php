@@ -35,6 +35,9 @@ final class Runner
         $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start);
         $pass = $socket ? 'socket' : 'in-process';
         $sessionId = null;
+        if ($socket && !self::requirementHolds($scenario['requires'] ?? null, $http)) {
+            return ['status' => 'not-applicable', 'reason' => "{$http}: {$scenario['requires']}", 'pass' => []];
+        }
         if ($socket) {
             \assert($server !== null);
             $scale = \in_array('wire-only', $scenario['tags'], true) ? 1.0 : 0.01;
@@ -163,6 +166,16 @@ final class Runner
         $client->close();
 
         return Support::result($failures, $pass);
+    }
+
+    /**
+     * Whether the HTTP stack meets the runtime condition a scenario requires. Symfony's curl client resends a GET
+     * itself, up to twice, when the connection resets before any response bytes (CurlResponse::perform), so the server
+     * sees more requests than the SDK made attempts; every other stack, and every in-process run, meets it.
+     */
+    private static function requirementHolds(mixed $requires, string $http): bool
+    {
+        return !\is_string($requires) || $http !== 'symfony-curl' || !\str_contains($requires, 'resend a GET');
     }
 
     /**
