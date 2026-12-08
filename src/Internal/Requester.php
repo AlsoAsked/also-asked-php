@@ -113,12 +113,12 @@ final class Requester
         return Policy::classify(
             $response->status,
             $typed,
-            $call->isPost,
+            $call->isPost(),
             $call->poll,
             $response->retryAfter($this->seams->clock->now()),
             $call->retryNumber + 1,
             $call->conflictAttempt + 1,
-            $call->maxRetryWait,
+            $call->limits->maxRetryWait,
             fn (): float => $this->seams->draw(),
         );
     }
@@ -144,7 +144,7 @@ final class Requester
             }
         } elseif (!($call->poll && $action->rateLimited)) {
             ++$call->retryNumber;
-            if ($call->retryNumber > $call->maxRetries) {
+            if ($call->retryNumber > $call->limits->maxRetries) {
                 throw $this->errors->forResponse($response, $call);
             }
         }
@@ -173,7 +173,7 @@ final class Requester
         $call->markAmbiguous();
         $call->lastFailureRetryable = true;
         $this->raiseIfBounded($call);
-        if ($call->retryNumber >= $call->maxRetries) {
+        if ($call->retryNumber >= $call->limits->maxRetries) {
             throw $this->connectionError($call, $sent);
         }
         ++$call->retryNumber;
@@ -192,17 +192,17 @@ final class Requester
     {
         $clock = $this->seams->clock;
         $limit = Deadline::least([$call->deadline, $call->waitDeadline]);
-        $timeout = $limit === null ? $call->requestTimeout : \min($call->requestTimeout, \max(0.0, $limit));
+        $timeout = $limit === null ? $call->limits->requestTimeout : \min($call->limits->requestTimeout, \max(0.0, $limit));
         $timeout = \max(0.001, $timeout);
         $body = $call->body;
         $state = $call->searchState;
-        if ($call->isPost && $state !== null) {
+        if ($call->isPost() && $state !== null) {
             $async = $state->asyncRetry || $state->asyncFirst;
             if ($call->asyncDecider !== null && !$async) {
                 $async = ($call->asyncDecider)($timeout);
             }
             $body = [...($body ?? []), 'async' => $async];
-            if ($async && $call->timeoutIsDefault) {
+            if ($async && $call->limits->timeoutIsDefault) {
                 $timeout = \min($timeout, Defaults::REQUEST_TIMEOUT_OTHER);
             }
         }
@@ -215,7 +215,7 @@ final class Requester
             $headers['Accept-Encoding'] = 'gzip';
         }
         $json = null;
-        if ($call->isPost) {
+        if ($call->isPost()) {
             $headers['Content-Type'] = 'application/json';
             if ($call->idempotencyKey !== null) {
                 $headers['Idempotency-Key'] = $call->idempotencyKey;
@@ -265,16 +265,7 @@ final class Requester
     private function confirmDeleted(Call $call, float $timeout): bool
     {
         $id = $call->deleteSearchId ?? '';
-        $confirm = new Call(
-            'GET',
-            "/search/{$id}",
-            "/search/{$id}",
-            $timeout,
-            false,
-            0,
-            $call->maxRetryWait,
-            deadline: $call->deadline,
-        );
+        $confirm = Call::get("/search/{$id}", "/search/{$id}", new Limits($timeout, false, 0, $call->limits->maxRetryWait), $call->deadline);
 
         try {
             [$response] = $this->execute($confirm);
@@ -335,7 +326,7 @@ final class Requester
     private function connectionError(Call $call, Sent $sent): AlsoAskedException
     {
         $state = $call->searchState;
-        if ($call->isPost && $state !== null && $call->ambiguous) {
+        if ($call->isPost() && $state !== null && $call->ambiguous) {
             $cause = $this->errors->connection($call, $sent->timedOut, $sent->error, null);
 
             return $this->outcomeUnknown($call, $state, $sent->response, $cause);
