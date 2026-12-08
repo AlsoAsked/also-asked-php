@@ -77,6 +77,26 @@ final class RetryPathsTest extends TestCase
         }
     }
 
+    public function testIterateSearchesBoundsEachPageByItsDeadline(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $pages = 0;
+        $client = $this->client(static function (Request $request) use ($clock, &$pages): Reply {
+            $clock->sleep(0.6);
+            ++$pages;
+            $items = $pages < 3 ? '[{"id":"a'.$pages.'"}]' : '[]';
+
+            return self::reply(200, [['Content-Type', 'application/json']], '{"results":'.$items.',"total":2,"page":'.$pages.'}');
+        }, clock: $clock);
+
+        $ids = [];
+        foreach ($client->iterateSearches(count: 1, deadline: 1) as $summary) {
+            $ids[] = $summary->id;
+        }
+
+        self::assertSame(['a1', 'a2'], $ids);
+    }
+
     public function testADeadlineThatPassesDuringARetrySleepEndsTheCall(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);

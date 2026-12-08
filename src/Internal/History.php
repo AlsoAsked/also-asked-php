@@ -22,6 +22,7 @@ final readonly class History
         private Requester $requester,
         private ResponseReader $reader,
         private ErrorFactory $errors,
+        private Deadlines $deadlines,
     ) {}
 
     /**
@@ -47,18 +48,19 @@ final readonly class History
     }
 
     /**
+     * Walk the history, page by page. A number of seconds bounds each page request; a point in time bounds them all.
+     *
      * @return \Generator<int, SearchSummary>
      *
      * @throws AlsoAskedException
      * @throws RateLimitException
      */
-    public function walk(int $page, int $count, ?float $deadline): \Generator
+    public function walk(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
     {
         $seen = [];
-        $bound = new Deadline($this->seams->clock, $deadline);
         for ($current = $page;; ++$current) {
             try {
-                $result = $this->page($current, $count, $bound->remaining());
+                $result = $this->page($current, $count, $this->deadlines->seconds($deadline));
             } catch (RateLimitException $error) {
                 throw $error->page === null ? $this->errors->withPage($error, $current) : $error;
             }

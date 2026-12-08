@@ -65,6 +65,8 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
   connection and never answers ends a call after `requestTimeout`; an injected Guzzle 7 client is bounded by
   `deadline` alone, as the README now says.
+- The `deadline` of `iterateSearches()` bounds each page request, as the contract says, and a point in time bounds the
+  whole walk.
 
 ### Removed
 
