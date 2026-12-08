@@ -21,7 +21,13 @@ require \dirname(__DIR__).'/vendor/autoload.php';
 // The scenarios hold large bodies in memory; PHPUnit raises the limit the same way (phpunit.xml.dist).
 \ini_set('memory_limit', '1G');
 
-$options = \getopt('', ['mode:', 'http::', 'filter::', 'output::', 'sdk-version::']);
+$options = \getopt('', ['mode:', 'http::', 'filter::', 'output::', 'sdk-version::', 'print:']);
+if (isset($options['print'])) {
+    // The values the results check needs: `--print=version` and `--print=contract`.
+    \fwrite(STDOUT, ($options['print'] === 'contract' ? Support::contractTag() : Defaults::VERSION)."\n");
+
+    exit(0);
+}
 $mode = $options['mode'] ?? 'in-process';
 $http = $options['http'] ?? 'guzzle-curl';
 $filter = $options['filter'] ?? null;
@@ -66,13 +72,11 @@ foreach ($results as $key => $result) {
 
 $output = $options['output'] ?? null;
 if (\is_string($output)) {
-    $contract = \trim((string) \shell_exec('git -C '.\escapeshellarg(Support::root()).' describe --tags --always 2>/dev/null'));
-    $commit = \trim((string) \shell_exec('git -C '.\escapeshellarg(Support::root()).' rev-parse HEAD 2>/dev/null'));
     $document = [
         'sdk' => 'php',
         'sdkVersion' => $options['sdk-version'] ?? Defaults::VERSION,
-        'contract' => $contract,
-        'contractCommit' => $commit,
+        'contract' => Support::contractTag(),
+        'contractCommit' => Support::contractCommit(),
         'runtime' => 'PHP '.PHP_VERSION,
         'results' => $results,
     ];

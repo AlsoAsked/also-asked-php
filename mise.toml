@@ -52,15 +52,31 @@ run = [
 description = "PHPUnit in the PHP 8.5 image"
 run = "ci/run.sh composer test"
 
+[tasks."results:in-process"]
+description = "Run the in-process conformance pass"
+run = "ci/run.sh php tests/run-conformance.php --mode=in-process --output=build/results-in-process.json"
+
+[tasks."results:socket"]
+description = "Run the socket conformance pass through Guzzle's curl handler"
+run = "ci/run.sh php tests/run-conformance.php --mode=socket --http=guzzle-curl --output=build/results-socket.json"
+
+[tasks.results]
+description = "Run both conformance passes, merge them and check that every scenario passes or is skipped with a committed reason"
+depends = ["results:in-process", "results:socket"]
+run = [
+  "ci/run.sh php tools/merge-results.php build/results-in-process.json build/results-socket.json build/results.json",
+  'python3 conformance/tools/check_results.py build/results.json --language php --skips conformance-skips.json --sdk-version "$(ci/run.sh php tests/run-conformance.php --print=version)" --contract "$(ci/run.sh php tests/run-conformance.php --print=contract)" --socket-pass',
+]
+
 [tasks."check:php"]
 description = "`composer check` in the PHP 8.5 image: php-cs-fixer, PHPStan, locale drift, dependency checks and PHPUnit"
 run = "ci/run.sh composer check"
 
 [tasks.check]
-description = "Run every check CI runs on a push: the shared checks, check:php, then the names check"
+description = "Run every check CI runs on a push: the shared checks, check:php, then the names check and the conformance results"
 depends = ["lint:shared", "check:php"]
 # After check:php, not beside it: both install the Composer projects in the same checkout.
-run = "mise run names"
+run = ["mise run names", "mise run results"]
 
 [tasks.fmt]
 description = "Regenerate the locale enums, apply php-cs-fixer and format JSON"

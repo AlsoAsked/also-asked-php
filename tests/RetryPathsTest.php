@@ -107,7 +107,7 @@ final class RetryPathsTest extends TestCase
             throw new TransportFailure('unreachable');
         });
 
-        foreach ([['terms', static fn () => $client->startSearch("caf\xE9")], ['terms', static fn () => $client->performSearch(['ok', "\xFF"])], ['language', static fn () => $client->startSearch('ok', new SearchOptions(language: "e\xFFn"))]] as [$argument, $call]) {
+        foreach ([['terms', static fn () => $client->startSearch("a\xE9")], ['terms', static fn () => $client->performSearch(['ok', "\xFF"])], ['language', static fn () => $client->startSearch('ok', new SearchOptions(language: "e\xFFn"))]] as [$argument, $call]) {
             try {
                 $call();
                 self::fail('Invalid UTF-8 is an invalid argument');

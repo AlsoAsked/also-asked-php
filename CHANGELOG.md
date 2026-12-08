@@ -28,6 +28,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   each served with `php -S` and get the mock server's six deliveries (valid, tampered, stale, empty, other
   environment and a body above PHP's default `post_max_size`), and each has an in-process test with
   `Testing\WebhookSigner`. The Messenger handler runs against its mock session like the Laravel job.
+- The conformance results gate: `mise run results` runs the in-process pass and the socket pass through Guzzle's curl
+  handler, merges them with `tools/merge-results.php` and checks every scenario with `check_results.py` against the
+  committed, empty `conformance-skips.json`. CI runs it, so a silently dropped scenario fails the build.
 - The release workflow, which runs on a `v*` tag: it checks the CI run on the tagged commit, waits for Packagist's
   `p2` data to name this repository and that commit, then publishes the GitHub release with the source archive's hash.
 - The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared
