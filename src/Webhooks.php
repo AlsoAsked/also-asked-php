@@ -39,6 +39,6 @@ final class Webhooks
         #[\SensitiveParameter]
         string $signingKey,
     ): WebhookEvent {
-        return WebhookVerifier::verify($rawBody, $headers, $signingKey, time());
+        return WebhookVerifier::verify($rawBody, $headers, $signingKey, \time());
     }
 }

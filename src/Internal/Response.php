@@ -49,7 +49,7 @@ final class Response
         if ($value === null) {
             return null;
         }
-        if (preg_match('/^[0-9]+$/D', $value) === 1) {
+        if (\preg_match('/^[0-9]+$/D', $value) === 1) {
             return (float) $value;
         }
         $dateHeader = $this->header('Date');
@@ -66,7 +66,7 @@ final class Response
             return null;
         }
 
-        return max(0.0, $at - $base);
+        return \max(0.0, $at - $base);
     }
 
     /**
@@ -81,17 +81,17 @@ final class Response
         $rateLimit = null;
         if (
             $limit !== null && $remaining !== null && $reset !== null
-            && preg_match('/^[0-9]+$/D', $limit) === 1
-            && preg_match('/^[0-9]+$/D', $remaining) === 1
-            && preg_match('/^[0-9]+$/D', $reset) === 1
+            && \preg_match('/^[0-9]+$/D', $limit) === 1
+            && \preg_match('/^[0-9]+$/D', $remaining) === 1
+            && \preg_match('/^[0-9]+$/D', $reset) === 1
         ) {
-            $rateLimit = new RateLimit((int) $limit, (int) $remaining, (new \DateTimeImmutable('@'.$reset)));
+            $rateLimit = new RateLimit((int) $limit, (int) $remaining, new \DateTimeImmutable('@'.$reset));
         }
 
         return new ResponseMeta(
             $this->header('X-Request-Id'),
             $this->header('CF-Ray'),
-            $credits !== null && preg_match('/^-?[0-9]+$/D', $credits) === 1 ? (int) $credits : null,
+            $credits !== null && \preg_match('/^-?[0-9]+$/D', $credits) === 1 ? (int) $credits : null,
             $rateLimit,
             $idempotencyKey,
             $replayed,
@@ -104,7 +104,7 @@ final class Response
     private static function httpDate(string $value): ?int
     {
         $pattern = '/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$/D';
-        if (preg_match($pattern, $value) !== 1) {
+        if (\preg_match($pattern, $value) !== 1) {
             return null;
         }
         $date = \DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $value, new \DateTimeZone('UTC'));

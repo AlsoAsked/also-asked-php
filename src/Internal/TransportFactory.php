@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\Exception\ConfigurationException;
+use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\HttpFactory;
+use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface as PsrClient;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -24,12 +31,12 @@ final class TransportFactory
      * @throws ConfigurationException when no client is given and neither Guzzle nor Symfony HttpClient is installed, or
      *                                a PSR-18 client comes with no PSR-17 factory installed
      */
-    public static function create(object|null $client): Transport
+    public static function create(?object $client): Transport
     {
         if ($client === null) {
             return self::build();
         }
-        if ($client instanceof \GuzzleHttp\ClientInterface) {
+        if ($client instanceof ClientInterface) {
             return new GuzzleTransport($client, false);
         }
         if ($client instanceof HttpClientInterface) {
@@ -49,16 +56,16 @@ final class TransportFactory
      */
     private static function build(): Transport
     {
-        if (class_exists(\GuzzleHttp\Client::class)) {
+        if (\class_exists(Client::class)) {
             $curl = \extension_loaded('curl');
-            $handler = $curl && class_exists(\GuzzleHttp\Handler\CurlHandler::class)
-                ? new \GuzzleHttp\Handler\CurlHandler()
-                : new \GuzzleHttp\Handler\StreamHandler();
+            $handler = $curl && \class_exists(CurlHandler::class)
+                ? new CurlHandler()
+                : new StreamHandler();
 
-            return new GuzzleTransport(new \GuzzleHttp\Client(['handler' => HandlerStack::create($handler)]), $curl);
+            return new GuzzleTransport(new Client(['handler' => HandlerStack::create($handler)]), $curl);
         }
-        if (class_exists(\Symfony\Component\HttpClient\HttpClient::class)) {
-            return new SymfonyTransport(\Symfony\Component\HttpClient\HttpClient::create());
+        if (\class_exists(HttpClient::class)) {
+            return new SymfonyTransport(HttpClient::create());
         }
 
         throw new ConfigurationException(
@@ -71,13 +78,11 @@ final class TransportFactory
      */
     private static function factory(): RequestFactoryInterface&StreamFactoryInterface
     {
-        foreach ([\GuzzleHttp\Psr7\HttpFactory::class, \Nyholm\Psr7\Factory\Psr17Factory::class] as $class) {
-            if (class_exists($class)) {
-                $factory = new $class();
-                if ($factory instanceof RequestFactoryInterface && $factory instanceof StreamFactoryInterface) {
-                    return $factory;
-                }
-            }
+        if (\class_exists(HttpFactory::class)) {
+            return new HttpFactory();
+        }
+        if (\class_exists(Psr17Factory::class)) {
+            return new Psr17Factory();
         }
 
         throw new ConfigurationException(

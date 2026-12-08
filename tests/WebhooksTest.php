@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Tests;
+
+use AlsoAsked\Api\Enum\WebhookVerificationReason;
+use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Exception\WebhookMalformedBodyException;
+use AlsoAsked\Api\Exception\WebhookVerificationException;
+use AlsoAsked\Api\Internal\WebhookVerifier;
+use AlsoAsked\Api\Testing\WebhookSigner;
+use AlsoAsked\Api\Webhooks;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(Webhooks::class)]
+#[CoversClass(WebhookSigner::class)]
+#[CoversClass(WebhookVerifier::class)]
+final class WebhooksTest extends TestCase
+{
+    private const KEY = 'a4eada62142bd9a915beed71244e83bb7651c34e0d1d29f30c40ed07480134d41b3844904db156b903ec130d1cb0a5cf';
+
+    public function testSignedSampleBodyVerifies(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $headers = WebhookSigner::sign($body, self::KEY);
+
+        $event = Webhooks::verify($body, $headers, self::KEY);
+
+        self::assertSame('4Jk2mQ9xVb7NzR1cT8yHp3LdWs6FgE0a', $event->eventId);
+        self::assertTrue($event->format->is(\AlsoAsked\Api\Enum\WebhookFormat::V11));
+        self::assertTrue($event->search->isComplete());
+    }
+
+    public function testHeaderNamesMatchInAnyCaseAndValuesInLists(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $signed = WebhookSigner::sign($body, self::KEY);
+        $headers = ['X-Alsoasked-Timestamp' => [' '.$signed['x-alsoasked-timestamp'].' '], 'X-AlsoAsked-Signature' => [$signed['x-alsoasked-signature']]];
+
+        self::assertSame('search_succeeded', Webhooks::verify($body, $headers, self::KEY)->type?->value);
+    }
+
+    public function testAParsedAndSerialisedBodyIsASignatureMismatch(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $headers = WebhookSigner::sign($body, self::KEY);
+        $reserialised = json_encode(json_decode($body, true, 512, \JSON_THROW_ON_ERROR), \JSON_PRETTY_PRINT);
+
+        try {
+            Webhooks::verify((string) $reserialised, $headers, self::KEY);
+            self::fail('The body was changed, so the signature must not match');
+        } catch (WebhookVerificationException $error) {
+            self::assertSame(WebhookVerificationReason::SignatureMismatch, $error->reason);
+            self::assertStringContainsString('verify the raw request body', $error->getMessage());
+        }
+    }
+
+    public function testTheToleranceIsInclusiveAndSymmetric(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        foreach ([-300, 300] as $offset) {
+            $headers = WebhookSigner::sign($body, self::KEY, 1_800_000_000 + $offset);
+            self::assertSame('success', WebhookVerifier::verify($body, $headers, self::KEY, 1_800_000_000)->search->status?->value);
+        }
+        foreach ([-301, 301] as $offset) {
+            $headers = WebhookSigner::sign($body, self::KEY, 1_800_000_000 + $offset);
+
+            try {
+                WebhookVerifier::verify($body, $headers, self::KEY, 1_800_000_000);
+                self::fail("An offset of {$offset} seconds is outside the tolerance");
+            } catch (WebhookVerificationException $error) {
+                self::assertSame(WebhookVerificationReason::TimestampOutsideTolerance, $error->reason);
+            }
+        }
+    }
+
+    public function testAnAuthenticEmptyBodyIsMalformed(): void
+    {
+        $headers = WebhookSigner::sign('', self::KEY);
+
+        $this->expectException(WebhookMalformedBodyException::class);
+        Webhooks::verify('', $headers, self::KEY);
+    }
+
+    public function testABlankOrPaddedSigningKeyIsAConfigurationError(): void
+    {
+        foreach (['', ' ', self::KEY.' '] as $key) {
+            try {
+                Webhooks::verify('{}', [], $key);
+                self::fail('A bad signing key must fail at once');
+            } catch (ConfigurationException $error) {
+                self::assertStringNotContainsString(self::KEY, $error->getMessage());
+            }
+        }
+    }
+
+    public function testAnApiKeyAsSigningKeyGetsAHint(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $headers = WebhookSigner::sign($body, self::KEY);
+
+        try {
+            Webhooks::verify($body, $headers, 'aa-sandbox-conformance0000000000000000000000000000');
+            self::fail('The signature was made with another key');
+        } catch (WebhookVerificationException $error) {
+            self::assertStringContainsString('this looks like an API key', $error->getMessage());
+        }
+    }
+}

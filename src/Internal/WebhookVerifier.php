@@ -33,7 +33,7 @@ final class WebhookVerifier
         string $signingKey,
         int $now,
     ): WebhookEvent {
-        if ($signingKey === '' || trim($signingKey) !== $signingKey) {
+        if ($signingKey === '' || \trim($signingKey) !== $signingKey) {
             throw new ConfigurationException('The webhook signing key is empty or has leading or trailing whitespace.');
         }
         $timestamp = self::header($headers, 'X-AlsoAsked-Timestamp');
@@ -41,25 +41,25 @@ final class WebhookVerifier
         if ($timestamp === null || $signature === null) {
             throw new WebhookVerificationException('The webhook signature or timestamp header is missing.', WebhookVerificationReason::MissingHeader);
         }
-        if (preg_match('/^[0-9]{1,12}$/D', $timestamp) !== 1) {
+        if (\preg_match('/^[0-9]{1,12}$/D', $timestamp) !== 1) {
             throw new WebhookVerificationException("The webhook timestamp header isn't 1 to 12 ASCII digits.", WebhookVerificationReason::InvalidTimestamp);
         }
-        if (preg_match('/^[0-9a-fA-F]{96}$/D', $signature) !== 1) {
+        if (\preg_match('/^[0-9a-fA-F]{96}$/D', $signature) !== 1) {
             throw new WebhookVerificationException("The webhook signature header isn't 96 hexadecimal characters.", WebhookVerificationReason::InvalidSignatureFormat);
         }
-        $mac = hash_init('sha384', \HASH_HMAC, $signingKey);
-        hash_update($mac, $rawBody);
-        hash_update($mac, '.');
-        hash_update($mac, $timestamp);
-        if (!hash_equals(hash_final($mac), strtolower($signature))) {
+        $mac = \hash_init('sha384', HASH_HMAC, $signingKey);
+        \hash_update($mac, $rawBody);
+        \hash_update($mac, '.');
+        \hash_update($mac, $timestamp);
+        if (!\hash_equals(\hash_final($mac), \strtolower($signature))) {
             throw new WebhookVerificationException(
-                preg_match('/^[0-9a-fA-F]{96}$/D', $signingKey) === 1
+                \preg_match('/^[0-9a-fA-F]{96}$/D', $signingKey) === 1
                     ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and serialised again: verify the raw request body."
                     : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook signing key (96 hex characters); this looks like an API key.",
                 WebhookVerificationReason::SignatureMismatch,
             );
         }
-        if (abs($now - (int) $timestamp) > Defaults::WEBHOOK_TOLERANCE) {
+        if (\abs($now - (int) $timestamp) > Defaults::WEBHOOK_TOLERANCE) {
             throw new WebhookVerificationException(
                 'The webhook is authentic but its timestamp is more than 300 seconds old or ahead.',
                 WebhookVerificationReason::TimestampOutsideTolerance,
@@ -81,14 +81,15 @@ final class WebhookVerifier
     private static function header(array $headers, string $name): ?string
     {
         foreach ($headers as $key => $value) {
-            if (!\is_string($key) || strcasecmp($key, $name) !== 0) {
+            if (!\is_string($key) || \strcasecmp($key, $name) !== 0) {
                 continue;
             }
             if (\is_array($value)) {
-                $value = $value[array_key_first($value)] ?? null;
+                $first = \array_key_first($value);
+                $value = $first === null ? null : $value[$first];
             }
 
-            return \is_string($value) ? trim($value, " \t") : null;
+            return \is_string($value) ? \trim($value, " \t") : null;
         }
 
         return null;

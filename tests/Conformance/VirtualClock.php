@@ -36,7 +36,7 @@ final class VirtualClock implements Clock
     #[\Override]
     public function sleep(float $seconds): void
     {
-        $seconds = max(0.0, $seconds);
+        $seconds = \max(0.0, $seconds);
         $this->sleeps[] = $seconds;
         if ($this->cancelAt !== null && $this->mono < $this->cancelAt && $this->cancelAt <= $this->mono + $seconds) {
             $elapsed = $this->cancelAt - $this->mono;

@@ -50,11 +50,12 @@ final class Decoder
         if ($body === '') {
             throw new DecodeFailure('empty body');
         }
-        if (str_starts_with(ltrim($body, " \t\r\n"), '[')) {
+        if (\str_starts_with(\ltrim($body, " \t\r\n"), '[')) {
             throw new DecodeFailure('body is a JSON array, not an object');
         }
+
         try {
-            return json_decode($body, true, 512, \JSON_THROW_ON_ERROR);
+            return \json_decode($body, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new DecodeFailure('body is not JSON: '.$exception->getMessage(), $exception);
         }
@@ -154,15 +155,16 @@ final class Decoder
      */
     public static function webhook(string $raw): WebhookEvent
     {
-        if (str_starts_with(ltrim($raw, " \t\r\n"), '[')) {
+        if (\str_starts_with(\ltrim($raw, " \t\r\n"), '[')) {
             throw new DecodeFailure('body is a JSON array, not an object');
         }
+
         try {
-            $body = json_decode($raw, true, 512, \JSON_THROW_ON_ERROR);
+            $body = \json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new DecodeFailure("body isn't JSON: ".$exception->getMessage(), $exception);
         }
-        if (!\is_array($body) || ($body !== [] && array_is_list($body))) {
+        if (!\is_array($body) || ($body !== [] && \array_is_list($body))) {
             throw new DecodeFailure('body is not a JSON object');
         }
         $isV1 = !\array_key_exists('event_id', $body);
@@ -190,7 +192,7 @@ final class Decoder
      */
     private static function object(mixed $wire, string $message): array
     {
-        if (!\is_array($wire) || ($wire !== [] && array_is_list($wire))) {
+        if (!\is_array($wire) || ($wire !== [] && \array_is_list($wire))) {
             throw new DecodeFailure($message);
         }
 
@@ -237,9 +239,10 @@ final class Decoder
 
     private static function date(mixed $value): ?\DateTimeImmutable
     {
-        if (!\is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $value) !== 1) {
+        if (!\is_string($value) || \preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $value) !== 1) {
             return null;
         }
+
         try {
             return (new \DateTimeImmutable($value, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'));
         } catch (\Exception) {
@@ -376,7 +379,7 @@ final class Decoder
         $normalised = [];
         $allSuccess = true;
         foreach ($queries ?? [] as $index => $query) {
-            if (!\is_array($query) || ($query !== [] && array_is_list($query))) {
+            if (!\is_array($query) || ($query !== [] && \array_is_list($query))) {
                 throw new DecodeFailure("queries[{$index}] is not an object");
             }
             $results = self::checkedResults($query['results'] ?? null, "queries[{$index}].results");
@@ -402,12 +405,12 @@ final class Decoder
         if ($value === null) {
             return [];
         }
-        if (!\is_array($value) || ($value !== [] && !array_is_list($value))) {
+        if (!\is_array($value) || ($value !== [] && !\array_is_list($value))) {
             throw new DecodeFailure("{$where} is not a list");
         }
         $checked = [];
         foreach ($value as $index => $item) {
-            if (!\is_array($item) || ($item !== [] && array_is_list($item))) {
+            if (!\is_array($item) || ($item !== [] && \array_is_list($item))) {
                 throw new DecodeFailure("{$where}[{$index}] is not an object");
             }
             self::checkedResults($item['results'] ?? null, "{$where}[{$index}].results");
@@ -451,7 +454,7 @@ final class Decoder
         foreach (self::list($result['results'] ?? null) as $child) {
             if (\is_array($child)) {
                 $out[] = $child;
-                array_push($out, ...self::descendants($child));
+                \array_push($out, ...self::descendants($child));
             }
         }
 
@@ -486,14 +489,17 @@ final class Decoder
     private static function canonical(mixed $value): string
     {
         if (\is_array($value)) {
-            if (!array_is_list($value)) {
-                ksort($value);
+            if (!\array_is_list($value)) {
+                \ksort($value);
             }
-            $value = array_map(static fn (mixed $item): string => self::canonical($item), $value);
+            $value = \array_map(static fn (mixed $item): string => self::canonical($item), $value);
 
-            return json_encode($value, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) ?: '';
+            $encoded = \json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            return $encoded === false ? '' : $encoded;
         }
+        $encoded = \json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return json_encode($value, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) ?: '';
+        return $encoded === false ? '' : $encoded;
     }
 }

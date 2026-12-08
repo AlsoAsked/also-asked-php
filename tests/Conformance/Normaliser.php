@@ -29,7 +29,7 @@ final class Normaliser
         $text = $utc->format('Y-m-d\TH:i:s');
         $micro = (int) $utc->format('u');
         if ($micro !== 0) {
-            $text .= '.'.rtrim(sprintf('%06d', $micro), '0');
+            $text .= '.'.\rtrim(\sprintf('%06d', $micro), '0');
         }
 
         return $text.'Z';
@@ -41,7 +41,7 @@ final class Normaliser
             $value instanceof Coordinates => ['latitude' => $value->latitude, 'longitude' => $value->longitude],
             $value instanceof Search => [
                 ...self::searchFields($value),
-                'queries' => array_map(self::value(...), $value->queries),
+                'queries' => \array_map(self::value(...), $value->queries),
                 'isComplete' => $value->isComplete(),
                 'isDeleted' => $value->isDeleted(),
                 'resultsDepthFirst' => self::positions($value->resultsDepthFirst()),
@@ -52,7 +52,7 @@ final class Normaliser
                 'isDeleted' => $value->isDeleted(),
             ],
             $value instanceof SearchPage => [
-                'results' => array_map(self::value(...), $value->results),
+                'results' => \array_map(self::value(...), $value->results),
                 'total' => $value->total,
                 'page' => $value->page,
             ],
@@ -72,7 +72,7 @@ final class Normaliser
                 'status' => $value->status->value,
                 'languageFallback' => $value->languageFallback,
                 'regionFallback' => $value->regionFallback,
-                'results' => array_map(self::value(...), $value->results),
+                'results' => \array_map(self::value(...), $value->results),
                 'isSuccess' => $value->isSuccess(),
                 'resultsDepthFirst' => self::positions($value->resultsDepthFirst()),
             ],
@@ -85,7 +85,7 @@ final class Normaliser
                 'aiOverview' => $value->aiOverview,
                 'aiOverviewHrefs' => $value->aiOverviewHrefs,
                 'aiOverviewPageTitles' => $value->aiOverviewPageTitles,
-                'results' => array_map(self::value(...), $value->results),
+                'results' => \array_map(self::value(...), $value->results),
                 'resultsDepthFirst' => self::positions($value->resultsDepthFirst()),
             ],
             $value instanceof ResponseMeta => [
@@ -107,44 +107,9 @@ final class Normaliser
                 'environment' => $value->environment?->value,
                 'search' => self::value($value->search),
             ],
-            \is_array($value) => array_map(self::value(...), $value),
+            \is_array($value) => \array_map(self::value(...), $value),
             default => $value,
         };
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function searchFields(Search|SearchSummary $value): array
-    {
-        return [
-            'id' => $value->id,
-            'language' => $value->language?->value,
-            'region' => $value->region?->value,
-            'coordinates' => self::value($value->coordinates),
-            'status' => $value->status?->value,
-            'deleted' => $value->deleted,
-            'depth' => $value->depth,
-            'cached' => $value->cached,
-            'createdAt' => self::rfc3339($value->createdAt),
-            'updatedAt' => self::rfc3339($value->updatedAt),
-            'cachedAt' => $value->cachedAt === null ? null : self::rfc3339($value->cachedAt),
-        ];
-    }
-
-    /**
-     * @param iterable<int, Result> $results
-     *
-     * @return list<list<int>>
-     */
-    private static function positions(iterable $results): array
-    {
-        $out = [];
-        foreach ($results as $result) {
-            $out[] = $result->position;
-        }
-
-        return $out;
     }
 
     /**
@@ -155,8 +120,8 @@ final class Normaliser
         if (!$error instanceof AlsoAskedException) {
             return ['class' => $error::class, 'message' => $error->getMessage()];
         }
-        $short = substr($error::class, (int) strrpos($error::class, '\\') + 1);
-        $class = preg_replace('/Exception$/', 'Error', $short);
+        $short = \substr($error::class, (int) \strrpos($error::class, '\\') + 1);
+        $class = \preg_replace('/Exception$/', 'Error', $short);
         $out = [
             'class' => $class,
             'message' => $error->getMessage(),
@@ -169,12 +134,12 @@ final class Normaliser
             'searchId' => $error->searchId,
         ];
         foreach (['type', 'statusCode', 'requestIds', 'rayIds', 'attempts', 'idempotencyKey', 'contentType', 'bodyExcerpt', 'fieldErrors', 'page', 'searchInputs', 'firstSentAt', 'retryBefore', 'lastSearch', 'reason', 'allow', 'location', 'argument', 'maxBodyBytes'] as $name) {
-            if (!property_exists($error, $name)) {
+            if (!\property_exists($error, $name)) {
                 continue;
             }
             $value = (new \ReflectionProperty($error, $name))->getValue($error);
             $out[$name] = match (true) {
-                $name === 'fieldErrors' && \is_array($value) => array_map(
+                $name === 'fieldErrors' && \is_array($value) => \array_map(
                     static fn (mixed $item): array => ['field' => $item->field, 'message' => $item->message],
                     $value,
                 ),
@@ -208,14 +173,14 @@ final class Normaliser
             return $actual === null;
         }
         if ($expected === '$uuid4') {
-            return \is_string($actual) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) === 1;
+            return \is_string($actual) && \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) === 1;
         }
         if (\is_array($expected)) {
             if (!\is_array($actual)) {
                 return false;
             }
-            if (array_is_list($expected)) {
-                if (!array_is_list($actual) || \count($actual) !== \count($expected)) {
+            if (\array_is_list($expected)) {
+                if (!\array_is_list($actual) || \count($actual) !== \count($expected)) {
                     return false;
                 }
                 foreach ($expected as $index => $item) {
@@ -256,7 +221,7 @@ final class Normaliser
             return [];
         }
         $out = [];
-        if (\is_array($expected) && \is_array($actual) && !array_is_list($expected)) {
+        if (\is_array($expected) && \is_array($actual) && !\array_is_list($expected)) {
             foreach ($expected as $key => $item) {
                 if (!\array_key_exists($key, $actual)) {
                     $out[] = "{$path}.{$key} missing";
@@ -272,7 +237,7 @@ final class Normaliser
                 $out = [...$out, ...self::missing($actual[$index] ?? null, $item, "{$path}[{$index}]")];
             }
         } else {
-            $out[] = "{$path}: ".json_encode($actual).' != '.json_encode($expected);
+            $out[] = "{$path}: ".\json_encode($actual).' != '.\json_encode($expected);
         }
 
         return $out;
@@ -300,5 +265,40 @@ final class Normaliser
         }
 
         return $actual === $expected;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function searchFields(Search|SearchSummary $value): array
+    {
+        return [
+            'id' => $value->id,
+            'language' => $value->language?->value,
+            'region' => $value->region?->value,
+            'coordinates' => self::value($value->coordinates),
+            'status' => $value->status?->value,
+            'deleted' => $value->deleted,
+            'depth' => $value->depth,
+            'cached' => $value->cached,
+            'createdAt' => self::rfc3339($value->createdAt),
+            'updatedAt' => self::rfc3339($value->updatedAt),
+            'cachedAt' => $value->cachedAt === null ? null : self::rfc3339($value->cachedAt),
+        ];
+    }
+
+    /**
+     * @param iterable<int, Result> $results
+     *
+     * @return list<list<int>>
+     */
+    private static function positions(iterable $results): array
+    {
+        $out = [];
+        foreach ($results as $result) {
+            $out[] = $result->position;
+        }
+
+        return $out;
     }
 }

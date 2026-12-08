@@ -58,6 +58,8 @@ final class Requester
 
     /**
      * @return null|array{0: Response, 1: ResponseMeta}|true
+     *
+     * @throws AlsoAskedException
      */
     private function handleResponse(Call $call, Sent $sent, Response $response): array|true|null
     {
@@ -121,6 +123,9 @@ final class Requester
         );
     }
 
+    /**
+     * @throws AlsoAskedException
+     */
     private function retry(Call $call, Action $action, Response $response): void
     {
         $call->lastFailureRetryable = !$action->rateLimited;
@@ -160,6 +165,9 @@ final class Requester
         }
     }
 
+    /**
+     * @throws AlsoAskedException
+     */
     private function retryConnection(Call $call, Sent $sent, ?Response $response): void
     {
         $call->markAmbiguous();
@@ -184,8 +192,8 @@ final class Requester
     {
         $clock = $this->seams->clock;
         $limit = Deadline::least([$call->deadline, $call->waitDeadline]);
-        $timeout = $limit === null ? $call->requestTimeout : min($call->requestTimeout, max(0.0, $limit));
-        $timeout = max(0.001, $timeout);
+        $timeout = $limit === null ? $call->requestTimeout : \min($call->requestTimeout, \max(0.0, $limit));
+        $timeout = \max(0.001, $timeout);
         $body = $call->body;
         $state = $call->searchState;
         if ($call->isPost && $state !== null) {
@@ -195,7 +203,7 @@ final class Requester
             }
             $body = [...($body ?? []), 'async' => $async];
             if ($async && $call->timeoutIsDefault) {
-                $timeout = min($timeout, Defaults::REQUEST_TIMEOUT_OTHER);
+                $timeout = \min($timeout, Defaults::REQUEST_TIMEOUT_OTHER);
             }
         }
         $headers = [
@@ -209,7 +217,7 @@ final class Requester
             if ($call->idempotencyKey !== null) {
                 $headers['Idempotency-Key'] = $call->idempotencyKey;
             }
-            $json = json_encode($body ?? new \stdClass(), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
+            $json = \json_encode($body ?? new \stdClass(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
         }
         $request = new Request(
             $call->method,
@@ -227,8 +235,6 @@ final class Requester
             $reply = $this->transport->send($request);
         } catch (TransportFailure $failure) {
             return new Sent(null, $failure->timedOut, $failure->getPrevious() ?? $failure, $sentAt);
-        } catch (\Exception $failure) {
-            return new Sent(null, false, $failure, $sentAt);
         }
 
         try {
@@ -284,6 +290,9 @@ final class Requester
         }
     }
 
+    /**
+     * @throws AlsoAskedException
+     */
     private function raiseIfBounded(Call $call): void
     {
         foreach ([$call->deadline, $call->waitDeadline] as $bound) {

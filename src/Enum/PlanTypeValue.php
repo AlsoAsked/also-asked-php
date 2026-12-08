@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Enum;
 
-
 /**
  * A plan type from a response, kept as sent, so a value this SDK version doesn't know still reads.
  *

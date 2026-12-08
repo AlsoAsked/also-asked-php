@@ -21,7 +21,7 @@ final class Headers
     public static function first(array $headers, string $name): ?string
     {
         foreach ($headers as [$key, $value]) {
-            if (strcasecmp($key, $name) === 0) {
+            if (\strcasecmp($key, $name) === 0) {
                 return $value;
             }
         }

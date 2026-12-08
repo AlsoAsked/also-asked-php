@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal;
 
+use Symfony\Contracts\HttpClient\ChunkInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -15,7 +16,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final class SymfonyBody implements BodyStream
 {
-    /** @var null|\Iterator<ResponseInterface, \Symfony\Contracts\HttpClient\ChunkInterface> */
+    /** @var null|\Iterator<ResponseInterface, ChunkInterface> */
     private ?\Iterator $chunks = null;
 
     public function __construct(
@@ -24,9 +25,10 @@ final class SymfonyBody implements BodyStream
         private readonly float $inactivityLimit,
     ) {}
 
+    #[\Override]
     public function read(): ?string
     {
-        $started = hrtime(true);
+        $started = \hrtime(true);
 
         try {
             if ($this->chunks === null) {
@@ -54,16 +56,17 @@ final class SymfonyBody implements BodyStream
 
             return null;
         } catch (TransportExceptionInterface $failure) {
-            $waited = (hrtime(true) - $started) / 1e9;
+            $waited = (\hrtime(true) - $started) / 1e9;
 
             throw new BodyFailure(
                 'The response body broke: '.$failure->getMessage(),
-                $waited >= $this->inactivityLimit * 0.9 || preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
+                $waited >= $this->inactivityLimit * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
                 $failure,
             );
         }
     }
 
+    #[\Override]
     public function close(): void
     {
         $this->response->cancel();

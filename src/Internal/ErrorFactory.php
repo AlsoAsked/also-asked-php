@@ -23,6 +23,7 @@ use AlsoAsked\Api\Exception\ServerException;
 use AlsoAsked\Api\Exception\UnexpectedResponseException;
 use AlsoAsked\Api\Exception\UnknownEndpointException;
 use AlsoAsked\Api\Exception\ValidationException;
+use AlsoAsked\Api\Model\FieldError;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 
@@ -50,7 +51,7 @@ final class ErrorFactory
         } catch (DecodeFailure) {
             return [null, null];
         }
-        if (!\is_array($body) || ($body !== [] && array_is_list($body))) {
+        if (!\is_array($body) || ($body !== [] && \array_is_list($body))) {
             return [null, null];
         }
         $status = $body['status'] ?? null;
@@ -162,7 +163,7 @@ final class ErrorFactory
         ?string $searchId = null,
         ?\Throwable $cause = null,
     ): UnexpectedResponseException {
-        $error = new UnexpectedResponseException(
+        return new UnexpectedResponseException(
             $message,
             $response->status,
             $this->context($meta, $identity, $attempts, $key, $retryAfter, $searchId),
@@ -171,8 +172,6 @@ final class ErrorFactory
             $location,
             $cause,
         );
-
-        return $error;
     }
 
     public function outcomeUnknown(
@@ -314,7 +313,7 @@ final class ErrorFactory
     }
 
     /**
-     * @param array<array-key, mixed>|null $body
+     * @param null|array<array-key, mixed> $body
      *
      * @return array{0: ResponseMeta, 1: RequestIdentity}
      */
@@ -333,9 +332,9 @@ final class ErrorFactory
     }
 
     /**
-     * @param array<array-key, mixed>|null $body
+     * @param null|array<array-key, mixed> $body
      *
-     * @return array{class: class-string<ApiException>, retryable: bool, allow: null|string, fieldErrors: list<\AlsoAsked\Api\Model\FieldError>, message: null|string}
+     * @return array{class: class-string<ApiException>, retryable: bool, allow: null|string, fieldErrors: list<FieldError>, message: null|string}
      */
     private function classify(Response $response, ?string $type, ?array $body): array
     {
@@ -380,8 +379,8 @@ final class ErrorFactory
     }
 
     /**
-     * @param class-string<ApiException>                                                                                                       $class
-     * @param array{class: class-string<ApiException>, retryable: bool, allow: null|string, fieldErrors: list<\AlsoAsked\Api\Model\FieldError>, message: null|string} $classified
+     * @param class-string<ApiException>                                                                                                         $class
+     * @param array{class: class-string<ApiException>, retryable: bool, allow: null|string, fieldErrors: list<FieldError>, message: null|string} $classified
      */
     private function make(string $class, string $message, int $status, ?string $type, bool $retryable, ErrorContext $context, array $classified, ?Response $untyped): ApiException
     {
@@ -410,7 +409,7 @@ final class ErrorFactory
     }
 
     /**
-     * @param array<array-key, mixed>|null $body
+     * @param null|array<array-key, mixed> $body
      */
     private function waitSentence(string $class, ?string $typedMessage, Response $response, ?array $body, float|int|null $retryAfter): string
     {
@@ -424,11 +423,11 @@ final class ErrorFactory
             return ' The response had no Retry-After; wait before retrying.';
         }
 
-        return ' Retry after '.(int) ceil($retryAfter).' seconds.';
+        return ' Retry after '.(int) \ceil($retryAfter).' seconds.';
     }
 
     /**
-     * @param array<array-key, mixed>|null $body
+     * @param null|array<array-key, mixed> $body
      */
     private function statesWait(Response $response, ?array $body, float|int|null $retryAfter): bool
     {
@@ -436,7 +435,7 @@ final class ErrorFactory
     }
 
     /**
-     * @param array<array-key, mixed>|null $body
+     * @param null|array<array-key, mixed> $body
      */
     private function untypedMessage(Response $response, ?array $body, float|int|null $retryAfter): string
     {
@@ -452,7 +451,7 @@ final class ErrorFactory
                 $code = \is_scalar($code) ? (string) $code : 'unknown';
                 $ray = \is_scalar($ray) ? (string) $ray : 'unknown';
                 if ($status === 429 && $retryAfter !== null) {
-                    return "Cloudflare returned error {$code} ({$status}). Ray ID {$ray}. Retry after ".(int) ceil($retryAfter).' seconds.';
+                    return "Cloudflare returned error {$code} ({$status}). Ray ID {$ray}. Retry after ".(int) \ceil($retryAfter).' seconds.';
                 }
 
                 return "Cloudflare returned error {$code} ({$status}). Ray ID {$ray}.";

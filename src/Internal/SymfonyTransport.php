@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal;
 
-use Symfony\Contracts\HttpClient\ChunkInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Sends through a Symfony HttpClientInterface with no redirects and `timeout` as the inactivity limit.
@@ -18,6 +16,7 @@ final class SymfonyTransport implements Transport
 {
     public function __construct(private readonly HttpClientInterface $client) {}
 
+    #[\Override]
     public function send(Request $request): Reply
     {
         $headers = $request->headers;
@@ -31,13 +30,13 @@ final class SymfonyTransport implements Transport
             'buffer' => false,
         ];
         if ($request->totalLimit !== null) {
-            $options['max_duration'] = max(0.001, $request->totalLimit);
+            $options['max_duration'] = \max(0.001, $request->totalLimit);
         }
         if ($request->body !== null) {
             $options['body'] = $request->body;
         }
 
-        $started = hrtime(true);
+        $started = \hrtime(true);
 
         try {
             $response = $this->client->request($request->method, $request->url, $options);
@@ -48,12 +47,12 @@ final class SymfonyTransport implements Transport
                     $pairs[] = [(string) $name, $value];
                 }
             }
-        } catch (TransportExceptionInterface $failure) {
-            $elapsed = (hrtime(true) - $started) / 1e9;
+        } catch (\Exception|TransportExceptionInterface $failure) {
+            $elapsed = (\hrtime(true) - $started) / 1e9;
 
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                $elapsed >= $request->timeToHeaders * 0.9 || preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
+                $elapsed >= $request->timeToHeaders * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
                 $failure,
             );
         }

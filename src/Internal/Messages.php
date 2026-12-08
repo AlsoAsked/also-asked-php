@@ -18,7 +18,7 @@ final class Messages
      */
     public static function moment(?float $timestamp): string
     {
-        $date = (new \DateTimeImmutable('@'.(int) floor($timestamp ?? microtime(true))));
+        $date = (new \DateTimeImmutable('@'.(int) \floor($timestamp ?? \microtime(true))));
 
         return $date->format('Y-m-d\TH:i:s\Z');
     }
@@ -41,14 +41,14 @@ final class Messages
     public static function excerpt(string $body): string
     {
         // Four bytes per code point is the most there is, and a cut inside a character becomes U+FFFD.
-        $head = substr($body, 0, Defaults::BODY_EXCERPT_LENGTH * 4);
-        $encoded = json_encode($head, \JSON_INVALID_UTF8_SUBSTITUTE);
-        $text = \is_string($encoded) ? json_decode($encoded, false) : '';
+        $head = \substr($body, 0, Defaults::BODY_EXCERPT_LENGTH * 4);
+        $encoded = \json_encode($head, JSON_INVALID_UTF8_SUBSTITUTE);
+        $text = \is_string($encoded) ? \json_decode($encoded, false) : '';
         if (!\is_string($text)) {
             return '';
         }
 
-        return preg_match('/^.{0,'.Defaults::BODY_EXCERPT_LENGTH.'}/su', $text, $match) === 1 ? $match[0] : '';
+        return \preg_match('/^.{0,'.Defaults::BODY_EXCERPT_LENGTH.'}/su', $text, $match) === 1 ? $match[0] : '';
     }
 
     public static function outcomeUnknown(

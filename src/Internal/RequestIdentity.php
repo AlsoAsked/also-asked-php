@@ -30,12 +30,17 @@ final readonly class RequestIdentity
     public function suffix(): string
     {
         if ($this->requestIds !== []) {
-            return ' Request IDs: '.implode(', ', $this->requestIds).'.';
+            return ' Request IDs: '.\implode(', ', $this->requestIds).'.';
         }
         if ($this->rayIds !== []) {
             $at = $this->lastResponseAt ?? $this->lastAttemptAt;
 
-            return ' No request ID; Ray ID '.$this->rayIds[array_key_last($this->rayIds)]
+            $last = '';
+            foreach ($this->rayIds as $rayId) {
+                $last = $rayId;
+            }
+
+            return ' No request ID; Ray ID '.$last
                 .', last response at '.Messages::moment($at).", {$this->method} {$this->path}.";
         }
         if ($this->lastResponseAt !== null) {

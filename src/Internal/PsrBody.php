@@ -17,9 +17,10 @@ final class PsrBody implements BodyStream
 
     public function __construct(private readonly StreamInterface $stream, private readonly float $inactivityLimit) {}
 
+    #[\Override]
     public function read(): ?string
     {
-        $started = hrtime(true);
+        $started = \hrtime(true);
 
         try {
             if ($this->stream->eof()) {
@@ -27,7 +28,7 @@ final class PsrBody implements BodyStream
             }
             $chunk = $this->stream->read(self::CHUNK_BYTES);
         } catch (\Throwable $failure) {
-            $waited = (hrtime(true) - $started) / 1e9;
+            $waited = (\hrtime(true) - $started) / 1e9;
 
             throw new BodyFailure(
                 'The response body broke: '.$failure->getMessage(),
@@ -35,20 +36,23 @@ final class PsrBody implements BodyStream
                 $failure,
             );
         }
-        if ($chunk === '' && $this->stream->eof()) {
-            return null;
-        }
 
-        return $chunk;
+        return $chunk === '' && $this->ended() ? null : $chunk;
     }
 
+    #[\Override]
     public function close(): void
     {
         $this->stream->close();
     }
 
+    private function ended(): bool
+    {
+        return $this->stream->eof();
+    }
+
     private static function looksLikeTimeout(\Throwable $failure): bool
     {
-        return preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
+        return \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
     }
 }
