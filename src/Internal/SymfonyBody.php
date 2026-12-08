@@ -60,7 +60,7 @@ final class SymfonyBody implements BodyStream
 
             throw new BodyFailure(
                 'The response body broke: '.$failure->getMessage(),
-                $waited >= $this->inactivityLimit * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
+                Wire::looksLikeTimeout($failure, $waited, $this->inactivityLimit),
                 $failure,
             );
         }

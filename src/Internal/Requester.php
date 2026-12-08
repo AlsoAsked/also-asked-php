@@ -211,6 +211,9 @@ final class Requester
             'User-Agent' => $this->config->userAgent,
             'X-Api-Key' => $this->config->apiKey,
         ];
+        if (\function_exists('inflate_init')) {
+            $headers['Accept-Encoding'] = 'gzip';
+        }
         $json = null;
         if ($call->isPost) {
             $headers['Content-Type'] = 'application/json';

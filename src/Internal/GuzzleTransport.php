@@ -36,10 +36,6 @@ final class GuzzleTransport implements Transport
     #[\Override]
     public function send(Request $request): Reply
     {
-        $headers = $request->headers;
-        if (\function_exists('inflate_init')) {
-            $headers['Accept-Encoding'] = 'gzip';
-        }
         $started = \hrtime(true);
         $captured = null;
         $headersAt = null;
@@ -99,14 +95,14 @@ final class GuzzleTransport implements Transport
 
         try {
             $response = $this->client->send(
-                new GuzzleRequest($request->method, $request->url, $headers, $request->body),
+                new GuzzleRequest($request->method, $request->url, $request->headers, $request->body),
                 $options,
             );
         } catch (\Exception|GuzzleException $failure) {
             $elapsed = (\hrtime(true) - $started) / 1e9;
-            $timedOut = $stopped || self::isTimeout($failure, $elapsed, $headersAt === null ? $request->timeToHeaders : $request->bodyInactivityLimit);
+            $timedOut = $stopped || Wire::looksLikeTimeout($failure, $elapsed, $headersAt === null ? $request->timeToHeaders : $request->bodyInactivityLimit);
             if ($captured instanceof ResponseInterface) {
-                return new Reply($captured->getStatusCode(), self::pairs($captured), new BrokenBody($failure, $timedOut));
+                return new Reply($captured->getStatusCode(), Wire::pairs($captured->getHeaders()), new BrokenBody($failure, $timedOut));
             }
 
             throw new TransportFailure('No response arrived: '.$failure->getMessage(), $timedOut, $failure);
@@ -114,24 +110,9 @@ final class GuzzleTransport implements Transport
 
         return new Reply(
             $response->getStatusCode(),
-            self::pairs($response),
+            Wire::pairs($response->getHeaders()),
             new PsrBody(self::withBodyTimeout($response, $request->bodyInactivityLimit), $request->bodyInactivityLimit),
         );
-    }
-
-    /**
-     * @return list<array{string, string}>
-     */
-    private static function pairs(ResponseInterface $response): array
-    {
-        $pairs = [];
-        foreach ($response->getHeaders() as $name => $values) {
-            foreach ($values as $value) {
-                $pairs[] = [(string) $name, $value];
-            }
-        }
-
-        return $pairs;
     }
 
     /**
@@ -153,10 +134,5 @@ final class GuzzleTransport implements Transport
         @\stream_set_timeout($resource, (int) \floor($limit), (int) (\fmod($limit, 1.0) * 1_000_000));
 
         return Utils::streamFor($resource);
-    }
-
-    private static function isTimeout(\Throwable $failure, float $elapsed, float $limit): bool
-    {
-        return $elapsed >= $limit * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
     }
 }
