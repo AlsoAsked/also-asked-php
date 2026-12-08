@@ -19,6 +19,35 @@ final class Support
     }
 
     /**
+     * The contract tag the submodule is checked out at. A CI checkout can lack the tag, so this asks the remote which
+     * tag points at the checked-out commit when `git describe` finds none.
+     *
+     * @throws \RuntimeException
+     */
+    public static function contractTag(): string
+    {
+        $root = \escapeshellarg(self::root());
+        $exact = \trim((string) \shell_exec("git -C {$root} describe --tags --exact-match 2>/dev/null"));
+        if ($exact !== '') {
+            return $exact;
+        }
+        $head = self::contractCommit();
+        foreach (\explode("\n", (string) \shell_exec("git -C {$root} ls-remote --tags origin 2>/dev/null")) as $line) {
+            [$sha, $ref] = \array_pad(\explode("\t", $line), 2, '');
+            if ($sha === $head && $ref !== '') {
+                return \str_replace('^{}', '', \preg_replace('~^refs/tags/~', '', $ref) ?? $ref);
+            }
+        }
+
+        throw new \RuntimeException("No contract tag points at {$head}");
+    }
+
+    public static function contractCommit(): string
+    {
+        return \trim((string) \shell_exec('git -C '.\escapeshellarg(self::root()).' rev-parse HEAD 2>/dev/null'));
+    }
+
+    /**
      * Whether the conformance submodule is checked out.
      */
     public static function present(): bool

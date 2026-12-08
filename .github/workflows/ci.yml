@@ -105,6 +105,11 @@ jobs:
       - name: Names check
         if: ${{ !cancelled() }}
         run: mise run names
+      # Every scenario passes or is skipped with a committed reason (CONTRACT.md, "Runners"); it builds on the PHPUnit
+      # job's dependencies, so it runs after check:php.
+      - name: Conformance results
+        if: ${{ !cancelled() }}
+        run: mise run results
 
   # The four PHP images, each pulled by digest and built once: the first thing the matrix proves (plan section 3).
   images:
