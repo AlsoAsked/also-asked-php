@@ -18,6 +18,9 @@ use AlsoAsked\Api\Tests\Conformance\Support;
 
 require \dirname(__DIR__).'/vendor/autoload.php';
 
+// The scenarios hold large bodies in memory; PHPUnit raises the limit the same way (phpunit.xml.dist).
+\ini_set('memory_limit', '1G');
+
 $options = \getopt('', ['mode:', 'http::', 'filter::', 'output::', 'sdk-version::']);
 $mode = $options['mode'] ?? 'in-process';
 $http = $options['http'] ?? 'guzzle-curl';
