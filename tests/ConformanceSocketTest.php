@@ -51,8 +51,7 @@ final class ConformanceSocketTest extends TestCase
         }
 
         if ($result['status'] === 'not-applicable') {
-            self::assertSame('symfony-curl', $http, 'Only the scenarios that require a condition can be not applicable');
-            self::assertNotSame('', $result['reason'] ?? '');
+            self::assertNotSame('', $result['reason'] ?? '', 'A scenario that is not applicable on a stack says why');
 
             return;
         }

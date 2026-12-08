@@ -7,7 +7,7 @@
 - The contract is `conformance/CONTRACT.md` (the submodule; never edit it). Public names must match
   `conformance/contract/names.json`; `mise run names` checks them. Anything outside the 2.13 surface is `@internal`.
 - Scenarios: `ci/run.sh php tests/run-conformance.php --mode=in-process`, or `--mode=socket --http=guzzle-curl`
-  (also `guzzle-stream`, `symfony-curl`, `symfony-native`). PHPUnit runs both.
+  (also `guzzle-stream`, `symfony-curl`, `symfony-native`, `symfony-psr18`). PHPUnit runs both.
 - Generated file, don't edit: `src/Enum/Language.php` and `src/Enum/Region.php` (`composer fmt`).
 - The version constant is `Defaults::VERSION` in `src/Internal/Defaults.php`. The tag is the publish: no tag until the
   owner asks for one.
