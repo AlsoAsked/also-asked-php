@@ -10,18 +10,11 @@ use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
-use AlsoAsked\Api\Internal\Call;
+use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
-use AlsoAsked\Api\Internal\Deadlines;
 use AlsoAsked\Api\Internal\Defaults;
-use AlsoAsked\Api\Internal\ErrorFactory;
-use AlsoAsked\Api\Internal\History;
-use AlsoAsked\Api\Internal\Limits;
-use AlsoAsked\Api\Internal\Requester;
+use AlsoAsked\Api\Internal\Engine;
 use AlsoAsked\Api\Internal\Seams;
-use AlsoAsked\Api\Internal\SearchFlow;
-use AlsoAsked\Api\Internal\SearchLifecycle;
-use AlsoAsked\Api\Internal\Transport;
 use AlsoAsked\Api\Internal\TransportFactory;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
@@ -39,13 +32,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class AlsoAskedClient
 {
-    private Config $config;
-    private Seams $seams;
-    private Deadlines $deadlines;
-    private SearchFlow $flow;
-    private Requester $requester;
-    private SearchLifecycle $lifecycle;
-    private History $history;
+    private Engine $engine;
 
     /**
      * Create a client for an API key.
@@ -83,7 +70,7 @@ final class AlsoAskedClient
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ) {
-        $this->boot(
+        $this->engine = ClientFactory::engine(
             new Config($apiKey, $environment, $baseUrl, $requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix),
             TransportFactory::create($httpClient),
             new Seams(),
@@ -97,7 +84,7 @@ final class AlsoAskedClient
      */
     public function __debugInfo(): array
     {
-        return ['environment' => $this->config->environment?->value, 'baseUrl' => $this->config->baseUrl];
+        return ['environment' => $this->engine->config->environment?->value, 'baseUrl' => $this->engine->config->baseUrl];
     }
 
     /**
@@ -167,7 +154,7 @@ final class AlsoAskedClient
      */
     public function environment(): ?Environment
     {
-        return $this->config->environment;
+        return $this->engine->config->environment;
     }
 
     /**
@@ -188,10 +175,7 @@ final class AlsoAskedClient
      */
     public function getAccount(\DateTimeInterface|float|int|null $deadline = null): Account
     {
-        $call = Call::get('/account', '/account', Limits::from($this->config), $this->deadlines->bound($deadline));
-        [$response, $meta] = $this->requester->execute($call);
-
-        return $this->flow->account($response, $meta, $call);
+        return $this->engine->resources->account($deadline);
     }
 
     /**
@@ -208,7 +192,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): SearchPage {
-        return $this->history->page($page, $count, $this->deadlines->seconds($deadline));
+        return $this->engine->history->page($page, $count, $this->engine->deadlines->seconds($deadline));
     }
 
     /**
@@ -222,11 +206,7 @@ final class AlsoAskedClient
      */
     public function getSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): Search
     {
-        $id = Config::searchId($searchId);
-        $call = Call::get("/search/{$id}", "/search/{$id}", Limits::from($this->config), $this->deadlines->bound($deadline));
-        [$response, $meta] = $this->requester->execute($call);
-
-        return $this->flow->search($response, $meta, $call);
+        return $this->engine->resources->search(Config::searchId($searchId), $deadline);
     }
 
     /**
@@ -239,11 +219,7 @@ final class AlsoAskedClient
      */
     public function deleteSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): ResponseMeta
     {
-        $id = Config::searchId($searchId);
-        $call = Call::delete($id, Limits::from($this->config), $this->deadlines->bound($deadline));
-        [, $meta] = $this->requester->execute($call);
-
-        return $meta;
+        return $this->engine->resources->delete(Config::searchId($searchId), $deadline);
     }
 
     /**
@@ -273,7 +249,7 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        return $this->lifecycle->run($terms, $options, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline, true);
+        return $this->engine->lifecycle->run($terms, $options, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline, true);
     }
 
     /**
@@ -299,7 +275,7 @@ final class AlsoAskedClient
         ?SearchOptions $options = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        return $this->lifecycle->run($terms, $options, Defaults::WAIT_TIMEOUT, $deadline, false);
+        return $this->engine->lifecycle->run($terms, $options, Defaults::WAIT_TIMEOUT, $deadline, false);
     }
 
     /**
@@ -318,7 +294,7 @@ final class AlsoAskedClient
     ): Search {
         $id = Config::searchId($searchId);
 
-        return $this->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
+        return $this->engine->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
     }
 
     /**
@@ -340,7 +316,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): iterable {
-        return $this->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $this->deadlines->seconds($deadline));
+        return $this->engine->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $this->engine->deadlines->seconds($deadline));
     }
 
     /**
@@ -350,54 +326,7 @@ final class AlsoAskedClient
      */
     public function newIdempotencyKey(): string
     {
-        return Config::idempotencyKey($this->seams->newKey());
-    }
-
-    /**
-     * Create a client over a transport and seams, for the conformance runner and the SDK's own tests.
-     *
-     * @internal
-     */
-    public static function withInternals(Config $config, Transport $transport, Seams $seams): self
-    {
-        $client = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
-        $client->boot($config, $transport, $seams);
-
-        return $client;
-    }
-
-    /**
-     * The options and defaults the conformance construction check reads.
-     *
-     * @internal
-     *
-     * @return array<string, mixed>
-     */
-    public function defaults(): array
-    {
-        return Defaults::dump();
-    }
-
-    /**
-     * The base URL the client sends to.
-     *
-     * @internal
-     */
-    public function baseUrl(): string
-    {
-        return $this->config->baseUrl;
-    }
-
-    private function boot(Config $config, Transport $transport, Seams $seams): void
-    {
-        $this->config = $config;
-        $this->seams = $seams;
-        $this->deadlines = new Deadlines($seams->clock);
-        $errors = new ErrorFactory($seams->clock);
-        $this->flow = new SearchFlow($errors);
-        $this->requester = new Requester($config, $transport, $seams, $errors);
-        $this->lifecycle = new SearchLifecycle($config, $seams, $this->requester, $this->flow, $errors, $this->deadlines);
-        $this->history = new History($config, $seams, $this->requester, $this->flow, $errors);
+        return Config::idempotencyKey($this->engine->seams->newKey());
     }
 
     private static function env(string $name): ?string

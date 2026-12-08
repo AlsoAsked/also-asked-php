@@ -6,7 +6,9 @@ namespace AlsoAsked\Api\Tests\Conformance;
 
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
+use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Transport;
 use AlsoAsked\Api\Internal\WebhookVerifier;
@@ -218,7 +220,7 @@ final class Runner
             $options['userAgentSuffix'] ?? null,
         );
 
-        return AlsoAskedClient::withInternals($config, $transport, $seams);
+        return ClientFactory::create($config, $transport, $seams);
     }
 
     /**
@@ -282,7 +284,7 @@ final class Runner
         if (isset($expected['error'])) {
             return ['construction succeeded'];
         }
-        $value = ['environment' => $built->environment()?->value, 'baseUrl' => $built->baseUrl(), 'defaults' => $built->defaults()];
+        $value = ['environment' => $built->environment()?->value, 'baseUrl' => $built->__debugInfo()['baseUrl'], 'defaults' => Defaults::dump()];
         $failures = Normaliser::missing($value, $expected['value'], 'construct');
         if (($expected['secretsAbsent'] ?? false) && $key !== '') {
             foreach ([\print_r($built, true), \serialize($built)] as $form) {

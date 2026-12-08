@@ -10,6 +10,7 @@ use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\UnexpectedResponseException;
+use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\ErrorFactory;
 use AlsoAsked\Api\Internal\Messages;
@@ -180,7 +181,7 @@ final class RetryPathsTest extends TestCase
         };
         $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', null, $maxRetries, 60, null);
 
-        return AlsoAskedClient::withInternals($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), static fn (): float => 0.0));
+        return ClientFactory::create($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), static fn (): float => 0.0));
     }
 
     /**
