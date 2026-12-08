@@ -27,7 +27,11 @@ final class GuzzleTransport implements Transport
     /** curl reports progress about once a second, so a limit is applied up to half a second early, which keeps the call within a second and a half of it. */
     private const TICK = 0.5;
 
-    public function __construct(private readonly ClientInterface $client, private readonly bool $curl) {}
+    /**
+     * @param null|bool $curl true for the curl handler and false for the stream handler, when the SDK built the client
+     *                        or the caller said so; null for an injected client whose handler isn't known
+     */
+    public function __construct(private readonly ClientInterface $client, private readonly ?bool $curl) {}
 
     #[\Override]
     public function send(Request $request): Reply
@@ -55,11 +59,11 @@ final class GuzzleTransport implements Transport
         if ($request->totalLimit !== null) {
             $options['timeout'] = \max(0.001, $request->totalLimit);
         }
-        if (!$this->curl && (int) \constant(ClientInterface::class.'::MAJOR_VERSION') < 8) {
+        if ($this->curl === false && (int) \constant(ClientInterface::class.'::MAJOR_VERSION') < 8) {
             // Guzzle 7's stream handler reads `timeout` as the idle limit of the header phase.
             $options['timeout'] = $request->timeToHeaders;
         }
-        if ($this->curl) {
+        if ($this->curl === true) {
             $lastBytes = 0;
             $lastChange = $started;
             $expired = static function (mixed $downloaded) use (&$headersAt, &$lastBytes, &$lastChange, &$stopped, $started, $request): bool {

@@ -37,7 +37,7 @@ final class TransportFactory
             return self::build();
         }
         if ($client instanceof ClientInterface) {
-            return new GuzzleTransport($client, \extension_loaded('curl'));
+            return new GuzzleTransport($client, null);
         }
         if ($client instanceof HttpClientInterface) {
             return new SymfonyTransport($client);
