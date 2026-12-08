@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Model;
 
-use AlsoAsked\Api\Internal\Stub;
-
 /**
  * One People Also Ask question, its answer and its child results.
  */
@@ -47,6 +45,10 @@ final readonly class Result
      */
     public function resultsDepthFirst(): iterable
     {
-        Stub::notImplemented();
+        foreach ($this->results as $child) {
+            yield $child;
+
+            yield from $child->resultsDepthFirst();
+        }
     }
 }

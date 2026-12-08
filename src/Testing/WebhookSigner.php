@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Testing;
 
-use AlsoAsked\Api\Internal\Stub;
 
 /**
  * Signs webhook bodies for tests of your own webhook handler. Never use it outside tests.
@@ -28,7 +27,13 @@ final class WebhookSigner
         string $signingKey,
         ?int $timestamp = null,
     ): array {
-        Stub::notImplemented();
+        $stamp = (string) ($timestamp ?? time());
+        $mac = hash_init('sha384', \HASH_HMAC, $signingKey);
+        hash_update($mac, $rawBody);
+        hash_update($mac, '.');
+        hash_update($mac, $stamp);
+
+        return ['x-alsoasked-timestamp' => $stamp, 'x-alsoasked-signature' => hash_final($mac)];
     }
 
     /**
@@ -36,6 +41,8 @@ final class WebhookSigner
      */
     public static function sampleBody(): string
     {
-        Stub::notImplemented();
+        return <<<'JSON'
+            {"event_id":"4Jk2mQ9xVb7NzR1cT8yHp3LdWs6FgE0a","event_type":"search_succeeded","environment":"sandbox","id":"9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba","language":"en","region":"gb","latitude":null,"longitude":null,"status":"success","deleted":false,"depth":2,"cached":false,"created_at":"2026-12-01T12:00:00+00:00","updated_at":"2026-12-01T12:00:10+00:00","cached_at":null,"queries":[{"term":"when to plant broad beans","status":"success","language_fallback":false,"region_fallback":false,"results":[{"question":"When should broad beans be planted?","position":[1],"answer_excerpt":"Broad beans can be planted out from mid-April to mid-May.","answer_href":"https://example.com/broad-beans","answer_page_title":"Broad beans","ai_overview":false,"ai_overview_hrefs":[],"ai_overview_page_titles":[],"results":[]}]}]}
+            JSON;
     }
 }

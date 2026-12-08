@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Enum;
 
-use AlsoAsked\Api\Internal\Stub;
 
 /**
  * The body format of a webhook event, kept as sent, so a value this SDK version doesn't know still reads.
@@ -32,6 +31,6 @@ final readonly class WebhookFormatValue
      */
     public function is(WebhookFormat $case): bool
     {
-        Stub::notImplemented();
+        return $this->value === $case->value;
     }
 }

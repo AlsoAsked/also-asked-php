@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Model;
 
 use AlsoAsked\Api\Enum\QueryStatusValue;
-use AlsoAsked\Api\Internal\Stub;
 
 /**
  * One term of a search, with its status and its results.
@@ -43,7 +42,7 @@ final readonly class Query
      */
     public function isSuccess(): bool
     {
-        Stub::notImplemented();
+        return $this->status->value === 'success';
     }
 
     /**
@@ -53,6 +52,10 @@ final readonly class Query
      */
     public function resultsDepthFirst(): iterable
     {
-        Stub::notImplemented();
+        foreach ($this->results as $result) {
+            yield $result;
+
+            yield from $result->resultsDepthFirst();
+        }
     }
 }

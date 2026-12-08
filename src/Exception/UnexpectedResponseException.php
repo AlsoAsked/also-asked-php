@@ -55,8 +55,9 @@ final class UnexpectedResponseException extends AlsoAskedException
         ?string $contentType = null,
         ?string $bodyExcerpt = null,
         ?string $location = null,
+        ?\Throwable $previous = null,
     ) {
-        parent::__construct($message, false, $context);
+        parent::__construct($message, false, $context, $previous);
         $this->statusCode = $statusCode;
         $this->requestIds = $context->requestIds;
         $this->rayIds = $context->rayIds;

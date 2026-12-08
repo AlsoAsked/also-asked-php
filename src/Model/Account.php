@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Model;
 
 use AlsoAsked\Api\Enum\PlanTypeValue;
-use AlsoAsked\Api\Internal\Stub;
 
 /**
  * The account the API key belongs to, as getAccount() returns it.
@@ -47,6 +46,9 @@ final readonly class Account
      */
     public function __debugInfo(): array
     {
-        Stub::notImplemented();
+        $fields = get_object_vars($this);
+        unset($fields['email'], $fields['name']);
+
+        return $fields;
     }
 }

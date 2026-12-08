@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Model;
 use AlsoAsked\Api\Enum\LanguageValue;
 use AlsoAsked\Api\Enum\RegionValue;
 use AlsoAsked\Api\Enum\SearchStatusValue;
-use AlsoAsked\Api\Internal\Stub;
 
 /**
  * A search with its terms and results, as getSearch(), performSearch(), startSearch() and webhook events return it.
@@ -16,6 +15,9 @@ use AlsoAsked\Api\Internal\Stub;
  */
 final readonly class Search
 {
+    /** Whether the wire `queries` was non-null, which decides isComplete() for a status this SDK doesn't know. */
+    private bool $queriesPresent;
+
     /**
      * @internal
      *
@@ -51,7 +53,10 @@ final readonly class Search
         public array $queries,
         /** The response metadata of the call that returned the search; null for a search from a webhook event. */
         public ?ResponseMeta $meta = null,
-    ) {}
+        bool $queriesPresent = true,
+    ) {
+        $this->queriesPresent = $queriesPresent;
+    }
 
     /**
      * Whether the search is complete: its status is success, no_results or error, or a status this SDK version
@@ -59,7 +64,36 @@ final readonly class Search
      */
     public function isComplete(): bool
     {
-        Stub::notImplemented();
+        return match ($this->status?->value) {
+            'success', 'no_results', 'error' => true,
+            'queueing', 'pending', 'running', 'fetching' => false,
+            default => $this->queriesPresent,
+        };
+    }
+
+    /**
+     * The same search with other response metadata.
+     *
+     * @internal
+     */
+    public function withMeta(ResponseMeta $meta): self
+    {
+        return new self(
+            $this->id,
+            $this->language,
+            $this->region,
+            $this->coordinates,
+            $this->status,
+            $this->deleted,
+            $this->depth,
+            $this->cached,
+            $this->createdAt,
+            $this->updatedAt,
+            $this->cachedAt,
+            $this->queries,
+            $meta,
+            $this->queriesPresent,
+        );
     }
 
     /**
@@ -67,7 +101,7 @@ final readonly class Search
      */
     public function isDeleted(): bool
     {
-        Stub::notImplemented();
+        return $this->deleted;
     }
 
     /**
@@ -77,6 +111,8 @@ final readonly class Search
      */
     public function resultsDepthFirst(): iterable
     {
-        Stub::notImplemented();
+        foreach ($this->queries as $query) {
+            yield from $query->resultsDepthFirst();
+        }
     }
 }

@@ -7,8 +7,20 @@ namespace AlsoAsked\Api;
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
-use AlsoAsked\Api\Internal\Stub;
+use AlsoAsked\Api\Exception\RateLimitException;
+use AlsoAsked\Api\Internal\Call;
+use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Deadline;
+use AlsoAsked\Api\Internal\ErrorFactory;
+use AlsoAsked\Api\Internal\Requester;
+use AlsoAsked\Api\Internal\SearchFlow;
+use AlsoAsked\Api\Internal\SearchState;
+use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Transport;
+use AlsoAsked\Api\Internal\TransportFactory;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
@@ -25,6 +37,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class AlsoAskedClient
 {
+    private Config $config;
+    private Seams $seams;
+    private ErrorFactory $errors;
+    private SearchFlow $flow;
+    private Requester $requester;
     /**
      * Create a client for an API key.
      *
@@ -61,7 +78,11 @@ final class AlsoAskedClient
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ) {
-        Stub::notImplemented();
+        $this->boot(
+            new Config($apiKey, $environment, $baseUrl, $requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix),
+            TransportFactory::create($httpClient),
+            new Seams(),
+        );
     }
 
     /**
@@ -83,15 +104,33 @@ final class AlsoAskedClient
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ): self {
-        Stub::notImplemented();
+        $apiKey = self::env('ALSOASKED_API_KEY');
+        if ($apiKey === null || $apiKey === '') {
+            throw new ConfigurationException("ALSOASKED_API_KEY isn't set or is empty.");
+        }
+        if ($baseUrl === null) {
+            $fromEnv = self::env('ALSOASKED_BASE_URL');
+            $baseUrl = $fromEnv === '' ? null : $fromEnv;
+        }
+
+        return new self(
+            $apiKey,
+            $environment,
+            $baseUrl,
+            $requestTimeout,
+            $maxRetries,
+            $maxRetryWait,
+            $httpClient,
+            $userAgentSuffix,
+        );
     }
 
     /**
      * The environment the client calls: from the key prefix, or the asserted one.
      */
-    public function environment(): Environment
+    public function environment(): ?Environment
     {
-        Stub::notImplemented();
+        return $this->config->environment;
     }
 
     /**
@@ -99,7 +138,7 @@ final class AlsoAskedClient
      */
     public function close(): void
     {
-        Stub::notImplemented();
+        // The SDK holds no connection of its own: the HTTP client it built closes with the client.
     }
 
     /**
@@ -112,7 +151,10 @@ final class AlsoAskedClient
      */
     public function getAccount(\DateTimeInterface|float|int|null $deadline = null): Account
     {
-        Stub::notImplemented();
+        $call = $this->call('GET', '/account', '/account', $deadline);
+        [$response, $meta] = $this->requester->execute($call);
+
+        return $this->flow->account($response, $meta, $call);
     }
 
     /**
@@ -129,7 +171,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): SearchPage {
-        Stub::notImplemented();
+        return $this->fetchPage($page, $count, $this->deadlineSeconds($deadline));
     }
 
     /**
@@ -143,7 +185,11 @@ final class AlsoAskedClient
      */
     public function getSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): Search
     {
-        Stub::notImplemented();
+        $id = Config::searchId($searchId);
+        $call = $this->call('GET', "/search/{$id}", "/search/{$id}", $deadline);
+        [$response, $meta] = $this->requester->execute($call);
+
+        return $this->flow->search($response, $meta, $call);
     }
 
     /**
@@ -156,7 +202,11 @@ final class AlsoAskedClient
      */
     public function deleteSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): ResponseMeta
     {
-        Stub::notImplemented();
+        $id = Config::searchId($searchId);
+        $call = $this->call('DELETE', "/search/{$id}", "/search/{$id}", $deadline, deleteSearchId: $id);
+        [, $meta] = $this->requester->execute($call);
+
+        return $meta;
     }
 
     /**
@@ -186,7 +236,7 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        Stub::notImplemented();
+        return $this->performOrStart($terms, $options, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline, true);
     }
 
     /**
@@ -212,7 +262,7 @@ final class AlsoAskedClient
         ?SearchOptions $options = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        Stub::notImplemented();
+        return $this->performOrStart($terms, $options, Defaults::WAIT_TIMEOUT, $deadline, false);
     }
 
     /**
@@ -229,7 +279,18 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        Stub::notImplemented();
+        $id = Config::searchId($searchId);
+        $state = new SearchState('', new SearchInputs([], null), $this->now());
+        $state->searchId = $id;
+        $clock = $this->seams->clock;
+
+        return $this->wait(
+            $id,
+            $state,
+            new Deadline($clock, $this->deadlineSeconds($deadline)),
+            new Deadline($clock, (float) ($waitTimeout ?? Defaults::WAIT_TIMEOUT)),
+            true,
+        );
     }
 
     /**
@@ -251,7 +312,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): iterable {
-        Stub::notImplemented();
+        return $this->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $this->deadlineSeconds($deadline));
     }
 
     /**
@@ -259,6 +320,285 @@ final class AlsoAskedClient
      */
     public function newIdempotencyKey(): string
     {
-        Stub::notImplemented();
+        return Config::idempotencyKey($this->seams->newKey());
+    }
+
+    /**
+     * The client's state without its key: the environment and base URL.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['environment' => $this->config->environment?->value, 'baseUrl' => $this->config->baseUrl];
+    }
+
+    /**
+     * The same state as __debugInfo(): a client is serialised without its API key and can't be unserialised.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return $this->__debugInfo();
+    }
+
+    /**
+     * Refuse: a client needs its API key, which serialisation never holds.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @throws \LogicException always
+     */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException("An AlsoAskedClient can't be unserialized: it never serialises its API key. Create a new client.");
+    }
+
+    /**
+     * Create a client over a transport and seams, for the conformance runner and the SDK's own tests.
+     *
+     * @internal
+     */
+    public static function withInternals(Config $config, Transport $transport, Seams $seams): self
+    {
+        $client = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
+        $client->boot($config, $transport, $seams);
+
+        return $client;
+    }
+
+    /**
+     * The options and defaults the conformance construction check reads.
+     *
+     * @internal
+     *
+     * @return array<string, mixed>
+     */
+    public function defaults(): array
+    {
+        return Defaults::dump();
+    }
+
+    /**
+     * The base URL the client sends to.
+     *
+     * @internal
+     */
+    public function baseUrl(): string
+    {
+        return $this->config->baseUrl;
+    }
+
+    private function boot(Config $config, Transport $transport, Seams $seams): void
+    {
+        $this->config = $config;
+        $this->seams = $seams;
+        $this->errors = new ErrorFactory($seams->clock);
+        $this->flow = new SearchFlow($this->errors);
+        $this->requester = new Requester($config, $transport, $seams, $this->errors);
+    }
+
+    private static function env(string $name): ?string
+    {
+        $value = getenv($name);
+        if (\is_string($value)) {
+            return $value;
+        }
+        $value = $_ENV[$name] ?? $_SERVER[$name] ?? null;
+
+        return \is_string($value) ? $value : null;
+    }
+
+    private function now(): \DateTimeImmutable
+    {
+        $moment = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $this->seams->clock->now()));
+
+        return ($moment === false ? new \DateTimeImmutable() : $moment)->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    private function deadlineSeconds(\DateTimeInterface|float|int|null $deadline): ?float
+    {
+        if ($deadline === null) {
+            return null;
+        }
+        if ($deadline instanceof \DateTimeInterface) {
+            return max(0.0, (float) $deadline->format('U.u') - $this->seams->clock->now());
+        }
+        if (!is_finite($deadline) || $deadline < 0) {
+            throw new InvalidArgumentException('deadline must be a finite number of seconds, at least zero, or a point in time.', 'deadline');
+        }
+
+        return (float) $deadline;
+    }
+
+    private function call(
+        string $method,
+        string $path,
+        string $target,
+        \DateTimeInterface|float|int|null $deadline,
+        ?string $deleteSearchId = null,
+    ): Call {
+        $configured = $this->config->requestTimeout;
+
+        return new Call(
+            $method,
+            $path,
+            $target,
+            $configured ?? Defaults::REQUEST_TIMEOUT_OTHER,
+            $configured === null,
+            $this->config->maxRetries,
+            $this->config->maxRetryWait,
+            deadline: new Deadline($this->seams->clock, $this->deadlineSeconds($deadline)),
+            deleteSearchId: $deleteSearchId,
+        );
+    }
+
+    private function fetchPage(?int $page, ?int $count, ?float $deadline): SearchPage
+    {
+        $query = [];
+        if ($page !== null) {
+            $query[] = "page={$page}";
+        }
+        if ($count !== null) {
+            $query[] = "count={$count}";
+        }
+        $call = $this->call('GET', '/search', '/search'.($query === [] ? '' : '?'.implode('&', $query)), $deadline);
+        [$response, $meta] = $this->requester->execute($call);
+
+        return $this->flow->page($response, $meta, $call);
+    }
+
+    /**
+     * @return \Generator<int, SearchSummary>
+     */
+    private function walk(int $page, int $count, ?float $deadline): \Generator
+    {
+        $seen = [];
+        $bound = new Deadline($this->seams->clock, $deadline);
+        for ($current = $page;; ++$current) {
+            try {
+                $result = $this->fetchPage($current, $count, $bound->remaining());
+            } catch (RateLimitException $error) {
+                throw $error->page === null ? $this->errors->withPage($error, $current) : $error;
+            }
+            foreach ($result->results as $item) {
+                if (!isset($seen[$item->id])) {
+                    $seen[$item->id] = true;
+
+                    yield $item;
+                }
+            }
+            if ($result->results === [] || \count($result->results) < $count) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * @param list<string>|string $terms
+     */
+    private function performOrStart(
+        array|string $terms,
+        ?SearchOptions $options,
+        float|int $waitTimeout,
+        \DateTimeInterface|float|int|null $deadline,
+        bool $wait,
+    ): Search {
+        $values = Config::terms($terms);
+        $key = Config::idempotencyKey($options?->idempotencyKey ?? $this->seams->newKey());
+        Config::coordinates($options?->coordinates);
+        $state = new SearchState($key, new SearchInputs($values, $options), $this->now());
+        $state->asyncFirst = !$wait || \count($values) > 1;
+        $clock = $this->seams->clock;
+        $bound = new Deadline($clock, $this->deadlineSeconds($deadline));
+        $waitBound = new Deadline($clock, (float) $waitTimeout);
+        $conflictBound = $wait ? null : new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET);
+        $threshold = Defaults::SERVER_SYNCHRONOUS_WAIT + Defaults::ASYNC_FIRST_MARGIN;
+        $decider = static function (float $effective) use ($waitBound, $bound, $threshold): bool {
+            foreach ([$effective, $waitBound->remaining(), $bound->remaining()] as $seconds) {
+                if ($seconds !== null && $seconds < $threshold) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $configured = $this->config->requestTimeout;
+        $postDefault = $wait && \count($values) === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
+        $call = new Call(
+            'POST',
+            '/search',
+            '/search',
+            $configured ?? $postDefault,
+            $configured === null,
+            $this->config->maxRetries,
+            $this->config->maxRetryWait,
+            SearchFlow::body($values, $options),
+            $key,
+            true,
+            false,
+            $state,
+            null,
+            $decider,
+            $conflictBound,
+            $waitBound,
+            $bound,
+        );
+        [$response, $meta] = $this->requester->execute($call);
+        [$search, $finished] = $this->flow->started($response, $meta, $state, $key, $wait);
+        if ($finished) {
+            return $search;
+        }
+
+        return $this->wait($search->id, $state, $bound, $waitBound, false);
+    }
+
+    private function wait(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound, bool $immediate): Search
+    {
+        $clock = $this->seams->clock;
+        $pollIndex = 0;
+        while (true) {
+            if ($immediate) {
+                $gap = 0.0;
+                $immediate = false;
+            } else {
+                $gap = Defaults::POLL_GAPS[$pollIndex] ?? Defaults::POLL_INTERVAL;
+                ++$pollIndex;
+            }
+            $remaining = Deadline::least([$bound, $waitBound]);
+            $clock->sleep($remaining === null ? $gap : min($gap, $remaining));
+            if ($waitBound->expired() || ($bound->remaining() !== null && $bound->expired())) {
+                throw $this->errors->waitTimeout(
+                    $searchId,
+                    $state->idempotencyKey === '' ? null : $state->idempotencyKey,
+                    $state->lastSearch,
+                    $state->lastIdentity,
+                    $state->lastMeta,
+                );
+            }
+            $pollBound = Deadline::least([$bound, $waitBound]);
+            $configured = $this->config->requestTimeout ?? Defaults::REQUEST_TIMEOUT_OTHER;
+            $call = new Call(
+                'GET',
+                "/search/{$searchId}",
+                "/search/{$searchId}",
+                $pollBound === null ? $configured : min($configured, $pollBound),
+                $this->config->requestTimeout === null,
+                $this->config->maxRetries,
+                $this->config->maxRetryWait,
+                idempotencyKey: $state->idempotencyKey === '' ? null : $state->idempotencyKey,
+                poll: true,
+                searchState: $state,
+                searchId: $searchId,
+                waitDeadline: $waitBound,
+                deadline: new Deadline($clock, $pollBound === null ? null : max(0.0, $pollBound)),
+            );
+            [$response, $meta] = $this->requester->execute($call);
+            $search = $this->flow->polled($response, $meta, $state, $searchId);
+            if ($search !== null) {
+                return $search;
+            }
+        }
     }
 }
