@@ -18,7 +18,8 @@ use Psr\Http\Message\StreamInterface;
  * Guzzle option bounds the time to the response headers apart from the body, so a curl request carries a progress
  * callback that stops it when no headers have arrived after `requestTimeout` or no body bytes after the inactivity
  * limit, and a stream request sets the body's inactivity limit on its socket once the headers are in. An injected
- * client gets only the options every handler accepts.
+ * client gets the options every handler accepts, plus the header-phase `progress` callback on Guzzle 8; on Guzzle 7
+ * only `deadline` bounds its wait for the headers.
  *
  * @internal
  */
@@ -55,11 +56,14 @@ final class GuzzleTransport implements Transport
         if ($request->totalLimit !== null) {
             $options['timeout'] = \max(0.001, $request->totalLimit);
         }
-        if ($this->curl === false && (int) \constant(ClientInterface::class.'::MAJOR_VERSION') < 8) {
+        $major = (int) \constant(ClientInterface::class.'::MAJOR_VERSION');
+        if ($this->curl === false && $major < 8) {
             // Guzzle 7's stream handler reads `timeout` as the idle limit of the header phase.
             $options['timeout'] = $request->timeToHeaders;
         }
-        if ($this->curl === true) {
+        // Guzzle 8 stops a transfer of either handler when its `progress` callback throws, so a client of unknown
+        // handler gets that bound too; Guzzle 7 ignores what `progress` returns, which only the curl options can use.
+        if ($this->curl === true || ($this->curl === null && $major >= 8)) {
             $lastBytes = 0;
             $lastChange = $started;
             $expired = static function (mixed $downloaded) use (&$headersAt, &$lastBytes, &$lastChange, &$stopped, $started, $request): bool {
@@ -75,21 +79,22 @@ final class GuzzleTransport implements Transport
 
                 return $stopped;
             };
-            $options['curl'] = [
-                CURLOPT_LOW_SPEED_LIMIT => 1,
-                CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
-            ];
-            if ((int) \constant(ClientInterface::class.'::MAJOR_VERSION') >= 8) {
-                // Guzzle 8 stops a transfer when its `progress` callback throws.
+            if ($major >= 8) {
                 $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use ($expired): void {
                     if ($expired($downloaded)) {
                         throw new \RuntimeException('The transfer outlived its limit');
                     }
                 };
-            } else {
-                // Guzzle 7 ignores what its `progress` callback returns, so curl's own returns 1 to abort.
-                $options['curl'][CURLOPT_NOPROGRESS] = false;
-                $options['curl'][CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $expired($downloaded) ? 1 : 0;
+            }
+            if ($this->curl === true) {
+                $options['curl'] = [
+                    CURLOPT_LOW_SPEED_LIMIT => 1,
+                    CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
+                ];
+                if ($major < 8) {
+                    $options['curl'][CURLOPT_NOPROGRESS] = false;
+                    $options['curl'][CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $expired($downloaded) ? 1 : 0;
+                }
             }
         }
 

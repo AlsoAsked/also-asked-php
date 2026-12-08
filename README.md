@@ -276,7 +276,8 @@ requests. Keyed `POST` requests are never resent that way. Guzzle and Symfony's 
 
 Not every HTTP client PHP uses can limit the wait for response headers on its own, so `requestTimeout` is the longest
 wait for the next bytes from the API until the headers arrive, and the body inactivity limit is the longest gap after
-them.
+them. An injected Guzzle 7 client, on the curl or the stream handler, has no limit on the wait for the headers except
+`deadline`; an injected Guzzle 8 client gets the SDK's.
 
 ## Verifying a release
 
