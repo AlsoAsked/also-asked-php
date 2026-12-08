@@ -1,0 +1,105 @@
+name: Release
+
+# The tag is the publish: Packagist reads it through its GitHub hook. Every release check already ran on the commit
+# that was tagged (ci.yml, which this workflow checks), so this workflow only confirms that Packagist serves that
+# commit, then creates the release (plan sections 4.3 and 4.4). There is no publish environment and no build
+# attestation; users check the tag with `gh release verify`.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# BEGIN template: top
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+# END template: top
+
+jobs:
+  release:
+    name: confirm Packagist and create the release
+    # BEGIN template: release-runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
+    timeout-minutes: 15
+    # END template: release-runner
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # BEGIN template: tag-form
+      - name: Check the tag form
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "::error::$TAG isn't vX.Y.Z or vX.Y.Z-beta.N"
+            exit 1
+          fi
+      # END template: tag-form
+      # BEGIN template: install-mise
+      - name: Install mise
+        env:
+          MISE_VERSION: v2026.11.14
+          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
+        run: |
+          bin="$RUNNER_TEMP/mise-bin"
+          mkdir -p "$bin"
+          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
+            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
+          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
+          chmod 0755 "$bin/mise"
+          echo "$bin" >> "$GITHUB_PATH"
+      # END template: install-mise
+      # BEGIN template: ci-green
+      - name: Check that the CI push run on this commit passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 conformance/ci/release/ci_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
+      # END template: ci-green
+      - name: Confirm that Packagist serves the tagged commit
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for _ in $(seq 40); do
+            if curl -fsS --proto '=https' -m 30 -o "$RUNNER_TEMP/p2.json" "https://repo.packagist.org/p2/alsoasked/also-asked-php.json" \
+              && python3 ci/check-packagist.py "$RUNNER_TEMP/p2.json" --tag "$TAG" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Packagist doesn't serve $TAG at $GITHUB_SHA after 10 minutes" >&2
+          exit 1
+      - name: Create the draft release with the source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          git archive --format=tar.gz --prefix="also-asked-php-${TAG}/" -o "also-asked-php-${TAG}.tar.gz" "$GITHUB_SHA"
+          sha256sum "also-asked-php-${TAG}.tar.gz" > SHA256SUMS
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$TAG" \
+            --notes "Draft" "${prerelease[@]}" "also-asked-php-${TAG}.tar.gz"
+      # BEGIN template: finish-notes
+      - name: Write the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 conformance/ci/release/notes.py --tag "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --changelog CHANGELOG.md --sums SHA256SUMS > "$RUNNER_TEMP/notes.md"
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 conformance/ci/release/publish_draft.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" \
+            --notes "$RUNNER_TEMP/notes.md"
+      # END template: finish-notes
