@@ -270,6 +270,10 @@ HttpClient, and sets timeouts and no-redirect on each request. Proxy settings an
 client; to change them, pass your own `httpClient`. Any other PSR-18 client owns its timeouts and redirects, and a
 client that follows redirects would send your API key to the new host.
 
+Symfony's curl client resends a `GET` itself, up to twice, when the connection resets before any response bytes
+arrive. The SDK doesn't see those resends, so a call's `attempts` counts only its own, and the API sees extra
+requests. Keyed `POST` requests are never resent that way. Guzzle and Symfony's native client don't do it.
+
 Not every HTTP client PHP uses can limit the wait for response headers on its own, so `requestTimeout` is the longest
 wait for the next bytes from the API until the headers arrive, and the body inactivity limit is the longest gap after
 them.
