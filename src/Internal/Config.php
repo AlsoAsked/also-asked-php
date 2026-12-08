@@ -8,6 +8,7 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Model\Coordinates;
+use AlsoAsked\Api\SearchOptions;
 
 /**
  * The validated options of a client.
@@ -126,10 +127,27 @@ final readonly class Config
             if (!\is_string($term)) {
                 throw new InvalidArgumentException('terms must be a non-empty list of strings.', 'terms');
             }
+            if (\preg_match('//u', $term) !== 1) {
+                throw new InvalidArgumentException('terms must be valid UTF-8 text.', 'terms');
+            }
         }
 
         // @var list<string> $values
         return $values;
+    }
+
+    /**
+     * Check the text options that go into the request body.
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function textOptions(?SearchOptions $options): void
+    {
+        foreach (['language' => $options?->language, 'region' => $options?->region] as $name => $value) {
+            if (\is_string($value) && \preg_match('//u', $value) !== 1) {
+                throw new InvalidArgumentException("{$name} must be valid UTF-8 text.", $name);
+            }
+        }
     }
 
     /**

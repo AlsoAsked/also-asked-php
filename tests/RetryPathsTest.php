@@ -8,6 +8,7 @@ use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
+use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\UnexpectedResponseException;
 use AlsoAsked\Api\Internal\ClientFactory;
@@ -95,6 +96,26 @@ final class RetryPathsTest extends TestCase
         }
 
         self::assertSame(['a1', 'a2'], $ids);
+    }
+
+    public function testATextThatIsNotUtf8IsRejectedBeforeAnythingIsSent(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): never {
+            ++$sent;
+
+            throw new TransportFailure('unreachable');
+        });
+
+        foreach ([['terms', static fn () => $client->startSearch("caf\xE9")], ['terms', static fn () => $client->performSearch(['ok', "\xFF"])], ['language', static fn () => $client->startSearch('ok', new SearchOptions(language: "e\xFFn"))]] as [$argument, $call]) {
+            try {
+                $call();
+                self::fail('Invalid UTF-8 is an invalid argument');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame($argument, $error->argument);
+            }
+        }
+        self::assertSame(0, $sent);
     }
 
     public function testADeadlineThatPassesDuringARetrySleepEndsTheCall(): void
