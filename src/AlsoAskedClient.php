@@ -15,6 +15,7 @@ use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Deadline;
 use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\ErrorFactory;
+use AlsoAsked\Api\Internal\Limits;
 use AlsoAsked\Api\Internal\Requester;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\SearchFlow;
@@ -184,7 +185,7 @@ final class AlsoAskedClient
      */
     public function getAccount(\DateTimeInterface|float|int|null $deadline = null): Account
     {
-        $call = $this->call('GET', '/account', '/account', $deadline);
+        $call = Call::get('/account', '/account', $this->limits(), $this->bound($deadline));
         [$response, $meta] = $this->requester->execute($call);
 
         return $this->flow->account($response, $meta, $call);
@@ -219,7 +220,7 @@ final class AlsoAskedClient
     public function getSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): Search
     {
         $id = Config::searchId($searchId);
-        $call = $this->call('GET', "/search/{$id}", "/search/{$id}", $deadline);
+        $call = Call::get("/search/{$id}", "/search/{$id}", $this->limits(), $this->bound($deadline));
         [$response, $meta] = $this->requester->execute($call);
 
         return $this->flow->search($response, $meta, $call);
@@ -236,7 +237,7 @@ final class AlsoAskedClient
     public function deleteSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): ResponseMeta
     {
         $id = Config::searchId($searchId);
-        $call = $this->call('DELETE', "/search/{$id}", "/search/{$id}", $deadline, deleteSearchId: $id);
+        $call = Call::delete($id, $this->limits(), $this->bound($deadline));
         [, $meta] = $this->requester->execute($call);
 
         return $meta;
@@ -438,29 +439,17 @@ final class AlsoAskedClient
         return (float) $deadline;
     }
 
+    private function limits(float $default = Defaults::REQUEST_TIMEOUT_OTHER): Limits
+    {
+        return Limits::from($this->config, $default);
+    }
+
     /**
      * @throws InvalidArgumentException
      */
-    private function call(
-        string $method,
-        string $path,
-        string $target,
-        \DateTimeInterface|float|int|null $deadline,
-        ?string $deleteSearchId = null,
-    ): Call {
-        $configured = $this->config->requestTimeout;
-
-        return new Call(
-            $method,
-            $path,
-            $target,
-            $configured ?? Defaults::REQUEST_TIMEOUT_OTHER,
-            $configured === null,
-            $this->config->maxRetries,
-            $this->config->maxRetryWait,
-            deadline: new Deadline($this->seams->clock, $this->deadlineSeconds($deadline)),
-            deleteSearchId: $deleteSearchId,
-        );
+    private function bound(\DateTimeInterface|float|int|null $deadline): Deadline
+    {
+        return new Deadline($this->seams->clock, $this->deadlineSeconds($deadline));
     }
 
     /**
@@ -475,7 +464,7 @@ final class AlsoAskedClient
         if ($count !== null) {
             $query[] = "count={$count}";
         }
-        $call = $this->call('GET', '/search', '/search'.($query === [] ? '' : '?'.\implode('&', $query)), $deadline);
+        $call = Call::get('/search', '/search'.($query === [] ? '' : '?'.\implode('&', $query)), $this->limits(), new Deadline($this->seams->clock, $deadline));
         [$response, $meta] = $this->requester->execute($call);
 
         return $this->flow->page($response, $meta, $call);
@@ -541,22 +530,12 @@ final class AlsoAskedClient
 
             return false;
         };
-        $configured = $this->config->requestTimeout;
         $postDefault = $wait && \count($values) === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
-        $call = new Call(
-            'POST',
-            '/search',
-            '/search',
-            $configured ?? $postDefault,
-            $configured === null,
-            $this->config->maxRetries,
-            $this->config->maxRetryWait,
+        $call = Call::post(
+            $this->limits($postDefault),
             SearchFlow::body($values, $options),
             $key,
-            true,
-            false,
             $state,
-            null,
             $decider,
             $conflictBound,
             $waitBound,
@@ -598,21 +577,13 @@ final class AlsoAskedClient
                 );
             }
             $pollBound = Deadline::least([$bound, $waitBound]);
-            $configured = $this->config->requestTimeout ?? Defaults::REQUEST_TIMEOUT_OTHER;
-            $call = new Call(
-                'GET',
-                "/search/{$searchId}",
-                "/search/{$searchId}",
-                $pollBound === null ? $configured : \min($configured, $pollBound),
-                $this->config->requestTimeout === null,
-                $this->config->maxRetries,
-                $this->config->maxRetryWait,
-                idempotencyKey: $state->idempotencyKey === '' ? null : $state->idempotencyKey,
-                poll: true,
-                searchState: $state,
-                searchId: $searchId,
-                waitDeadline: $waitBound,
-                deadline: new Deadline($clock, $pollBound === null ? null : \max(0.0, $pollBound)),
+            $call = Call::poll(
+                $searchId,
+                $this->limits()->cappedAt($pollBound),
+                $state,
+                $state->idempotencyKey === '' ? null : $state->idempotencyKey,
+                $waitBound,
+                new Deadline($clock, $pollBound === null ? null : \max(0.0, $pollBound)),
             );
             [$response, $meta] = $this->requester->execute($call);
             $search = $this->flow->polled($response, $meta, $state, $searchId);
