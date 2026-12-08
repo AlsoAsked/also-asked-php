@@ -8,7 +8,8 @@
 # The image is built from ci/Dockerfile on top of an official Docker Library image pinned by digest, one per PHP
 # version, plus 8.5-coverage, the 8.5 image with pcov. No cache: the Composer home is inside the container and goes
 # with it. ALSOASKED_HTTP_CLIENTS (a comma-separated list of the names in tests/Conformance/HttpClients.php) narrows the
-# HTTP stacks the socket tests run through.
+# HTTP stacks the socket tests run through. CI (set by the CI service) turns a missing conformance corpus into a
+# failure instead of a skip.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -52,4 +53,5 @@ exec docker run --rm "${tty[@]}" \
   --env COMPOSER_NO_INTERACTION=1 \
   --env "COMPOSER_POLICY_COOLDOWN_PERIOD=${COMPOSER_POLICY_COOLDOWN_PERIOD:-7 days}" \
   --env "ALSOASKED_HTTP_CLIENTS=${ALSOASKED_HTTP_CLIENTS:-}" \
+  --env "CI=${CI:-}" \
   "$tag" "$@"

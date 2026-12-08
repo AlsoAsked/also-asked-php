@@ -22,16 +22,26 @@ final class ConformanceTest extends TestCase
 {
     public function testCorpusIsPresent(): void
     {
-        if (!\is_file(Support::root().'/scenarios/manifest.json')) {
+        if (!Support::present()) {
+            if (Support::inCi()) {
+                self::fail('The conformance submodule is empty; run git submodule update --init');
+            }
             self::markTestSkipped('Run git submodule update --init for the conformance suite.');
         }
 
-        self::assertGreaterThanOrEqual(200, Support::manifest()['count']);
+        $listing = Support::listing();
+        self::assertCount($listing['count'], $listing['scenarios']);
+        foreach ($listing['scenarios'] as $entry) {
+            self::assertFileExists(Support::root().'/'.$entry['file'], "The scenario {$entry['id']} is in the manifest");
+        }
     }
 
     #[DataProvider('provideScenarioInProcessCases')]
     public function testScenarioInProcess(string $id, ?string $case): void
     {
+        if ($id === '') {
+            self::markTestSkipped('Run git submodule update --init for the conformance suite.');
+        }
         $result = Runner::run($id, $case);
 
         if (\str_starts_with($id, 'controls/')) {
@@ -49,10 +59,12 @@ final class ConformanceTest extends TestCase
      */
     public static function provideScenarioInProcessCases(): iterable
     {
-        if (!\is_file(Support::root().'/scenarios/manifest.json')) {
-            if (\getenv('CI') !== false) {
+        if (!Support::present()) {
+            if (Support::inCi()) {
                 throw new \RuntimeException('The conformance submodule is empty; run git submodule update --init');
             }
+
+            yield 'the conformance submodule is not checked out' => ['', null];
 
             return;
         }

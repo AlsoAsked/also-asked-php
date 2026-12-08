@@ -14,7 +14,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The scenarios that need a socket, and every other scenario once more, through the mock server on each HTTP stack the
- * SDK supports: Guzzle's curl and stream handlers and Symfony's curl and native clients.
+ * SDK supports: Guzzle's curl and stream handlers, Symfony's curl and native clients and a Symfony client wrapped as
+ * `Psr18Client`.
  *
  * @internal
  *
@@ -42,6 +43,9 @@ final class ConformanceSocketTest extends TestCase
     #[DataProvider('provideScenarioThroughTheMockServerCases')]
     public function testScenarioThroughTheMockServer(string $id, ?string $case, string $http): void
     {
+        if ($id === '') {
+            self::markTestSkipped('Run git submodule update --init for the conformance suite.');
+        }
         $result = Runner::run($id, $case, true, self::$server, $http);
 
         if (\str_starts_with($id, 'controls/')) {
@@ -64,7 +68,13 @@ final class ConformanceSocketTest extends TestCase
      */
     public static function provideScenarioThroughTheMockServerCases(): iterable
     {
-        if (!\is_file(Support::root().'/scenarios/manifest.json')) {
+        if (!Support::present()) {
+            if (Support::inCi()) {
+                throw new \RuntimeException('The conformance submodule is empty; run git submodule update --init');
+            }
+
+            yield 'the conformance submodule is not checked out' => ['', null, ''];
+
             return;
         }
         foreach (HttpClients::enabled() as $http) {
