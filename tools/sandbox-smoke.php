@@ -74,7 +74,8 @@ try {
 
             exit(1);
         }
-        \fwrite(STDOUT, $message."skipping\n");
+        // The annotation is how the release task tells a skipped smoke test from a passed one (contract).
+        \fwrite(STDOUT, "::warning title=sandbox-smoke-skipped::{$message}skipping\n");
 
         exit(0);
     }

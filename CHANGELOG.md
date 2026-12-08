@@ -31,6 +31,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The conformance results gate: `mise run results` runs the in-process pass and the socket pass through Guzzle's curl
   handler, merges them with `tools/merge-results.php` and checks every scenario with `check_results.py` against the
   committed, empty `conformance-skips.json`. CI runs it, so a silently dropped scenario fails the build.
+- `mise run release vX.Y.Z`, which runs the contract's release script: it refuses a tag unless the push run is green
+  and the sandbox smoke job ran its cases. A smoke test that skips for low credits or rate limit now writes a
+  `sandbox-smoke-skipped` warning annotation, which the script reads as not run.
 - The release workflow, which runs on a `v*` tag: it checks the CI run on the tagged commit, waits for Packagist's
   `p2` data to name this repository and that commit, then publishes the GitHub release with the source archive's hash.
 - The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared
