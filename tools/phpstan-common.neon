@@ -43,7 +43,6 @@ parameters:
             - AlsoAsked\Api\Internal\BodyFailure
             - AlsoAsked\Api\Internal\BodyReadFailure
             - AlsoAsked\Api\Internal\DecodeFailure
-            - AlsoAsked\Api\Internal\GuzzleTimeout
             - AlsoAsked\Api\Internal\TransportFailure
             # What an HTTP client throws when the SDK has already turned off HTTP errors and redirects.
             - Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface

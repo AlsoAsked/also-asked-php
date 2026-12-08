@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Tests;
+
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Enum\Environment;
+use AlsoAsked\Api\Exception\ApiException;
+use AlsoAsked\Api\Exception\ApiTimeoutException;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\Exception\UnexpectedResponseException;
+use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\ErrorFactory;
+use AlsoAsked\Api\Internal\Messages;
+use AlsoAsked\Api\Internal\Policy;
+use AlsoAsked\Api\Internal\Reply;
+use AlsoAsked\Api\Internal\Request;
+use AlsoAsked\Api\Internal\Requester;
+use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\SearchFlow;
+use AlsoAsked\Api\Internal\Transport;
+use AlsoAsked\Api\Internal\TransportFailure;
+use AlsoAsked\Api\SearchOptions;
+use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
+use AlsoAsked\Api\Tests\Conformance\VirtualClock;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The retry and error paths the scenarios leave out, driven by small scripted transports on virtual time.
+ *
+ * @internal
+ */
+#[CoversClass(ErrorFactory::class)]
+#[CoversClass(Messages::class)]
+#[CoversClass(Policy::class)]
+#[CoversClass(Requester::class)]
+#[CoversClass(SearchFlow::class)]
+final class RetryPathsTest extends TestCase
+{
+    public function testARedirectWithoutALocationIsNamedAsSuch(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(302, [], ''));
+
+        try {
+            $client->getAccount();
+            self::fail('A redirect is an error');
+        } catch (UnexpectedResponseException $error) {
+            self::assertStringContainsString('without a Location header', $error->getMessage());
+        }
+    }
+
+    public function testACloudflareBodyGivesItsRayIdWhenTheHeaderIsMissing(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(403, [['Content-Type', 'application/json']], '{"status":403,"error_code":1020,"ray_id":"abc123"}'));
+
+        try {
+            $client->getAccount();
+            self::fail('A 403 is an error');
+        } catch (ApiException $error) {
+            self::assertSame('abc123', $error->rayId);
+            self::assertStringContainsString('Ray ID abc123', $error->getMessage());
+        }
+    }
+
+    public function testAnEncodingTheSdkCannotDecodeIsNamed(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(502, [['Content-Encoding', 'br']], 'garbage'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A 502 is an error');
+        } catch (ApiException $error) {
+            self::assertStringContainsString("Content-Encoding 'br'", $error->getMessage());
+        }
+    }
+
+    public function testADeadlineThatPassesDuringARetrySleepEndsTheCall(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = $this->client(static function () use ($clock): never {
+            $clock->sleep(0.9);
+
+            throw new TransportFailure('reset');
+        }, clock: $clock);
+
+        $this->expectException(ApiTimeoutException::class);
+        $this->expectExceptionMessage("The call's deadline passed");
+        $client->getAccount(deadline: 1);
+    }
+
+    public function testADeadlineThatPassesBeforeTheNextAttemptEndsTheCall(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = $this->client(static function () use ($clock): never {
+            $clock->sleep(2);
+
+            throw new TransportFailure('reset');
+        }, clock: $clock);
+
+        $this->expectException(ApiTimeoutException::class);
+        $client->getAccount(deadline: 1);
+    }
+
+    public function testAKeyedPostThatOutlivesItsDeadlineAfterAnAmbiguousAttemptIsOutcomeUnknown(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = $this->client(static function () use ($clock): never {
+            $clock->sleep(0.9);
+
+            throw new TransportFailure('reset');
+        }, clock: $clock);
+
+        $this->expectException(SearchOutcomeUnknownException::class);
+        $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'), deadline: 1);
+    }
+
+    public function testAConflictAnsweredAfterItsBudgetEndsInOutcomeUnknown(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = $this->client(static function () use ($clock): Reply {
+            $clock->sleep(16);
+
+            return self::reply(409, [['Content-Type', 'application/json'], ['Retry-After', '1']], '{"status":"idempotency_key_in_progress"}');
+        }, clock: $clock);
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('The conflict budget is spent');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertStringContainsString('usable again within 6 minutes', $error->getMessage());
+        }
+    }
+
+    public function testAPollWithABodyThatIsNotJsonIsAnUnexpectedResponse(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'text/html']], '<html>'), maxRetries: 0);
+
+        $this->expectException(UnexpectedResponseException::class);
+        $client->waitForSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
+    }
+
+    public function testABodyThatIsJsonButNotAnObjectLeavesTheTypeUnset(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(502, [['Content-Type', 'application/json']], '"oops"'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A 502 is an error');
+        } catch (ApiException $error) {
+            self::assertNull($error->type);
+        }
+    }
+
+    public function testAnExcerptCutsAtFiveHundredCodePointsAndReplacesInvalidBytes(): void
+    {
+        $excerpt = Messages::excerpt(\str_repeat('é', 600)."\xFF");
+
+        self::assertSame(500, \preg_match_all('/./su', $excerpt));
+        self::assertStringContainsString("\u{FFFD}", Messages::excerpt("a\xFFb"));
+    }
+
+    /**
+     * @param \Closure(Request): Reply $script
+     */
+    private function client(\Closure $script, int $maxRetries = 2, ?VirtualClock $clock = null): AlsoAskedClient
+    {
+        $transport = new class($script) implements Transport {
+            /**
+             * @param \Closure(Request): Reply $script
+             */
+            public function __construct(private readonly \Closure $script) {}
+
+            #[\Override]
+            public function send(Request $request): Reply
+            {
+                return ($this->script)($request);
+            }
+        };
+        $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', null, $maxRetries, 60, null);
+
+        return AlsoAskedClient::withInternals($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), static fn (): float => 0.0));
+    }
+
+    /**
+     * @param list<array{string, string}> $headers
+     */
+    private static function reply(int $status, array $headers, string $body): Reply
+    {
+        return new Reply($status, $headers, new ScriptedBody($body === '' ? [] : [$body]));
+    }
+}

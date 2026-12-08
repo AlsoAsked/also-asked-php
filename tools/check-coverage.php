@@ -61,8 +61,19 @@ foreach ($files === false ? [] : $files as $file) {
     $fileCovered = (int) $metrics->getAttribute('coveredstatements');
     $statements += $fileStatements;
     $covered += $fileCovered;
-    if (\in_array($relative, CRITICAL, true) && $fileCovered < $fileStatements) {
-        $problems[] = \sprintf('%s is at %d of %d statements; the webhook, retry and error files need all of them', $relative, $fileCovered, $fileStatements);
+    // A private empty constructor of a utility class can't run, so it doesn't count against the critical files.
+    $source = \is_file($name) ? \file($name, FILE_IGNORE_NEW_LINES) : false;
+    $missed = 0;
+    $lines = $xpath->query('line[@type="stmt" and @count="0"]', $file);
+    foreach ($lines === false ? [] : $lines as $line) {
+        $number = $line instanceof DOMElement ? (int) $line->getAttribute('num') : 0;
+        $text = $source === false ? '' : ($source[$number - 1] ?? '');
+        if (!\str_contains($text, 'private function __construct() {}')) {
+            ++$missed;
+        }
+    }
+    if (\in_array($relative, CRITICAL, true) && $missed > 0) {
+        $problems[] = \sprintf('%s misses %d statements; the webhook, retry and error files need all of them', $relative, $missed);
     }
 }
 $percent = $statements === 0 ? 0.0 : $covered / $statements * 100;

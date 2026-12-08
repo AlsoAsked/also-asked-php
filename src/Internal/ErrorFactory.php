@@ -121,20 +121,10 @@ final class ErrorFactory
 
     public function unexpected(Response $response, Call $call, RequestIdentity $identity, ?\Throwable $cause): UnexpectedResponseException
     {
-        if ($response->status >= 300 && $response->status < 400) {
-            $location = $response->header('Location');
-            $message = ($location !== null
-                ? "The API redirected to {$location}; redirects are never followed."
-                : 'The API redirected without a Location header; redirects are never followed.').$identity->suffix();
-        } else {
-            $state = $call->searchState;
-            $message = Messages::decodeFailure(
-                $response->status,
-                $identity,
-                $state !== null && $state->ambiguous ? $state->idempotencyKey : null,
-                $response->unsupportedEncoding,
-            );
-        }
+        $location = $response->header('Location');
+        $message = ($location !== null
+            ? "The API redirected to {$location}; redirects are never followed."
+            : 'The API redirected without a Location header; redirects are never followed.').$identity->suffix();
         $meta = $this->meta($response, $call->idempotencyKey);
 
         return $this->unexpectedFrom(

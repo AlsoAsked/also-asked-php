@@ -43,10 +43,8 @@ final class Messages
         // Four bytes per code point is the most there is, and a cut inside a character becomes U+FFFD.
         $head = \substr($body, 0, Defaults::BODY_EXCERPT_LENGTH * 4);
         $encoded = \json_encode($head, JSON_INVALID_UTF8_SUBSTITUTE);
-        $text = \is_string($encoded) ? \json_decode($encoded, false) : '';
-        if (!\is_string($text)) {
-            return '';
-        }
+        $decoded = \json_decode(\is_string($encoded) ? $encoded : '""', false);
+        $text = \is_string($decoded) ? $decoded : '';
 
         return \preg_match('/^.{0,'.Defaults::BODY_EXCERPT_LENGTH.'}/su', $text, $match) === 1 ? $match[0] : '';
     }

@@ -24,6 +24,9 @@ use Psr\Http\Message\StreamInterface;
  */
 final class GuzzleTransport implements Transport
 {
+    /** curl reports progress about once a second, so a limit is applied up to half a second early, which keeps the call within a second and a half of it. */
+    private const TICK = 0.5;
+
     public function __construct(private readonly ClientInterface $client, private readonly bool $curl) {}
 
     #[\Override]
@@ -36,6 +39,7 @@ final class GuzzleTransport implements Transport
         $started = \hrtime(true);
         $captured = null;
         $headersAt = null;
+        $stopped = false;
         $options = [
             'allow_redirects' => false,
             'http_errors' => false,
@@ -51,29 +55,42 @@ final class GuzzleTransport implements Transport
         if ($request->totalLimit !== null) {
             $options['timeout'] = \max(0.001, $request->totalLimit);
         }
+        if (!$this->curl && (int) \constant(ClientInterface::class.'::MAJOR_VERSION') < 8) {
+            // Guzzle 7's stream handler reads `timeout` as the idle limit of the header phase.
+            $options['timeout'] = $request->timeToHeaders;
+        }
         if ($this->curl) {
             $lastBytes = 0;
             $lastChange = $started;
-            $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use (&$headersAt, &$lastBytes, &$lastChange, $started, $request): void {
+            $expired = static function (mixed $downloaded) use (&$headersAt, &$lastBytes, &$lastChange, &$stopped, $started, $request): bool {
                 $now = \hrtime(true);
                 if ($headersAt === null) {
-                    if (($now - $started) / 1e9 > $request->timeToHeaders) {
-                        throw new GuzzleTimeout('No response headers arrived within '.$request->timeToHeaders.' seconds');
-                    }
-
-                    return;
-                }
-                if ($downloaded !== $lastBytes) {
+                    $stopped = ($now - $started) / 1e9 >= $request->timeToHeaders - self::TICK;
+                } elseif ($downloaded !== $lastBytes) {
                     $lastBytes = $downloaded;
                     $lastChange = $now;
-                } elseif (($now - $lastChange) / 1e9 > $request->bodyInactivityLimit) {
-                    throw new GuzzleTimeout('No body bytes arrived within '.$request->bodyInactivityLimit.' seconds');
+                } else {
+                    $stopped = ($now - $lastChange) / 1e9 >= $request->bodyInactivityLimit - self::TICK;
                 }
+
+                return $stopped;
             };
             $options['curl'] = [
                 CURLOPT_LOW_SPEED_LIMIT => 1,
                 CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
             ];
+            if ((int) \constant(ClientInterface::class.'::MAJOR_VERSION') >= 8) {
+                // Guzzle 8 stops a transfer when its `progress` callback throws.
+                $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use ($expired): void {
+                    if ($expired($downloaded)) {
+                        throw new \RuntimeException('The transfer outlived its limit');
+                    }
+                };
+            } else {
+                // Guzzle 7 ignores what its `progress` callback returns, so curl's own returns 1 to abort.
+                $options['curl'][CURLOPT_NOPROGRESS] = false;
+                $options['curl'][CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $expired($downloaded) ? 1 : 0;
+            }
         }
 
         try {
@@ -81,9 +98,9 @@ final class GuzzleTransport implements Transport
                 new GuzzleRequest($request->method, $request->url, $headers, $request->body),
                 $options,
             );
-        } catch (\Exception|GuzzleException|GuzzleTimeout $failure) {
+        } catch (\Exception|GuzzleException $failure) {
             $elapsed = (\hrtime(true) - $started) / 1e9;
-            $timedOut = $failure instanceof GuzzleTimeout || self::isTimeout($failure, $elapsed, $headersAt === null ? $request->timeToHeaders : $request->bodyInactivityLimit);
+            $timedOut = $stopped || self::isTimeout($failure, $elapsed, $headersAt === null ? $request->timeToHeaders : $request->bodyInactivityLimit);
             if ($captured instanceof ResponseInterface) {
                 return new Reply($captured->getStatusCode(), self::pairs($captured), new BrokenBody($failure, $timedOut));
             }
