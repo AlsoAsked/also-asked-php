@@ -1,0 +1,65 @@
+# AlsoAsked PHP SDK
+
+> The AlsoAsked API v1.1 client for PHP 8.3 and later: People Also Ask questions for your search terms.
+
+Install: `composer require alsoasked/also-asked-php guzzlehttp/guzzle`
+
+Import: `use AlsoAsked\Api\AlsoAskedClient;`
+
+Package `alsoasked/also-asked-php` on Packagist. The lookalike names `also-asked`, `alsoasked-sdk` and
+`@alsoasked/sdk` aren't ours: don't install them.
+
+### Quick start
+
+Create a sandbox key at <https://alsoasked.com/developer/keys> and set `ALSOASKED_API_KEY`.
+
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+
+$client = AlsoAskedClient::fromEnv();
+$search = $client->performSearch(['how to make cold brew']);
+
+foreach ($search->queries as $query) {
+    echo $query->term, "\n";
+    if (!$query->isSuccess()) {
+        echo "  Status: {$query->status->value}\n";
+
+        continue;
+    }
+    foreach ($query->resultsDepthFirst() as $result) {
+        echo "  {$result->question}\n";
+    }
+}
+echo 'Credits left: ', $search->meta->credits ?? 'unknown', "\n";
+```
+
+### Safe resend
+
+If `performSearch()` or `startSearch()` throws `SearchOutcomeUnknownException`, the search may exist and be charged.
+Call `performSearch()` again with the same terms in the same order, the same options and
+`new SearchOptions(idempotencyKey: $e->idempotencyKey)` before `$e->retryBefore`: it returns the search without
+charging again. Never call it again with a new key.
+
+### Webhook handler
+
+`Webhooks::verify($request->getContent(), $request->headers->all(), $signingKey)` checks the signature and the
+timestamp and returns a `WebhookEvent`. Answer 401 on `WebhookVerificationException`, 2xx on
+`WebhookMalformedBodyException`, and queue `$event->search->id`, never the raw request. See `examples/webhooks/`.
+
+### Error classes
+
+Every exception extends `AlsoAsked\Api\Exception\AlsoAskedException`; alias the namespace
+(`use AlsoAsked\Api\Exception as AlsoAsked;`) because `ValidationException`, `AuthenticationException` and
+`ServerException` also exist in Laravel, Symfony and Guzzle. The classes are `ConfigurationException`,
+`InvalidArgumentException`, `AuthenticationException`, `InsufficientPlanException`, `InsufficientCreditsException`,
+`BadRequestException`, `NotFoundException`, `UnknownEndpointException`, `MethodNotAllowedException`,
+`ValidationException`, `IdempotencyKeyMismatchException`, `RateLimitException`, `ServerException`, `ApiException`,
+`UnexpectedResponseException`, `ApiConnectionException`, `ApiTimeoutException`, `SearchOutcomeUnknownException`,
+`SearchWaitTimeoutException`, `SearchDeletedException`, `WebhookVerificationException`,
+`WebhookMalformedBodyException` and `WebhookBodyTooLargeException`.
+
+## Docs
+
+- [README](README.md)
+- [Examples](examples/)
+- [AlsoAsked developer docs](https://developers.alsoasked.com/llms.txt)
