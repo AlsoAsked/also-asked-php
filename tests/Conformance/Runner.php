@@ -37,6 +37,10 @@ final class Runner
         $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start);
         $pass = $socket ? 'socket' : 'in-process';
         $sessionId = null;
+        $inapplicable = $socket ? HttpClients::inapplicable($http, $scenario) : null;
+        if ($inapplicable !== null) {
+            return ['status' => 'not-applicable', 'reason' => "{$http}: {$inapplicable}", 'pass' => []];
+        }
         if ($socket && !self::requirementHolds($scenario['requires'] ?? null, $http)) {
             return ['status' => 'not-applicable', 'reason' => "{$http}: {$scenario['requires']}", 'pass' => []];
         }
@@ -75,7 +79,7 @@ final class Runner
         $seams = new Seams($clock, $random, $keys->maker(), $limit);
         $scripted = null;
         if ($socket) {
-            $transport = HttpClients::transport($http);
+            $transport = HttpClients::transport($http, (string) ($scenario['client']['options']['httpClient'] ?? 'sdk'));
         } else {
             $baseUrl = self::baseUrl($scenario);
             $scripted = new ScriptedTransport($scenario, $clock, \rtrim((string) \parse_url($baseUrl, PHP_URL_PATH), '/'));
@@ -177,7 +181,7 @@ final class Runner
      */
     private static function requirementHolds(mixed $requires, string $http): bool
     {
-        return !\is_string($requires) || $http !== 'symfony-curl' || !\str_contains($requires, 'resend a GET');
+        return !\is_string($requires) || !\in_array($http, ['symfony-curl', 'symfony-psr18'], true) || !\str_contains($requires, 'resend a GET');
     }
 
     /**

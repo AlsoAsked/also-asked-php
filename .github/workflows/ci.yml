@@ -173,7 +173,7 @@ jobs:
       - name: The curl stacks again with allow_url_fopen off
         env:
           PHP: ${{ matrix.php }}
-          ALSOASKED_HTTP_CLIENTS: guzzle-curl,symfony-curl
+          ALSOASKED_HTTP_CLIENTS: guzzle-curl,symfony-curl,symfony-psr18
         run: ci/run.sh "$PHP" php -d allow_url_fopen=0 vendor/bin/phpunit tests/ConformanceSocketTest.php
 
   # 90 % of the statements of src/ and 100 % of the webhook, retry and error files, with the scenarios included, on the
