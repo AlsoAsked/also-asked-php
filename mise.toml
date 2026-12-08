@@ -28,7 +28,7 @@ run = [
   "typos --config conformance/shared/_typos.toml",
   "rumdl check --config conformance/shared/.rumdl.toml .",
   "vale sync",
-  "vale README.md CHANGELOG.md",
+  "vale README.md UPGRADE.md CHANGELOG.md",
   "git ls-files -z --cached --others --exclude-standard -- '*.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",

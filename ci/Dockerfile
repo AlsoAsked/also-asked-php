@@ -10,12 +10,13 @@ FROM ${PHP_IMAGE}
 
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends git unzip python3 libicu-dev; \
-    docker-php-ext-install -j"$(nproc)" intl sockets; \
+    apt-get install -y --no-install-recommends git unzip python3 libicu-dev libonig-dev; \
+    docker-php-ext-install -j"$(nproc)" intl sockets mbstring; \
     rm -rf /var/lib/apt/lists/*; \
     git config --system --add safe.directory '*'; \
     php -m | grep -qx intl; \
-    php -m | grep -qx sockets
+    php -m | grep -qx sockets; \
+    php -m | grep -qx mbstring
 
 ARG WITH_PCOV=0
 # pcov, for the coverage image only. pcov 1.0.12 is its last release; if it fails to build on a new PHP, build Xdebug 3.5

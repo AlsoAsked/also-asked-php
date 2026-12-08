@@ -160,8 +160,9 @@ same terms in the same order. A repeat within 24 hours returns the search the ke
 
 ## Queue jobs
 
-Store the idempotency key with the job, so a redelivered job or a re-run gets the search it already paid for. The
-`queue_job` example for Laravel jobs and Symfony Messenger is still to come.
+Store the idempotency key with the job, so a redelivered job or a re-run gets the search it already paid for. See the
+Laravel job in [`examples/jobs/laravel_job.php`](examples/jobs/laravel_job.php) and the Symfony Messenger handler in
+[`examples/jobs/symfony_messenger.php`](examples/jobs/symfony_messenger.php).
 
 ## Webhooks
 
@@ -221,6 +222,7 @@ frameworks are in [`examples/webhooks/`](examples/webhooks/):
 | Framework | Raw body | Body size limit |
 |---|---|---|
 | [Laravel](examples/webhooks/laravel/) | `$request->getContent()` | `ValidatePostSize` answers 413 above PHP's `post_max_size`; raise `post_max_size`. |
+| [Symfony](examples/webhooks/symfony/) | `$request->getContent()` | None in Symfony; PHP's `memory_limit` and your web server's limit apply (nginx `client_max_body_size`). |
 
 Delivery facts:
 
@@ -243,7 +245,9 @@ argument, and prefer `startSearch()` plus a webhook to `performSearch()`.
 ## Large bodies
 
 A search of 1,000 terms is about 67 MB at depth 2 and about 250 MB at depth 3. Decoding needs several times the body
-size in memory, so raise `memory_limit` for large searches; the figure for this SDK is measured before 2.0.0.
+size in memory. Decoding a generated 1,000-term depth-3 body of 45 MB peaked at about 130 MB, with the body itself in
+memory, taking under a second (`tools/memory-budget.php`). Set `memory_limit` to about three times the largest body
+you expect, so about 750 MB for a 250 MB search, or use `notifyWebhooks: false` and read the search in smaller parts.
 
 ## Blocking times
 
@@ -286,4 +290,4 @@ reached its end of life is a minor release; PHP 8.3 is dropped after 2027-12-31.
 
 - [API reference](https://developers.alsoasked.com) and its [`llms.txt`](https://developers.alsoasked.com/llms.txt)
 - [Examples](examples/)
-- [CHANGELOG.md](CHANGELOG.md), and UPGRADE.md for moving from version 1 (still to come)
+- [CHANGELOG.md](CHANGELOG.md), and [UPGRADE.md](UPGRADE.md) for moving from version 1
