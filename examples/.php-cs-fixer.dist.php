@@ -14,7 +14,7 @@ if (!$sdk instanceof Config) {
 
 $finder = (new Finder())
     ->in(__DIR__)
-    ->exclude(['vendor'])
+    ->exclude(['vendor', 'webhooks/laravel/bootstrap/cache'])
     ->append([__FILE__])
 ;
 

@@ -24,6 +24,10 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   files), the packaging test on PHP 8.3, the examples job and the sandbox smoke test. The examples cover every core
   operation, a Laravel job and a Symfony Messenger message, a Lambda-style handler, a Symfony webhook controller and a
   test with `Testing\WebhookSigner`.
+- The webhook handlers run in CI: the README's Laravel handler, in a minimal Laravel app, and the Symfony controller are
+  each served with `php -S` and get the mock server's six deliveries (valid, tampered, stale, empty, other
+  environment and a body above PHP's default `post_max_size`), and each has an in-process test with
+  `Testing\WebhookSigner`. The Messenger handler runs against its mock session like the Laravel job.
 - The release workflow, which runs on a `v*` tag: it checks the CI run on the tagged commit, waits for Packagist's
   `p2` data to name this repository and that commit, then publishes the GitHub release with the source archive's hash.
 - The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared

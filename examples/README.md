@@ -50,11 +50,13 @@ a sandbox key) and run `php examples/core/quickstart.php`.
 | `core/wait_timeout.php` | `SearchWaitTimeoutException` and resuming the wait | `wait_timeout` |
 | `core/bulk_search.php` | About 1,000 terms in batches, stopping at a rate limit | `bulk_search` |
 | `jobs/laravel_job.php` | A queued Laravel job that carries its key | `queue_job` via `jobs/queue_job.php` |
-| `jobs/symfony_messenger.php` | A Messenger message and handler that carry the key | `queue_job` |
+| `jobs/symfony_messenger.php` | A Messenger message and handler that carry the key | `queue_job` via `jobs/run_messenger.php` |
 | `serverless/lambda_handler.php` | A Lambda-style handler: `startSearch`, `maxRetryWait: 0`, a deadline | `serverless` via `serverless/run_lambda.php` |
-| `webhooks/laravel/` | A Laravel route and a job that fetches the finished search | not run |
-| `webhooks/symfony/` | A Symfony controller; `php webhooks/symfony/test_controller.php` tests it | not run |
+| `webhooks/laravel/` | A Laravel route and a job that fetches the finished search, in a minimal Laravel app | `webhooks/laravel/test_route.php` (no server) and `run_webhooks.php` |
+| `webhooks/symfony/` | A Symfony controller with a `php -S` front controller | `webhooks/symfony/test_controller.php` (no server) and `run_webhooks.php` |
 | `testing_example.php` | Your own code tested with a mock PSR-18 client and signed webhooks | `testing` (no server) |
 
-`jobs/queue_job.php` and `serverless/run_lambda.php` are small runners that call the job and the handler once, with no
-queue or Lambda runtime.
+`jobs/queue_job.php`, `jobs/run_messenger.php` and `serverless/run_lambda.php` are small runners that call the job and
+the handler once, with no queue or Lambda runtime. `run_webhooks.php` serves each webhook handler on a loopback port with
+`php -S` and has the mock server deliver six bodies to it: valid, tampered, stale, empty, from the other environment and
+one above PHP's default `post_max_size`, for which the server runs with a raised limit.
