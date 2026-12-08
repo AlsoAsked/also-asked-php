@@ -67,6 +67,8 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   `deadline` alone, as the README now says.
 - The `deadline` of `iterateSearches()` bounds each page request, as the contract says, and a point in time bounds the
   whole walk.
+- A term, language or region that isn't valid UTF-8 raises `InvalidArgumentException` naming it before anything is
+  sent, in place of a `JsonException`.
 
 ### Removed
 

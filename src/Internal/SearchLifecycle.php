@@ -41,6 +41,7 @@ final readonly class SearchLifecycle
         $values = Config::terms($terms);
         $key = Config::idempotencyKey($options->idempotencyKey ?? $this->seams->newKey());
         Config::coordinates($options?->coordinates);
+        Config::textOptions($options);
         $state = SearchState::posting($key, new SearchInputs($values, $options), $this->deadlines->now(), !$wait || \count($values) > 1);
         $clock = $this->seams->clock;
         $bound = $this->deadlines->bound($deadline);
