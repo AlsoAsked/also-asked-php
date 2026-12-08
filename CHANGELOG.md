@@ -10,6 +10,13 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 ### Added
 
+- The implementation of the 2.0.0 surface, in place of the stub: the client with `getAccount`, `listSearches`,
+  `getSearch`, `deleteSearch`, `performSearch`, `startSearch`, `waitForSearch` and `iterateSearches`, the retry,
+  conflict and deadline rules of the contract, hand-written hydration of the models, the exceptions' messages, the
+  webhook check, `Testing\WebhookSigner`, and transports for Guzzle, Symfony HttpClient and any PSR-18 client.
+- The conformance runner, `tests/run-conformance.php`: every scenario in process on virtual time, and through the mock
+  server on Guzzle (curl and stream handlers) and Symfony HttpClient (curl and native). The conformance submodule
+  moves to `contract-v1.1.2`.
 - The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
