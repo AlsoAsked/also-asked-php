@@ -21,7 +21,7 @@ final readonly class Limits
     /**
      * The configured limits, with `$defaultTimeout` as the request timeout when none is configured.
      */
-    public static function from(Config $config, float $defaultTimeout): self
+    public static function from(Config $config, float $defaultTimeout = Defaults::REQUEST_TIMEOUT_OTHER): self
     {
         return new self(
             $config->requestTimeout ?? $defaultTimeout,
