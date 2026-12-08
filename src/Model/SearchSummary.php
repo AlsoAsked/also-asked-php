@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Model;
 use AlsoAsked\Api\Enum\LanguageValue;
 use AlsoAsked\Api\Enum\RegionValue;
 use AlsoAsked\Api\Enum\SearchStatusValue;
-use AlsoAsked\Api\Internal\Stub;
 
 /**
  * One search in the search history: its terms and options, without results.
@@ -53,6 +52,6 @@ final readonly class SearchSummary
      */
     public function isDeleted(): bool
     {
-        Stub::notImplemented();
+        return $this->deleted;
     }
 }
