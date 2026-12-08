@@ -84,3 +84,7 @@ run = [
   "ci/run.sh composer fmt",
   "biome format --write",
 ]
+
+[tasks.release]
+description = "Check the release preconditions, including a smoke test that ran, and push the annotated tag"
+run = "python3 conformance/ci/release/release.py"
