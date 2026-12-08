@@ -144,16 +144,14 @@ final class Call
     {
         if ($this->isPost()) {
             $this->ambiguous = true;
-            if ($this->searchState !== null) {
-                $this->searchState->ambiguous = true;
-            }
+            $this->searchState?->markAmbiguous();
         }
     }
 
     public function markAsync(): void
     {
-        if ($this->searchState !== null && $this->ambiguous) {
-            $this->searchState->asyncRetry = true;
+        if ($this->ambiguous) {
+            $this->searchState?->markAsyncRetry();
         }
     }
 }

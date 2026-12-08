@@ -12,25 +12,17 @@ use AlsoAsked\Api\Model\ResponseMeta;
  *
  * @internal
  */
-final class Response
+final readonly class Response
 {
-    /** @var list<string> */
-    public array $requestIds = [];
-
-    /** @var list<string> */
-    public array $rayIds = [];
-
-    public int $attempts = 0;
-
     /**
      * @param list<array{string, string}> $headers
      */
     public function __construct(
-        public readonly int $status,
-        public readonly array $headers,
-        public readonly string $body,
+        public int $status,
+        public array $headers,
+        public string $body,
         public float $arrivedAt = 0.0,
-        public readonly ?string $unsupportedEncoding = null,
+        public ?string $unsupportedEncoding = null,
     ) {}
 
     public function header(string $name): ?string

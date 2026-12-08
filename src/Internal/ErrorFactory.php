@@ -60,36 +60,40 @@ final class ErrorFactory
     }
 
     /**
+     * What the error response for this call tells, to keep for the wait timeout that may follow.
+     */
+    public function observe(Response $response, Call $call): Observation
+    {
+        [, $body] = $this->typedBody($response);
+        [$meta, $identity] = $this->withBodyRayId($response->meta($call->idempotencyKey), $call->identity(), $body);
+
+        return new Observation($meta, $identity);
+    }
+
+    /**
      * The error for a response that isn't a success; the caller throws it.
      */
-    public function forResponse(Response $response, Call $call, ?SearchState $state = null): AlsoAskedException
+    public function forResponse(Response $response, Call $call, Observation $seen): AlsoAskedException
     {
-        $identity = $call->identity();
         if ($response->status >= 300 && $response->status < 400) {
-            return $this->unexpectedOrUnknown($response, $call, $identity, null);
+            return $this->unexpectedOrUnknown($response, $call, $call->identity(), null);
         }
         [$bodyType, $body] = $this->typedBody($response);
         $retryAfter = $response->retryAfter($this->clock->now());
-        $meta = $this->meta($response, $call->idempotencyKey);
-        [$meta, $identity] = $this->withBodyRayId($meta, $identity, $body);
+        $meta = $seen->meta;
+        $identity = $seen->identity;
         $classified = $this->classify($response, $bodyType, $body);
         $typedMessage = $classified['message'];
         $class = $classified['class'];
         $message = ($typedMessage ?? $this->untypedMessage($response, $body, $retryAfter))
             .$this->waitSentence($class, $typedMessage, $response, $body, $retryAfter)
             .$identity->suffix();
-        $state ??= $call->searchState;
-        if ($state !== null) {
-            $state->lastMeta = $meta;
-            $state->lastIdentity = $identity;
-        }
-        $context = $this->context($meta, $identity, $call->attemptNumber, $call->idempotencyKey, $retryAfter, $call->searchId ?? $state?->searchId);
+        $state = $call->searchState;
+        $context = $this->context($meta, $identity, $call->attemptNumber, $call->idempotencyKey, $retryAfter, $call->searchId ?? $state?->searchId());
         $error = $this->make($class, $message, $response->status, $bodyType, $classified['retryable'], $context, $classified, $bodyType === null ? $response : null);
-        if (
-            $state !== null && $state->ambiguous && $call->idempotencyKey !== null
-            && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)
-        ) {
-            return $this->outcomeUnknown($state, $call->attemptNumber, $identity, $meta, $retryAfter, $error);
+        $key = $state?->ambiguousKey();
+        if ($state !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)) {
+            return $this->outcomeUnknown($state, $key, $call->attemptNumber, $identity, $meta, $retryAfter, $error);
         }
 
         return $error;
@@ -102,12 +106,11 @@ final class ErrorFactory
     {
         $state = $call->searchState;
         $error = $this->unexpected($response, $call, $identity, $cause);
-        if (
-            $response->status >= 300 && $response->status < 400
-            && $state !== null && $state->ambiguous && $call->idempotencyKey !== null
-        ) {
+        $key = $state?->ambiguousKey();
+        if ($response->status >= 300 && $response->status < 400 && $state !== null && $key !== null) {
             return $this->outcomeUnknown(
                 $state,
+                $key,
                 $call->attemptNumber,
                 $identity,
                 $this->meta($response, $call->idempotencyKey),
@@ -136,7 +139,7 @@ final class ErrorFactory
             $call->idempotencyKey,
             $response->header('Location'),
             $response->retryAfter($this->clock->now()),
-            $call->searchState?->searchId,
+            $call->searchState?->searchId(),
             $cause,
         );
     }
@@ -166,6 +169,7 @@ final class ErrorFactory
 
     public function outcomeUnknown(
         SearchState $state,
+        string $key,
         int $attempts,
         RequestIdentity $identity,
         ?ResponseMeta $meta,
@@ -173,11 +177,11 @@ final class ErrorFactory
         ?\Throwable $cause,
     ): SearchOutcomeUnknownException {
         return new SearchOutcomeUnknownException(
-            Messages::outcomeUnknown($state->idempotencyKey, $state->firstSentAt, $state->conflictBudgetExhausted, $attempts, $identity),
-            $state->idempotencyKey,
+            Messages::outcomeUnknown($key, $state->firstSentAt, $state->conflictBudgetExhausted(), $attempts, $identity),
+            $key,
             $state->inputs,
             $state->firstSentAt,
-            $this->context($meta, $identity, $attempts, $state->idempotencyKey, $retryAfter, $state->searchId),
+            $this->context($meta, $identity, $attempts, $key, $retryAfter, $state->searchId()),
             $cause,
         );
     }
@@ -231,7 +235,7 @@ final class ErrorFactory
             $call->attemptNumber,
             $call->idempotencyKey,
             null,
-            $call->searchId ?? $call->searchState?->searchId,
+            $call->searchId ?? $call->searchState?->searchId(),
         );
 
         return $timedOut ? new ApiTimeoutException($message, $context, $cause) : new ApiConnectionException($message, $context, $cause);
@@ -245,7 +249,7 @@ final class ErrorFactory
             $call->attemptNumber,
             $call->idempotencyKey,
             null,
-            $call->searchId ?? $call->searchState?->searchId,
+            $call->searchId ?? $call->searchState?->searchId(),
         );
 
         return new ApiTimeoutException("The call's deadline passed before a response arrived.".$call->identity()->suffix(), $context);
