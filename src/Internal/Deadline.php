@@ -15,7 +15,7 @@ final class Deadline
 
     public function __construct(private readonly Clock $clock, ?float $seconds)
     {
-        $this->end = $seconds === null ? null : $clock->monotonic() + max(0.0, $seconds);
+        $this->end = $seconds === null ? null : $clock->monotonic() + \max(0.0, $seconds);
     }
 
     /**
@@ -27,7 +27,7 @@ final class Deadline
             return null;
         }
 
-        return max(0.0, $this->end - $this->clock->monotonic());
+        return \max(0.0, $this->end - $this->clock->monotonic());
     }
 
     public function expired(): bool

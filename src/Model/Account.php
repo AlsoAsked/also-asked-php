@@ -46,9 +46,15 @@ final readonly class Account
      */
     public function __debugInfo(): array
     {
-        $fields = get_object_vars($this);
-        unset($fields['email'], $fields['name']);
-
-        return $fields;
+        return [
+            'id' => $this->id,
+            'planType' => $this->planType,
+            'credits' => $this->credits,
+            'planCredits' => $this->planCredits,
+            'payAsYouGoCredits' => $this->payAsYouGoCredits,
+            'creditsResetAt' => $this->creditsResetAt,
+            'registeredAt' => $this->registeredAt,
+            'meta' => $this->meta,
+        ];
     }
 }

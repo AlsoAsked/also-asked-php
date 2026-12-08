@@ -11,13 +11,14 @@ declare(strict_types=1);
  * It exits 1 when a scenario fails that should pass, or passes that should fail (a negative control).
  */
 
+use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Tests\Conformance\MockServer;
 use AlsoAsked\Api\Tests\Conformance\Runner;
 use AlsoAsked\Api\Tests\Conformance\Support;
 
 require \dirname(__DIR__).'/vendor/autoload.php';
 
-$options = getopt('', ['mode:', 'http::', 'filter::', 'output::', 'sdk-version::']);
+$options = \getopt('', ['mode:', 'http::', 'filter::', 'output::', 'sdk-version::']);
 $mode = $options['mode'] ?? 'in-process';
 $http = $options['http'] ?? 'guzzle-curl';
 $filter = $options['filter'] ?? null;
@@ -33,7 +34,7 @@ $results = [];
 foreach (Support::phpScenarios() as $item) {
     $tags = $item['entry']['tags'];
     $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');
-    if ($filter !== null && !str_contains($key, $filter)) {
+    if ($filter !== null && !\str_contains($key, $filter)) {
         continue;
     }
     if ($socket && (\in_array('in-process', $tags, true) || \in_array('local', $tags, true))) {
@@ -54,7 +55,7 @@ $server?->stop();
 
 $unexpected = [];
 foreach ($results as $key => $result) {
-    $control = str_starts_with($key, 'controls/');
+    $control = \str_starts_with($key, 'controls/');
     if (($result['status'] === 'failed') !== $control) {
         $unexpected[$key] = $result['reason'] ?? 'a negative control passed';
     }
@@ -62,25 +63,25 @@ foreach ($results as $key => $result) {
 
 $output = $options['output'] ?? null;
 if (\is_string($output)) {
-    $contract = trim((string) shell_exec('git -C '.escapeshellarg(Support::root()).' describe --tags --always 2>/dev/null'));
-    $commit = trim((string) shell_exec('git -C '.escapeshellarg(Support::root()).' rev-parse HEAD 2>/dev/null'));
+    $contract = \trim((string) \shell_exec('git -C '.\escapeshellarg(Support::root()).' describe --tags --always 2>/dev/null'));
+    $commit = \trim((string) \shell_exec('git -C '.\escapeshellarg(Support::root()).' rev-parse HEAD 2>/dev/null'));
     $document = [
         'sdk' => 'php',
-        'sdkVersion' => $options['sdk-version'] ?? AlsoAsked\Api\Internal\Defaults::VERSION,
+        'sdkVersion' => $options['sdk-version'] ?? Defaults::VERSION,
         'contract' => $contract,
         'contractCommit' => $commit,
         'runtime' => 'PHP '.PHP_VERSION,
         'results' => $results,
     ];
-    if (!is_dir(\dirname($output))) {
-        mkdir(\dirname($output), 0o777, true);
+    if (!\is_dir(\dirname($output))) {
+        \mkdir(\dirname($output), 0o777, true);
     }
-    file_put_contents($output, json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    \file_put_contents($output, \json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 }
 
-fwrite(STDOUT, \count($results).' results, '.\count($unexpected)." unexpected\n");
+\fwrite(STDOUT, \count($results).' results, '.\count($unexpected)." unexpected\n");
 foreach ($unexpected as $key => $reason) {
-    fwrite(STDOUT, "{$key}: {$reason}\n");
+    \fwrite(STDOUT, "{$key}: {$reason}\n");
 }
 
 exit($unexpected === [] ? 0 : 1);

@@ -18,7 +18,7 @@ final class Policy
      */
     public static function backoff(int $retryNumber, float $draw): float
     {
-        $cap = min(Defaults::BACKOFF_CAP, Defaults::BACKOFF_BASE * 2 ** ($retryNumber - 1));
+        $cap = \min(Defaults::BACKOFF_CAP, Defaults::BACKOFF_BASE * 2 ** ($retryNumber - 1));
 
         return $cap * (0.5 + 0.5 * $draw);
     }
@@ -46,9 +46,9 @@ final class Policy
             return Action::raise();
         }
         if ($status === 409 && $isPost) {
-            $raw = max($retryAfter ?? 0.0, Defaults::CONFLICT_MINIMUM_WAIT) * 2 ** ($conflictAttempt - 1);
+            $raw = \max($retryAfter ?? 0.0, Defaults::CONFLICT_MINIMUM_WAIT) * 2 ** ($conflictAttempt - 1);
 
-            return Action::retry(min($raw, Defaults::CONFLICT_INTERVAL_CAP) + $draw(), ambiguous: true, conflict: true);
+            return Action::retry(\min($raw, Defaults::CONFLICT_INTERVAL_CAP) + $draw(), ambiguous: true, conflict: true);
         }
         if ($status === 429) {
             if (!$poll && $retryAfter !== null && $retryAfter > $maxRetryWait) {
@@ -79,7 +79,7 @@ final class Policy
             return [$delay, false];
         }
         if ($delay >= $remaining) {
-            return [max(0.0, $remaining), true];
+            return [\max(0.0, $remaining), true];
         }
 
         return [$delay, false];

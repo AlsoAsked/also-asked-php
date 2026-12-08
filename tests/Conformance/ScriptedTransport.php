@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
-use AlsoAsked\Api\Internal\BodyFailure;
-use AlsoAsked\Api\Internal\BodyStream;
 use AlsoAsked\Api\Internal\Reply;
 use AlsoAsked\Api\Internal\Request;
 use AlsoAsked\Api\Internal\Transport;
@@ -49,7 +47,7 @@ final class ScriptedTransport implements Transport
                 $this->lanePositions[$lane] = 0;
             }
         }
-        ksort($this->laneExchanges);
+        \ksort($this->laneExchanges);
     }
 
     public function remaining(): int
@@ -60,8 +58,8 @@ final class ScriptedTransport implements Transport
     #[\Override]
     public function send(Request $request): Reply
     {
-        $path = (string) parse_url($request->url, \PHP_URL_PATH);
-        $path = str_starts_with($path, $this->basePath) ? substr($path, \strlen($this->basePath)) : $path;
+        $path = (string) \parse_url($request->url, PHP_URL_PATH);
+        $path = \str_starts_with($path, $this->basePath) ? \substr($path, \strlen($this->basePath)) : $path;
         $path = $path === '' ? '/' : $path;
         $position = $this->nextExchange($request, $path);
         if ($position === null) {
@@ -81,7 +79,7 @@ final class ScriptedTransport implements Transport
             }
         }
         $expectedLimit = $expected['timeToHeaders'] ?? null;
-        if ($expectedLimit !== null && abs($request->timeToHeaders - (float) $expectedLimit) > 0.05) {
+        if ($expectedLimit !== null && \abs($request->timeToHeaders - (float) $expectedLimit) > 0.05) {
             $problems[] = "timeToHeaders {$request->timeToHeaders} != {$expectedLimit}";
         }
         if ($request->method !== $expected['method']) {
@@ -91,32 +89,32 @@ final class ScriptedTransport implements Transport
             $problems[] = "path {$path} != {$expected['path']}";
         }
         $query = [];
-        parse_str((string) parse_url($request->url, \PHP_URL_QUERY), $query);
+        \parse_str((string) \parse_url($request->url, PHP_URL_QUERY), $query);
         if (self::stringify($query) !== self::stringify($expected['query'] ?? [])) {
-            $problems[] = 'query '.json_encode($query).' != '.json_encode($expected['query'] ?? []);
+            $problems[] = 'query '.\json_encode($query).' != '.\json_encode($expected['query'] ?? []);
         }
         $expectedBody = $expected['body'] ?? null;
         if ($expectedBody !== null) {
-            $actual = $request->body === null ? null : json_decode($request->body, true);
+            $actual = $request->body === null ? null : \json_decode($request->body, true);
             if (!Normaliser::sameJson($actual, $expectedBody['json'] ?? null)) {
-                $problems[] = 'body '.json_encode($actual).' != '.json_encode($expectedBody['json'] ?? null);
+                $problems[] = 'body '.\json_encode($actual).' != '.\json_encode($expectedBody['json'] ?? null);
             }
         } elseif ($request->body !== null && $request->body !== '') {
             $problems[] = 'unexpected body';
         }
         $headers = [];
         foreach ($request->headers as $name => $value) {
-            $headers[strtolower($name)] = $value;
+            $headers[\strtolower($name)] = $value;
         }
         foreach ($expected['headers']['required'] ?? [] as $name => $value) {
-            $actual = $headers[strtolower($name)] ?? null;
+            $actual = $headers[\strtolower($name)] ?? null;
             if ($name === 'X-Api-Key') {
                 $value = Support::apiKey($this->scenario);
             }
             $problems = [...$problems, ...self::headerProblems($name, $actual, $value)];
         }
         foreach ($expected['headers']['forbidden'] ?? [] as $name) {
-            if (isset($headers[strtolower($name)])) {
+            if (isset($headers[\strtolower($name)])) {
                 $problems[] = "forbidden header {$name}";
             }
         }
@@ -165,31 +163,31 @@ final class ScriptedTransport implements Transport
         foreach ($reply['headers'] ?? [] as [$name, $value]) {
             $headers[] = [$name, $value];
         }
-        $omitted = array_map('strtolower', $reply['omitHeaders'] ?? []);
+        $omitted = \array_map('strtolower', $reply['omitHeaders'] ?? []);
         $hasDate = false;
         foreach ($headers as [$name]) {
-            $hasDate = $hasDate || strtolower($name) === 'date';
+            $hasDate = $hasDate || \strtolower($name) === 'date';
         }
         if (!\in_array('date', $omitted, true) && !$hasDate) {
             $at = $this->clock->now() + $this->clock->serverOffset;
             if (($expected['window'] ?? null) !== null) {
                 $at = $this->clock->start + $this->clock->serverOffset + (float) $expected['window'][0];
             }
-            $headers[] = ['Date', gmdate('D, d M Y H:i:s \G\M\T', (int) $at)];
+            $headers[] = ['Date', \gmdate('D, d M Y H:i:s \G\M\T', (int) $at)];
         }
         $status = (int) ($reply['status'] ?? 200);
         if ($fault === 'truncated-body') {
             $full = \strlen($body);
             $headers[] = ['Content-Length', (string) $full];
 
-            return new Reply($status, $headers, new ScriptedBody([substr($body, 0, intdiv($full, 2))], 'scripted truncated body'));
+            return new Reply($status, $headers, new ScriptedBody([\substr($body, 0, \intdiv($full, 2))], 'scripted truncated body'));
         }
         if ($fault === 'bad-encoding') {
             $headers[] = ['Content-Encoding', 'gzip'];
-            $body = substr($body, 0, intdiv(\strlen($body), 2)).str_repeat("\x00not-gzip-data", 8);
+            $body = \substr($body, 0, \intdiv(\strlen($body), 2)).\str_repeat("\x00not-gzip-data", 8);
         } elseif (isset($reply['encoding'])) {
             $encoding = $reply['encoding'];
-            $body = (string) file_get_contents(Support::root().'/scenarios/'.$encoding['file']);
+            $body = (string) \file_get_contents(Support::root().'/scenarios/'.$encoding['file']);
             $headers[] = ['Content-Encoding', $encoding['contentEncoding']];
         }
 
@@ -198,7 +196,7 @@ final class ScriptedTransport implements Transport
 
     private function consumed(): int
     {
-        return $this->index + array_sum($this->lanePositions);
+        return $this->index + \array_sum($this->lanePositions);
     }
 
     private function nextExchange(Request $request, string $path): ?int
@@ -215,7 +213,7 @@ final class ScriptedTransport implements Transport
         if ($key !== null) {
             $lane = $this->laneByKey[$key] ?? null;
             if ($lane === null) {
-                foreach (array_keys($this->laneExchanges) as $candidate) {
+                foreach (\array_keys($this->laneExchanges) as $candidate) {
                     if ($this->lanePositions[$candidate] < \count($this->laneExchanges[$candidate]) && !\in_array($candidate, $this->laneByKey, true)) {
                         $lane = $candidate;
                         $this->laneByKey[$key] = $candidate;
@@ -225,7 +223,7 @@ final class ScriptedTransport implements Transport
                 }
             }
         } else {
-            foreach (array_keys($this->laneExchanges) as $candidate) {
+            foreach (\array_keys($this->laneExchanges) as $candidate) {
                 $items = $this->laneExchanges[$candidate];
                 $next = $this->lanePositions[$candidate];
                 if ($next >= \count($items)) {
@@ -259,27 +257,27 @@ final class ScriptedTransport implements Transport
      */
     private static function headerProblems(string $name, ?string $actual, mixed $value): array
     {
-        if ($name === 'Idempotency-Key' && \is_string($value) && str_starts_with($value, '$')) {
-            return $actual === null || preg_match('/^[0-9a-f-]{36}$/', $actual) !== 1 ? ["header {$name} {$actual} is no UUID"] : [];
+        if ($name === 'Idempotency-Key' && \is_string($value) && \str_starts_with($value, '$')) {
+            return $actual === null || \preg_match('/^[0-9a-f-]{36}$/', $actual) !== 1 ? ["header {$name} {$actual} is no UUID"] : [];
         }
         if (\is_array($value) && isset($value['$ref'])) {
             return [];
         }
         if (\is_array($value) && isset($value['mediaType'])) {
-            return $actual === null || trim(explode(';', $actual)[0]) !== $value['mediaType'] ? ["header {$name} {$actual} mediaType {$value['mediaType']}"] : [];
+            return $actual === null || \trim(\explode(';', $actual)[0]) !== $value['mediaType'] ? ["header {$name} {$actual} mediaType {$value['mediaType']}"] : [];
         }
         if (\is_array($value) && isset($value['pattern'])) {
-            return $actual === null || preg_match('~'.str_replace('~', '\~', $value['pattern']).'~', $actual) !== 1
+            return $actual === null || \preg_match('~'.\str_replace('~', '\~', $value['pattern']).'~', $actual) !== 1
                 ? ["header {$name} {$actual} !~ {$value['pattern']}"]
                 : [];
         }
         if (\is_array($value) && \array_key_exists('$uuid4', $value)) {
-            return $actual === null || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) !== 1
+            return $actual === null || \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) !== 1
                 ? ["header {$name} {$actual} !~ uuid4"]
                 : [];
         }
 
-        return $actual !== $value ? ["header {$name} {$actual} != ".json_encode($value)] : [];
+        return $actual !== $value ? ["header {$name} {$actual} != ".\json_encode($value)] : [];
     }
 
     /**
@@ -291,9 +289,9 @@ final class ScriptedTransport implements Transport
     {
         $out = [];
         foreach ($values as $key => $value) {
-            $out[$key] = \is_scalar($value) ? (string) $value : json_encode($value);
+            $out[$key] = \is_scalar($value) ? (string) $value : \json_encode($value);
         }
-        ksort($out);
+        \ksort($out);
 
         return $out;
     }

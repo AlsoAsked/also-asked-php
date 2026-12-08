@@ -50,13 +50,13 @@ final class BodyReader
                 $received += \strlen($chunk);
                 if ($first && $gzip) {
                     $first = false;
-                    $gzip = str_starts_with($chunk, "\x1f\x8b") || \strlen($chunk) < 2;
+                    $gzip = \str_starts_with($chunk, "\x1f\x8b") || \strlen($chunk) < 2;
                     if ($gzip) {
                         $inflater = $this->inflater();
                     }
                 }
                 if ($inflater !== null) {
-                    $decoded = @inflate_add($inflater, $chunk, ZLIB_NO_FLUSH);
+                    $decoded = @\inflate_add($inflater, $chunk, ZLIB_NO_FLUSH);
                     if ($decoded === false) {
                         throw new BodyFailure('The gzip body is corrupt');
                     }
@@ -67,13 +67,13 @@ final class BodyReader
             }
             if ($encoding === null && $reply->header('Transfer-Encoding') === null) {
                 $length = $reply->header('Content-Length');
-                if ($length !== null && preg_match('/^[0-9]+$/D', $length) === 1 && $received < (int) $length) {
+                if ($length !== null && \preg_match('/^[0-9]+$/D', $length) === 1 && $received < (int) $length) {
                     throw new BodyFailure("The body ended after {$received} of {$length} bytes");
                 }
             }
-            if ($inflater !== null && inflate_get_status($inflater) !== ZLIB_STREAM_END) {
-                $tail = @inflate_add($inflater, '', ZLIB_FINISH);
-                if ($tail === false || inflate_get_status($inflater) !== ZLIB_STREAM_END) {
+            if ($inflater !== null && !self::finished($inflater)) {
+                $tail = @\inflate_add($inflater, '', ZLIB_FINISH);
+                if ($tail === false || !self::finished($inflater)) {
                     throw new BodyFailure('The gzip stream ended before its end-of-stream marker');
                 }
                 $chunks[] = $tail;
@@ -89,7 +89,7 @@ final class BodyReader
         return new Response(
             $reply->status,
             $reply->headers,
-            implode('', $chunks),
+            \implode('', $chunks),
             $this->clock->now(),
             $unsupported,
         );
@@ -115,14 +115,22 @@ final class BodyReader
         if ($value === null) {
             return null;
         }
-        $value = strtolower(trim($value));
+        $value = \strtolower(\trim($value));
 
         return $value === '' ? null : $value;
     }
 
+    /**
+     * @phpstan-impure
+     */
+    private static function finished(\InflateContext $inflater): bool
+    {
+        return \inflate_get_status($inflater) === ZLIB_STREAM_END;
+    }
+
     private function inflater(): \InflateContext
     {
-        $context = \function_exists('inflate_init') ? inflate_init(ZLIB_ENCODING_GZIP) : false;
+        $context = \function_exists('inflate_init') ? \inflate_init(ZLIB_ENCODING_GZIP) : false;
         if ($context === false) {
             throw new BodyFailure('This PHP has no zlib support to decode a gzip body');
         }

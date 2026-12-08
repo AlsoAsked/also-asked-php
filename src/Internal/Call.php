@@ -26,8 +26,8 @@ final class Call
     public ?float $lastResponseAt = null;
 
     /**
-     * @param null|array<string, mixed>   $body
-     * @param null|\Closure(float): bool  $asyncDecider decides whether an attempt sends `async: true`, given its time limit
+     * @param null|array<string, mixed>  $body
+     * @param null|\Closure(float): bool $asyncDecider decides whether an attempt sends `async: true`, given its time limit
      */
     public function __construct(
         public readonly string $method,

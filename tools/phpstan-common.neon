@@ -34,3 +34,18 @@ parameters:
         uncheckedExceptionClasses:
             - LogicException
             - Error
+            # Failures of the platform that mean a bug, not a state the caller can handle.
+            - JsonException
+            - Random\RandomException
+            - DateMalformedStringException
+            - ReflectionException
+            # The SDK's own signals between the transports and the requester; the requester catches every one.
+            - AlsoAsked\Api\Internal\BodyFailure
+            - AlsoAsked\Api\Internal\BodyReadFailure
+            - AlsoAsked\Api\Internal\DecodeFailure
+            - AlsoAsked\Api\Internal\GuzzleTimeout
+            - AlsoAsked\Api\Internal\TransportFailure
+            # What an HTTP client throws when the SDK has already turned off HTTP errors and redirects.
+            - Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface
+            - Symfony\Contracts\HttpClient\Exception\RedirectionExceptionInterface
+            - Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface

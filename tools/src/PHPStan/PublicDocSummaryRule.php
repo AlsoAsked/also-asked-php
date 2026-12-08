@@ -35,7 +35,7 @@ final class PublicDocSummaryRule implements Rule
     {
         $class = $node->getClassReflection();
         $name = $class->getName();
-        if (!\str_starts_with($name, self::NAMESPACE)) {
+        if (!\str_starts_with($name, self::NAMESPACE) || \str_starts_with($name, self::NAMESPACE.'Tests\\')) {
             return [];
         }
         $native = $class->getNativeReflection();

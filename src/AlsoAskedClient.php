@@ -8,17 +8,17 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
-use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\RateLimitException;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Internal\Call;
 use AlsoAsked\Api\Internal\Config;
-use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Deadline;
+use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\ErrorFactory;
 use AlsoAsked\Api\Internal\Requester;
+use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\SearchFlow;
 use AlsoAsked\Api\Internal\SearchState;
-use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Transport;
 use AlsoAsked\Api\Internal\TransportFactory;
 use AlsoAsked\Api\Model\Account;
@@ -42,6 +42,7 @@ final class AlsoAskedClient
     private ErrorFactory $errors;
     private SearchFlow $flow;
     private Requester $requester;
+
     /**
      * Create a client for an API key.
      *
@@ -83,6 +84,38 @@ final class AlsoAskedClient
             TransportFactory::create($httpClient),
             new Seams(),
         );
+    }
+
+    /**
+     * The client's state without its key: the environment and base URL.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return ['environment' => $this->config->environment?->value, 'baseUrl' => $this->config->baseUrl];
+    }
+
+    /**
+     * The same state as __debugInfo(): a client is serialised without its API key and can't be unserialised.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return $this->__debugInfo();
+    }
+
+    /**
+     * Refuse: a client needs its API key, which serialisation never holds.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @throws \LogicException always
+     */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException("An AlsoAskedClient can't be unserialized: it never serialises its API key. Create a new client.");
     }
 
     /**
@@ -317,42 +350,12 @@ final class AlsoAskedClient
 
     /**
      * Create an idempotency key (a UUID v4) to store before calling performSearch() or startSearch().
+     *
+     * @throws InvalidArgumentException
      */
     public function newIdempotencyKey(): string
     {
         return Config::idempotencyKey($this->seams->newKey());
-    }
-
-    /**
-     * The client's state without its key: the environment and base URL.
-     *
-     * @return array<string, mixed>
-     */
-    public function __debugInfo(): array
-    {
-        return ['environment' => $this->config->environment?->value, 'baseUrl' => $this->config->baseUrl];
-    }
-
-    /**
-     * The same state as __debugInfo(): a client is serialised without its API key and can't be unserialised.
-     *
-     * @return array<string, mixed>
-     */
-    public function __serialize(): array
-    {
-        return $this->__debugInfo();
-    }
-
-    /**
-     * Refuse: a client needs its API key, which serialisation never holds.
-     *
-     * @param array<array-key, mixed> $data
-     *
-     * @throws \LogicException always
-     */
-    public function __unserialize(array $data): void
-    {
-        throw new \LogicException("An AlsoAskedClient can't be unserialized: it never serialises its API key. Create a new client.");
     }
 
     /**
@@ -401,7 +404,7 @@ final class AlsoAskedClient
 
     private static function env(string $name): ?string
     {
-        $value = getenv($name);
+        $value = \getenv($name);
         if (\is_string($value)) {
             return $value;
         }
@@ -412,26 +415,32 @@ final class AlsoAskedClient
 
     private function now(): \DateTimeImmutable
     {
-        $moment = \DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $this->seams->clock->now()));
+        $moment = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%.6F', $this->seams->clock->now()));
 
         return ($moment === false ? new \DateTimeImmutable() : $moment)->setTimezone(new \DateTimeZone('UTC'));
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function deadlineSeconds(\DateTimeInterface|float|int|null $deadline): ?float
     {
         if ($deadline === null) {
             return null;
         }
         if ($deadline instanceof \DateTimeInterface) {
-            return max(0.0, (float) $deadline->format('U.u') - $this->seams->clock->now());
+            return \max(0.0, (float) $deadline->format('U.u') - $this->seams->clock->now());
         }
-        if (!is_finite($deadline) || $deadline < 0) {
+        if (!\is_finite($deadline) || $deadline < 0) {
             throw new InvalidArgumentException('deadline must be a finite number of seconds, at least zero, or a point in time.', 'deadline');
         }
 
         return (float) $deadline;
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function call(
         string $method,
         string $path,
@@ -454,6 +463,9 @@ final class AlsoAskedClient
         );
     }
 
+    /**
+     * @throws AlsoAskedException
+     */
     private function fetchPage(?int $page, ?int $count, ?float $deadline): SearchPage
     {
         $query = [];
@@ -463,7 +475,7 @@ final class AlsoAskedClient
         if ($count !== null) {
             $query[] = "count={$count}";
         }
-        $call = $this->call('GET', '/search', '/search'.($query === [] ? '' : '?'.implode('&', $query)), $deadline);
+        $call = $this->call('GET', '/search', '/search'.($query === [] ? '' : '?'.\implode('&', $query)), $deadline);
         [$response, $meta] = $this->requester->execute($call);
 
         return $this->flow->page($response, $meta, $call);
@@ -471,6 +483,9 @@ final class AlsoAskedClient
 
     /**
      * @return \Generator<int, SearchSummary>
+     *
+     * @throws AlsoAskedException
+     * @throws RateLimitException
      */
     private function walk(int $page, int $count, ?float $deadline): \Generator
     {
@@ -497,6 +512,8 @@ final class AlsoAskedClient
 
     /**
      * @param list<string>|string $terms
+     *
+     * @throws AlsoAskedException
      */
     private function performOrStart(
         array|string $terms,
@@ -506,7 +523,7 @@ final class AlsoAskedClient
         bool $wait,
     ): Search {
         $values = Config::terms($terms);
-        $key = Config::idempotencyKey($options?->idempotencyKey ?? $this->seams->newKey());
+        $key = Config::idempotencyKey($options->idempotencyKey ?? $this->seams->newKey());
         Config::coordinates($options?->coordinates);
         $state = new SearchState($key, new SearchInputs($values, $options), $this->now());
         $state->asyncFirst = !$wait || \count($values) > 1;
@@ -554,6 +571,9 @@ final class AlsoAskedClient
         return $this->wait($search->id, $state, $bound, $waitBound, false);
     }
 
+    /**
+     * @throws AlsoAskedException
+     */
     private function wait(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound, bool $immediate): Search
     {
         $clock = $this->seams->clock;
@@ -567,7 +587,7 @@ final class AlsoAskedClient
                 ++$pollIndex;
             }
             $remaining = Deadline::least([$bound, $waitBound]);
-            $clock->sleep($remaining === null ? $gap : min($gap, $remaining));
+            $clock->sleep($remaining === null ? $gap : \min($gap, $remaining));
             if ($waitBound->expired() || ($bound->remaining() !== null && $bound->expired())) {
                 throw $this->errors->waitTimeout(
                     $searchId,
@@ -583,7 +603,7 @@ final class AlsoAskedClient
                 'GET',
                 "/search/{$searchId}",
                 "/search/{$searchId}",
-                $pollBound === null ? $configured : min($configured, $pollBound),
+                $pollBound === null ? $configured : \min($configured, $pollBound),
                 $this->config->requestTimeout === null,
                 $this->config->maxRetries,
                 $this->config->maxRetryWait,
@@ -592,7 +612,7 @@ final class AlsoAskedClient
                 searchState: $state,
                 searchId: $searchId,
                 waitDeadline: $waitBound,
-                deadline: new Deadline($clock, $pollBound === null ? null : max(0.0, $pollBound)),
+                deadline: new Deadline($clock, $pollBound === null ? null : \max(0.0, $pollBound)),
             );
             [$response, $meta] = $this->requester->execute($call);
             $search = $this->flow->polled($response, $meta, $state, $searchId);

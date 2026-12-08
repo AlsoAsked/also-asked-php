@@ -15,8 +15,8 @@ final class MockServer
 
     public function start(): void
     {
-        $this->portFile = sys_get_temp_dir().'/alsoasked-mock-'.getmypid().'-'.bin2hex(random_bytes(4));
-        $process = proc_open(
+        $this->portFile = \sys_get_temp_dir().'/alsoasked-mock-'.\getmypid().'-'.\bin2hex(\random_bytes(4));
+        $process = \proc_open(
             ['python3', Support::root().'/mock/server.py', '--port', '0', '--port-file', $this->portFile],
             [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
             $pipes,
@@ -25,15 +25,15 @@ final class MockServer
             throw new \RuntimeException("The mock server didn't start");
         }
         $this->process = $process;
-        $deadline = microtime(true) + 10;
-        while (microtime(true) < $deadline) {
-            $text = is_file($this->portFile) ? trim((string) file_get_contents($this->portFile)) : '';
+        $deadline = \microtime(true) + 10;
+        while (\microtime(true) < $deadline) {
+            $text = \is_file($this->portFile) ? \trim((string) \file_get_contents($this->portFile)) : '';
             if ($text !== '') {
                 $this->port = (int) $text;
 
                 return;
             }
-            usleep(10_000);
+            \usleep(10_000);
         }
 
         throw new \RuntimeException("The mock server didn't write its port");
@@ -42,12 +42,12 @@ final class MockServer
     public function stop(): void
     {
         if (\is_resource($this->process)) {
-            proc_terminate($this->process);
-            proc_close($this->process);
+            \proc_terminate($this->process);
+            \proc_close($this->process);
             $this->process = null;
         }
-        if ($this->portFile !== '' && is_file($this->portFile)) {
-            unlink($this->portFile);
+        if ($this->portFile !== '' && \is_file($this->portFile)) {
+            \unlink($this->portFile);
         }
     }
 
@@ -81,18 +81,18 @@ final class MockServer
      */
     public function request(string $method, string $path, ?array $body = null): array
     {
-        $context = stream_context_create(['http' => [
+        $context = \stream_context_create(['http' => [
             'method' => $method,
             'header' => "Content-Type: application/json\r\nConnection: close\r\n",
-            'content' => $body === null ? '' : json_encode($body, \JSON_THROW_ON_ERROR),
+            'content' => $body === null ? '' : \json_encode($body, JSON_THROW_ON_ERROR),
             'timeout' => 10,
             'ignore_errors' => true,
         ]]);
-        $text = file_get_contents("http://127.0.0.1:{$this->port}{$path}", false, $context);
+        $text = \file_get_contents("http://127.0.0.1:{$this->port}{$path}", false, $context);
         if ($text === false) {
             throw new \RuntimeException("The mock server didn't answer {$method} {$path}");
         }
-        $data = json_decode($text, true, 512, \JSON_THROW_ON_ERROR);
+        $data = \json_decode($text, true, 512, JSON_THROW_ON_ERROR);
         \assert(\is_array($data));
 
         return $data;

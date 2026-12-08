@@ -22,6 +22,7 @@ final class PsrTransport implements Transport
         private readonly StreamFactoryInterface $streams,
     ) {}
 
+    #[\Override]
     public function send(Request $request): Reply
     {
         $headers = $request->headers;
@@ -36,16 +37,16 @@ final class PsrTransport implements Transport
             $psr = $psr->withBody($this->streams->createStream($request->body));
         }
 
-        $started = hrtime(true);
+        $started = \hrtime(true);
 
         try {
             $response = $this->client->sendRequest($psr);
-        } catch (ClientExceptionInterface $failure) {
-            $elapsed = (hrtime(true) - $started) / 1e9;
+        } catch (ClientExceptionInterface|\Exception $failure) {
+            $elapsed = (\hrtime(true) - $started) / 1e9;
 
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                $elapsed >= $request->timeToHeaders * 0.9 || preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
+                $elapsed >= $request->timeToHeaders * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
                 $failure,
             );
         }

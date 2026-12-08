@@ -15,14 +15,36 @@ parameters:
     bootstrapFiles:
         - vendor/autoload.php
     ignoreErrors:
-        # Signature-only stub: the methods document what they will throw, but their bodies only call Stub::notImplemented().
-        # reportUnmatchedIgnoredErrors removes these entries for us once real bodies exist.
+        # The conformance runner reads scenario files, which are untyped JSON; each entry is the class of mixed-value
+        # complaints PHPStan makes about decoded JSON, and only for the runner.
         -
-            identifier: throws.unusedType
-            path: src/*
+            identifiers:
+                - offsetAccess.nonOffsetAccessible
+                - offsetAccess.notFound
+                - offsetAccess.invalidOffset
+                - offsetAccess.nonArray
+                - argument.type
+                - argument.unpackNonIterable
+                - arrayUnpacking.nonIterable
+                - foreach.nonIterable
+                - encapsedStringPart.nonString
+                - binaryOp.invalid
+                - booleanAnd.leftNotBoolean
+                - cast.double
+                - cast.int
+                - cast.string
+                - return.type
+                - property.nonObject
+                - assign.propertyType
+                - missingType.checkedException
+            paths:
+                - tests/Conformance/*
         -
-            identifier: constructor.unusedParameter
-            path: src/AlsoAskedClient.php
+            identifiers:
+                - offsetAccess.notFound
+                - argument.type
+                - classConstant.internalClass
+            path: tests/run-conformance.php
 
 rules:
     - AlsoAsked\Tooling\PHPStan\PublicDocSummaryRule

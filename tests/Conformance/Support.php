@@ -23,38 +23,14 @@ final class Support
      */
     public static function json(string $path): array
     {
-        $text = file_get_contents($path);
+        $text = \file_get_contents($path);
         if ($text === false) {
             throw new \RuntimeException("Can't read {$path}; run git submodule update --init");
         }
-        $data = self::convert(json_decode($text, false, 512, \JSON_THROW_ON_ERROR), false);
+        $data = self::convert(\json_decode($text, false, 512, JSON_THROW_ON_ERROR), false);
         \assert(\is_array($data));
 
         return $data;
-    }
-
-    /**
-     * Objects become arrays; an empty object inside a reply's `body.json` stays an object, so it encodes as `{}`.
-     */
-    private static function convert(mixed $value, bool $keepEmpty): mixed
-    {
-        if ($value instanceof \stdClass) {
-            $vars = get_object_vars($value);
-            if ($vars === [] && $keepEmpty) {
-                return new \stdClass();
-            }
-            $out = [];
-            foreach ($vars as $key => $item) {
-                $out[$key] = self::convert($item, $keepEmpty || $key === 'json');
-            }
-
-            return $out;
-        }
-        if (\is_array($value)) {
-            return array_map(static fn (mixed $item): mixed => self::convert($item, $keepEmpty), $value);
-        }
-
-        return $value;
     }
 
     /**
@@ -154,18 +130,18 @@ final class Support
             return '';
         }
         if (\array_key_exists('json', $body)) {
-            return json_encode($body['json'], \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION | \JSON_THROW_ON_ERROR);
+            return \json_encode($body['json'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
         }
         if (isset($body['text'])) {
             return (string) $body['text'];
         }
         if (isset($body['file'])) {
-            $data = file_get_contents(self::root().'/scenarios/'.$body['file']);
+            $data = \file_get_contents(self::root().'/scenarios/'.$body['file']);
             if ($data === false) {
                 throw new \RuntimeException("Can't read {$body['file']}");
             }
 
-            return str_ends_with($body['file'], '.b64') ? (string) base64_decode($data, false) : $data;
+            return \str_ends_with($body['file'], '.b64') ? (string) \base64_decode((string) \preg_replace('/\s+/', '', $data), true) : $data;
         }
         $generated = $body['generated'];
         if ($generated['kind'] === 'search') {
@@ -173,10 +149,10 @@ final class Support
         }
         $size = (int) $generated['bytes'];
         if ($generated['kind'] === 'filler-html') {
-            return substr('<html><body>'.str_repeat('<p>Bad gateway.</p>', intdiv($size, 19) + 1), 0, $size);
+            return \substr('<html><body>'.\str_repeat('<p>Bad gateway.</p>', \intdiv($size, 19) + 1), 0, $size);
         }
 
-        return str_repeat('x', $size);
+        return \str_repeat('x', $size);
     }
 
     public static function generatedSearch(int $terms, int $depth): string
@@ -190,10 +166,10 @@ final class Support
             }
 
             return [
-                'question' => 'Generated question at '.implode('.', $position).'?',
+                'question' => 'Generated question at '.\implode('.', $position).'?',
                 'position' => $position,
-                'answer_excerpt' => str_repeat('x', 100),
-                'answer_href' => 'https://example.com/'.implode('/', $position),
+                'answer_excerpt' => \str_repeat('x', 100),
+                'answer_href' => 'https://example.com/'.\implode('/', $position),
                 'answer_page_title' => 'Example',
                 'ai_overview' => false,
                 'ai_overview_hrefs' => [],
@@ -212,7 +188,7 @@ final class Support
             ];
         }
 
-        return json_encode([
+        return \json_encode([
             'id' => '9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba',
             'language' => 'en',
             'region' => 'gb',
@@ -226,7 +202,7 @@ final class Support
             'updated_at' => '2023-01-01T00:00:00+00:00',
             'cached_at' => null,
             'queries' => $queries,
-        ], \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR);
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
     public static function parseTime(string $value): float
@@ -236,7 +212,7 @@ final class Support
 
     public static function syntheticKey(int $n): string
     {
-        return hash('sha384', "also-asked-sdk-conformance synthetic webhook signing key {$n}");
+        return \hash('sha384', "also-asked-sdk-conformance synthetic webhook signing key {$n}");
     }
 
     /**
@@ -257,7 +233,7 @@ final class Support
         $key = '00000000-0000-4000-8000-000000000001';
         foreach ($scenario['exchanges'] ?? [] as $exchange) {
             $candidate = $exchange['request']['headers']['required']['Idempotency-Key'] ?? null;
-            if (\is_string($candidate) && preg_match('/^[0-9a-f-]{36}$/', $candidate) === 1) {
+            if (\is_string($candidate) && \preg_match('/^[0-9a-f-]{36}$/', $candidate) === 1) {
                 $key = $candidate;
 
                 break;
@@ -282,7 +258,7 @@ final class Support
             'call.performSearchWithKey' => 'performSearch($terms, new SearchOptions(idempotencyKey: "'.$key.'"))',
         ];
 
-        return (string) preg_replace_callback(
+        return (string) \preg_replace_callback(
             '/\{([A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}/',
             static fn (array $match): string => $values[$match[1]] ?? $match[0],
             $text,
@@ -297,9 +273,33 @@ final class Support
     public static function result(array $failures, string $pass): array
     {
         if ($failures !== []) {
-            return ['status' => 'failed', 'reason' => implode('; ', \array_slice($failures, 0, 8)), 'pass' => [$pass]];
+            return ['status' => 'failed', 'reason' => \implode('; ', \array_slice($failures, 0, 8)), 'pass' => [$pass]];
         }
 
         return ['status' => 'passed', 'pass' => [$pass]];
+    }
+
+    /**
+     * Objects become arrays; an empty object inside a reply's `body.json` stays an object, so it encodes as `{}`.
+     */
+    private static function convert(mixed $value, bool $keepEmpty): mixed
+    {
+        if ($value instanceof \stdClass) {
+            $vars = \get_object_vars($value);
+            if ($vars === [] && $keepEmpty) {
+                return new \stdClass();
+            }
+            $out = [];
+            foreach ($vars as $key => $item) {
+                $out[$key] = self::convert($item, $keepEmpty || $key === 'json');
+            }
+
+            return $out;
+        }
+        if (\is_array($value)) {
+            return \array_map(static fn (mixed $item): mixed => self::convert($item, $keepEmpty), $value);
+        }
+
+        return $value;
     }
 }

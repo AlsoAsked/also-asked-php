@@ -33,7 +33,7 @@ final class GuzzleTransport implements Transport
         if (\function_exists('inflate_init')) {
             $headers['Accept-Encoding'] = 'gzip';
         }
-        $started = hrtime(true);
+        $started = \hrtime(true);
         $captured = null;
         $headersAt = null;
         $options = [
@@ -45,17 +45,17 @@ final class GuzzleTransport implements Transport
             'read_timeout' => $request->timeToHeaders,
             'on_headers' => static function (ResponseInterface $response) use (&$captured, &$headersAt): void {
                 $captured = $response;
-                $headersAt = hrtime(true);
+                $headersAt = \hrtime(true);
             },
         ];
         if ($request->totalLimit !== null) {
-            $options['timeout'] = max(0.001, $request->totalLimit);
+            $options['timeout'] = \max(0.001, $request->totalLimit);
         }
         if ($this->curl) {
             $lastBytes = 0;
             $lastChange = $started;
             $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use (&$headersAt, &$lastBytes, &$lastChange, $started, $request): void {
-                $now = hrtime(true);
+                $now = \hrtime(true);
                 if ($headersAt === null) {
                     if (($now - $started) / 1e9 > $request->timeToHeaders) {
                         throw new GuzzleTimeout('No response headers arrived within '.$request->timeToHeaders.' seconds');
@@ -71,8 +71,8 @@ final class GuzzleTransport implements Transport
                 }
             };
             $options['curl'] = [
-                \CURLOPT_LOW_SPEED_LIMIT => 1,
-                \CURLOPT_LOW_SPEED_TIME => max(1, (int) ceil(max($request->timeToHeaders, $request->bodyInactivityLimit))),
+                CURLOPT_LOW_SPEED_LIMIT => 1,
+                CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
             ];
         }
 
@@ -81,8 +81,8 @@ final class GuzzleTransport implements Transport
                 new GuzzleRequest($request->method, $request->url, $headers, $request->body),
                 $options,
             );
-        } catch (GuzzleTimeout|GuzzleException $failure) {
-            $elapsed = (hrtime(true) - $started) / 1e9;
+        } catch (\Exception|GuzzleException|GuzzleTimeout $failure) {
+            $elapsed = (\hrtime(true) - $started) / 1e9;
             $timedOut = $failure instanceof GuzzleTimeout || self::isTimeout($failure, $elapsed, $headersAt === null ? $request->timeToHeaders : $request->bodyInactivityLimit);
             if ($captured instanceof ResponseInterface) {
                 return new Reply($captured->getStatusCode(), self::pairs($captured), new BrokenBody($failure, $timedOut));
@@ -120,20 +120,22 @@ final class GuzzleTransport implements Transport
     {
         $body = $response->getBody();
         $meta = $body->getMetadata();
-        if (!\is_array($meta) || (!str_contains((string) ($meta['stream_type'] ?? ''), 'socket') && ($meta['wrapper_type'] ?? '') !== 'http')) {
+        $type = \is_array($meta) ? $meta['stream_type'] ?? '' : '';
+        $wrapper = \is_array($meta) ? $meta['wrapper_type'] ?? '' : '';
+        if (!\is_array($meta) || (!\str_contains(\is_string($type) ? $type : '', 'socket') && $wrapper !== 'http')) {
             return $body;
         }
         $resource = $body->detach();
         if (!\is_resource($resource)) {
             return $body;
         }
-        @stream_set_timeout($resource, (int) floor($limit), (int) (fmod($limit, 1.0) * 1_000_000));
+        @\stream_set_timeout($resource, (int) \floor($limit), (int) (\fmod($limit, 1.0) * 1_000_000));
 
         return Utils::streamFor($resource);
     }
 
     private static function isTimeout(\Throwable $failure, float $elapsed, float $limit): bool
     {
-        return $elapsed >= $limit * 0.9 || preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
+        return $elapsed >= $limit * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
     }
 }
