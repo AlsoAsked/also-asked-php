@@ -65,7 +65,7 @@ final class AlsoAskedClientTest extends TestCase
 
         try {
             $client = AlsoAskedClient::fromEnv(httpClient: new \GuzzleHttp\Client());
-            self::assertSame('http://127.0.0.1:9/v1.1', $client->baseUrl());
+            self::assertSame(['environment' => 'sandbox', 'baseUrl' => 'http://127.0.0.1:9/v1.1'], $client->__debugInfo());
             self::assertSame(Environment::Sandbox, $client->environment());
         } finally {
             \putenv('ALSOASKED_API_KEY');
