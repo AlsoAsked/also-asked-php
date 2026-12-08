@@ -24,7 +24,7 @@ run = [
   'actionlint -config-file conformance/shared/actionlint.yaml -shellcheck="$(mise which shellcheck)"',
   # An empty GH_TOKEN makes zizmor try (and fail) to authenticate even offline.
   '[ -n "${GH_TOKEN:-}" ] || unset GH_TOKEN; [ -n "${GITHUB_TOKEN:-}" ] || unset GITHUB_TOKEN; zizmor --offline --config conformance/shared/zizmor.yml .',
-  "shellcheck ci/run.sh",
+  "shellcheck ci/run.sh ci/package-test.sh",
   "typos --config conformance/shared/_typos.toml",
   "rumdl check --config conformance/shared/.rumdl.toml .",
   "vale sync",

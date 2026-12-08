@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
+use AlsoAsked\Api\Enum\WebhookFormat;
 use AlsoAsked\Api\Enum\WebhookVerificationReason;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\WebhookMalformedBodyException;
@@ -14,6 +15,9 @@ use AlsoAsked\Api\Webhooks;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * @internal
+ */
 #[CoversClass(Webhooks::class)]
 #[CoversClass(WebhookSigner::class)]
 #[CoversClass(WebhookVerifier::class)]
@@ -29,7 +33,7 @@ final class WebhooksTest extends TestCase
         $event = Webhooks::verify($body, $headers, self::KEY);
 
         self::assertSame('4Jk2mQ9xVb7NzR1cT8yHp3LdWs6FgE0a', $event->eventId);
-        self::assertTrue($event->format->is(\AlsoAsked\Api\Enum\WebhookFormat::V11));
+        self::assertTrue($event->format->is(WebhookFormat::V11));
         self::assertTrue($event->search->isComplete());
     }
 
@@ -46,7 +50,7 @@ final class WebhooksTest extends TestCase
     {
         $body = WebhookSigner::sampleBody();
         $headers = WebhookSigner::sign($body, self::KEY);
-        $reserialised = json_encode(json_decode($body, true, 512, \JSON_THROW_ON_ERROR), \JSON_PRETTY_PRINT);
+        $reserialised = \json_encode(\json_decode($body, true, 512, JSON_THROW_ON_ERROR), JSON_PRETTY_PRINT);
 
         try {
             Webhooks::verify((string) $reserialised, $headers, self::KEY);

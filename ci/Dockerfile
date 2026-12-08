@@ -17,4 +17,14 @@ RUN set -eux; \
     php -m | grep -qx intl; \
     php -m | grep -qx sockets
 
+ARG WITH_PCOV=0
+# pcov, for the coverage image only. pcov 1.0.12 is its last release; if it fails to build on a new PHP, build Xdebug 3.5
+# here instead and run the tests with XDEBUG_MODE=coverage (plan section 3).
+RUN set -eux; \
+    if [ "$WITH_PCOV" = 1 ]; then \
+      pecl install pcov; \
+      docker-php-ext-enable pcov; \
+      php -m | grep -qx pcov; \
+    fi
+
 COPY --from=composer /usr/bin/composer /usr/bin/composer

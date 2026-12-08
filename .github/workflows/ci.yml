@@ -106,6 +106,169 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run names
 
+  # The four PHP images, each pulled by digest and built once: the first thing the matrix proves (plan section 3).
+  images:
+    name: image (${{ matrix.php }})
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.4", "8.5", "8.6"]
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Build the image and install the dependencies
+        env:
+          PHP: ${{ matrix.php }}
+        run: |
+          ci/run.sh "$PHP" php -v
+          ci/run.sh "$PHP" composer update --no-interaction --no-progress
+
+  # PHP 8.3 to 8.6, each on the lowest and the highest dependencies; the integration suite loops Guzzle (curl and
+  # stream handlers) and Symfony HttpClient (curl and native) inside, so Guzzle 7 runs on the lowest legs and Guzzle 8
+  # on the highest. Highest is a fresh `composer update` on every push (plan section 3).
+  test:
+    name: test (PHP ${{ matrix.php }}, ${{ matrix.deps }})
+    needs: images
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.4", "8.5", "8.6"]
+        deps: [lowest, highest]
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Install the dependencies
+        env:
+          PHP: ${{ matrix.php }}
+          DEPS: ${{ matrix.deps }}
+        run: |
+          flags=()
+          if [ "$DEPS" = lowest ]; then
+            flags=(--prefer-lowest --prefer-stable)
+          fi
+          ci/run.sh "$PHP" composer update "${flags[@]}" --no-interaction --no-progress
+          ci/run.sh "$PHP" composer show --direct
+      - name: PHPUnit, the conformance scenarios in process and through the mock server
+        env:
+          PHP: ${{ matrix.php }}
+        run: ci/run.sh "$PHP" vendor/bin/phpunit
+      - name: The curl stacks again with allow_url_fopen off
+        env:
+          PHP: ${{ matrix.php }}
+          ALSOASKED_HTTP_CLIENTS: guzzle-curl,symfony-curl,symfony-native
+        run: ci/run.sh "$PHP" php -d allow_url_fopen=0 vendor/bin/phpunit tests/ConformanceSocketTest.php
+
+  # 90 % of the statements of src/ and 100 % of the webhook, retry and error files, with the scenarios included, on the
+  # 8.5 image that carries pcov.
+  coverage:
+    name: coverage
+    needs: images
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Install the dependencies
+        run: ci/run.sh 8.5-coverage composer update --no-interaction --no-progress
+      - name: PHPUnit with coverage
+        run: ci/run.sh 8.5-coverage php -d pcov.enabled=1 vendor/bin/phpunit --coverage-clover build/clover.xml
+      - name: Coverage floors
+        run: ci/run.sh 8.5-coverage php tools/check-coverage.php build/clover.xml
+
+  # Build the dist, install it in a clean project on the PHP floor and run the quickstart against the mock server.
+  package:
+    name: package
+    needs: images
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Packaging test on PHP 8.3
+        run: ci/run.sh 8.3 ci/package-test.sh
+
+  # The examples: type-checked, and every runnable one against its mock session, on the 8.5 image.
+  examples:
+    name: examples
+    needs: images
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Install the examples
+        run: ci/run.sh 8.5 composer install --no-interaction --no-progress --working-dir=examples
+      - name: Run every example against its mock session
+        run: ci/run.sh 8.5 php examples/run_all.php
+
+  # The dist allow-list and the sandbox smoke test, on the lowest dependencies of the PHP floor. The image holds no
+  # secret: the key reaches only the last step, which runs the digest-pinned official image with no extra layer.
+  smoke:
+    name: sandbox smoke
+    if: ${{ github.event_name == 'push' }}
+    needs: images
+    environment: sandbox
+    # BEGIN template: runner
+    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    timeout-minutes: 15
+    # END template: runner
+    steps:
+      # BEGIN template: checkout
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      # END template: checkout
+      - name: Install the lowest dependencies
+        run: ci/run.sh 8.3 composer update --prefer-lowest --prefer-stable --no-interaction --no-progress
+      - name: Sandbox smoke
+        env:
+          ALSOASKED_API_KEY: ${{ secrets.ALSOASKED_API_KEY }}
+        run: >-
+          docker run --rm --env ALSOASKED_API_KEY --volume "$PWD:/app" --workdir /app
+          public.ecr.aws/docker/library/php:8.3-cli-trixie@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a
+          php tools/sandbox-smoke.php
+
   # BEGIN template: ci-passed
   ci-passed:
     name: ci-passed
@@ -125,3 +288,9 @@ jobs:
     needs:
       - lint
       - php
+      - images
+      - test
+      - coverage
+      - package
+      - examples
+      - smoke

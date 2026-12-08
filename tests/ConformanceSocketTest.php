@@ -8,15 +8,19 @@ use AlsoAsked\Api\Tests\Conformance\HttpClients;
 use AlsoAsked\Api\Tests\Conformance\MockServer;
 use AlsoAsked\Api\Tests\Conformance\Runner;
 use AlsoAsked\Api\Tests\Conformance\Support;
-use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\CoversNamespace;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
  * The scenarios that need a socket, and every other scenario once more, through the mock server on each HTTP stack the
  * SDK supports: Guzzle's curl and stream handlers and Symfony's curl and native clients.
+ *
+ * @internal
+ *
+ * @coversNothing
  */
-#[CoversNothing]
+#[CoversNamespace('AlsoAsked\Api')]
 final class ConformanceSocketTest extends TestCase
 {
     /**
@@ -37,30 +41,6 @@ final class ConformanceSocketTest extends TestCase
 
     private static ?MockServer $server = null;
 
-    /**
-     * @return iterable<string, array{string, null|string, string}>
-     */
-    public static function scenarios(): iterable
-    {
-        if (!is_file(Support::root().'/scenarios/manifest.json')) {
-            return;
-        }
-        foreach (HttpClients::NAMES as $http) {
-            foreach (Support::phpScenarios() as $item) {
-                $tags = $item['entry']['tags'];
-                if (\in_array('in-process', $tags, true) || \in_array('local', $tags, true)) {
-                    continue;
-                }
-                $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');
-                if ($http === 'symfony-curl' && \in_array($key, self::SYMFONY_CURL_RESENDS_GET, true)) {
-                    continue;
-                }
-
-                yield "{$http} {$key}" => [$item['id'], $item['case'], $http];
-            }
-        }
-    }
-
     #[\Override]
     public static function setUpBeforeClass(): void
     {
@@ -75,17 +55,41 @@ final class ConformanceSocketTest extends TestCase
         self::$server = null;
     }
 
-    #[DataProvider('scenarios')]
+    #[DataProvider('provideScenarioThroughTheMockServerCases')]
     public function testScenarioThroughTheMockServer(string $id, ?string $case, string $http): void
     {
         $result = Runner::run($id, $case, true, self::$server, $http);
 
-        if (str_starts_with($id, 'controls/')) {
+        if (\str_starts_with($id, 'controls/')) {
             self::assertSame('failed', $result['status'], "{$id} is a negative control and must fail");
 
             return;
         }
 
         self::assertSame('passed', $result['status'], $result['reason'] ?? '');
+    }
+
+    /**
+     * @return iterable<string, array{string, null|string, string}>
+     */
+    public static function provideScenarioThroughTheMockServerCases(): iterable
+    {
+        if (!\is_file(Support::root().'/scenarios/manifest.json')) {
+            return;
+        }
+        foreach (HttpClients::enabled() as $http) {
+            foreach (Support::phpScenarios() as $item) {
+                $tags = $item['entry']['tags'];
+                if (\in_array('in-process', $tags, true) || \in_array('local', $tags, true)) {
+                    continue;
+                }
+                $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');
+                if ($http === 'symfony-curl' && \in_array($key, self::SYMFONY_CURL_RESENDS_GET, true)) {
+                    continue;
+                }
+
+                yield "{$http} {$key}" => [$item['id'], $item['case'], $http];
+            }
+        }
     }
 }
