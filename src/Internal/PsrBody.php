@@ -32,7 +32,7 @@ final class PsrBody implements BodyStream
 
             throw new BodyFailure(
                 'The response body broke: '.$failure->getMessage(),
-                $waited >= $this->inactivityLimit * 0.9 || self::looksLikeTimeout($failure),
+                Wire::looksLikeTimeout($failure, $waited, $this->inactivityLimit),
                 $failure,
             );
         }
@@ -49,10 +49,5 @@ final class PsrBody implements BodyStream
     private function ended(): bool
     {
         return $this->stream->eof();
-    }
-
-    private static function looksLikeTimeout(\Throwable $failure): bool
-    {
-        return \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
     }
 }

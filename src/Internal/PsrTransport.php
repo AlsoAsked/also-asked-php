@@ -25,12 +25,8 @@ final class PsrTransport implements Transport
     #[\Override]
     public function send(Request $request): Reply
     {
-        $headers = $request->headers;
-        if (\function_exists('inflate_init')) {
-            $headers['Accept-Encoding'] = 'gzip';
-        }
         $psr = $this->requests->createRequest($request->method, $request->url);
-        foreach ($headers as $name => $value) {
+        foreach ($request->headers as $name => $value) {
             $psr = $psr->withHeader($name, $value);
         }
         if ($request->body !== null) {
@@ -46,17 +42,11 @@ final class PsrTransport implements Transport
 
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                $elapsed >= $request->timeToHeaders * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1,
+                Wire::looksLikeTimeout($failure, $elapsed, $request->timeToHeaders),
                 $failure,
             );
         }
-        $pairs = [];
-        foreach ($response->getHeaders() as $name => $values) {
-            foreach ($values as $value) {
-                $pairs[] = [(string) $name, $value];
-            }
-        }
 
-        return new Reply($response->getStatusCode(), $pairs, new PsrBody($response->getBody(), $request->bodyInactivityLimit));
+        return new Reply($response->getStatusCode(), Wire::pairs($response->getHeaders()), new PsrBody($response->getBody(), $request->bodyInactivityLimit));
     }
 }

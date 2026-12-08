@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Internal;
+
+/**
+ * The wire policy the transports share: header pairs and the guess that a failure was a timeout.
+ *
+ * @internal
+ */
+final class Wire
+{
+    /**
+     * @param iterable<array-key, array<array-key, string>|string> $headers a PSR-7 or Symfony header map
+     *
+     * @return list<array{string, string}>
+     */
+    public static function pairs(iterable $headers): array
+    {
+        $pairs = [];
+        foreach ($headers as $name => $values) {
+            foreach ((array) $values as $value) {
+                $pairs[] = [(string) $name, $value];
+            }
+        }
+
+        return $pairs;
+    }
+
+    /**
+     * Whether a failure that took `$elapsed` seconds against a limit of `$limit` was most likely that limit.
+     */
+    public static function looksLikeTimeout(\Throwable $failure, float $elapsed, float $limit): bool
+    {
+        return $elapsed >= $limit * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
+    }
+}
