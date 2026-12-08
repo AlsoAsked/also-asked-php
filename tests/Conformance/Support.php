@@ -19,6 +19,24 @@ final class Support
     }
 
     /**
+     * Whether the conformance submodule is checked out.
+     */
+    public static function present(): bool
+    {
+        return \is_file(self::root().'/scenarios/manifest.json');
+    }
+
+    /**
+     * Whether a CI service runs the tests, which turns a missing corpus from a skip into a failure.
+     */
+    public static function inCi(): bool
+    {
+        $value = \getenv('CI');
+
+        return \is_string($value) && $value !== '' && $value !== 'false';
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public static function json(string $path): array
@@ -38,7 +56,25 @@ final class Support
      */
     public static function manifest(): array
     {
-        return self::json(self::root().'/scenarios/manifest.json');
+        static $manifest = null;
+
+        return $manifest ??= self::json(self::root().'/scenarios/manifest.json');
+    }
+
+    /**
+     * The id and file of every scenario the manifest lists, and the count it states.
+     *
+     * @return array{count: int, scenarios: list<array{id: string, file: string}>}
+     */
+    public static function listing(): array
+    {
+        $manifest = self::manifest();
+        $scenarios = [];
+        foreach ($manifest['scenarios'] as $entry) {
+            $scenarios[] = ['id' => (string) $entry['id'], 'file' => (string) $entry['file']];
+        }
+
+        return ['count' => (int) $manifest['count'], 'scenarios' => $scenarios];
     }
 
     /**
