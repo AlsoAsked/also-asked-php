@@ -18,8 +18,8 @@ use AlsoAsked\Api\Internal\Policy;
 use AlsoAsked\Api\Internal\Reply;
 use AlsoAsked\Api\Internal\Request;
 use AlsoAsked\Api\Internal\Requester;
+use AlsoAsked\Api\Internal\ResponseReader;
 use AlsoAsked\Api\Internal\Seams;
-use AlsoAsked\Api\Internal\SearchFlow;
 use AlsoAsked\Api\Internal\Transport;
 use AlsoAsked\Api\Internal\TransportFailure;
 use AlsoAsked\Api\SearchOptions;
@@ -37,7 +37,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Messages::class)]
 #[CoversClass(Policy::class)]
 #[CoversClass(Requester::class)]
-#[CoversClass(SearchFlow::class)]
+#[CoversClass(ResponseReader::class)]
 final class RetryPathsTest extends TestCase
 {
     public function testARedirectWithoutALocationIsNamedAsSuch(): void

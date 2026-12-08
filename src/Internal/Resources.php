@@ -19,7 +19,7 @@ final readonly class Resources
     public function __construct(
         private Config $config,
         private Requester $requester,
-        private SearchFlow $flow,
+        private ResponseReader $reader,
         private Deadlines $deadlines,
     ) {}
 
@@ -29,9 +29,8 @@ final readonly class Resources
     public function account(\DateTimeInterface|float|int|null $deadline): Account
     {
         $call = Call::get('/account', '/account', Limits::from($this->config), $this->deadlines->bound($deadline));
-        [$response, $meta] = $this->requester->execute($call);
 
-        return $this->flow->account($response, $meta, $call);
+        return $this->reader->account($this->requester->execute($call));
     }
 
     /**
@@ -40,9 +39,8 @@ final readonly class Resources
     public function search(string $searchId, \DateTimeInterface|float|int|null $deadline): Search
     {
         $call = Call::get("/search/{$searchId}", "/search/{$searchId}", Limits::from($this->config), $this->deadlines->bound($deadline));
-        [$response, $meta] = $this->requester->execute($call);
 
-        return $this->flow->search($response, $meta, $call);
+        return $this->reader->search($this->requester->execute($call));
     }
 
     /**
@@ -51,8 +49,7 @@ final readonly class Resources
     public function delete(string $searchId, \DateTimeInterface|float|int|null $deadline): ResponseMeta
     {
         $call = Call::delete($searchId, Limits::from($this->config), $this->deadlines->bound($deadline));
-        [, $meta] = $this->requester->execute($call);
 
-        return $meta;
+        return $this->requester->execute($call)->meta;
     }
 }

@@ -20,7 +20,7 @@ final readonly class History
         private Config $config,
         private Seams $seams,
         private Requester $requester,
-        private SearchFlow $flow,
+        private ResponseReader $reader,
         private ErrorFactory $errors,
     ) {}
 
@@ -42,9 +42,8 @@ final readonly class History
             Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER),
             new Deadline($this->seams->clock, $deadline),
         );
-        [$response, $meta] = $this->requester->execute($call);
 
-        return $this->flow->page($response, $meta, $call);
+        return $this->reader->page($this->requester->execute($call));
     }
 
     /**

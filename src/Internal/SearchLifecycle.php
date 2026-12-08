@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\SearchInputs;
 use AlsoAsked\Api\SearchOptions;
@@ -20,7 +21,7 @@ final readonly class SearchLifecycle
         private Config $config,
         private Seams $seams,
         private Requester $requester,
-        private SearchFlow $flow,
+        private ResponseReader $reader,
         private ErrorFactory $errors,
         private Deadlines $deadlines,
     ) {}
@@ -40,8 +41,7 @@ final readonly class SearchLifecycle
         $values = Config::terms($terms);
         $key = Config::idempotencyKey($options->idempotencyKey ?? $this->seams->newKey());
         Config::coordinates($options?->coordinates);
-        $state = new SearchState($key, new SearchInputs($values, $options), $this->deadlines->now());
-        $state->asyncFirst = !$wait || \count($values) > 1;
+        $state = SearchState::posting($key, new SearchInputs($values, $options), $this->deadlines->now(), !$wait || \count($values) > 1);
         $clock = $this->seams->clock;
         $bound = $this->deadlines->bound($deadline);
         $waitBound = new Deadline($clock, (float) $waitTimeout);
@@ -59,7 +59,7 @@ final readonly class SearchLifecycle
         $postDefault = $wait && \count($values) === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
         $call = Call::post(
             Limits::from($this->config, $postDefault),
-            SearchFlow::body($values, $options),
+            SearchBody::from($values, $options),
             $key,
             $state,
             $decider,
@@ -67,9 +67,17 @@ final readonly class SearchLifecycle
             $waitBound,
             $bound,
         );
-        [$response, $meta] = $this->requester->execute($call);
-        [$search, $finished] = $this->flow->started($response, $meta, $state, $key, $wait);
-        if ($finished) {
+        $done = $this->requester->execute($call);
+        $search = $this->reader->started($done, $state);
+        if ($search->isDeleted()) {
+            if (!$wait) {
+                return $search;
+            }
+
+            throw $this->errors->deleted($search->id, $key, $done->identity, $done->meta, false, $done->attempts);
+        }
+        $state->started($search, $search->meta?->replayed === true);
+        if (!$wait || $search->isComplete()) {
             return $search;
         }
 
@@ -83,8 +91,7 @@ final readonly class SearchLifecycle
      */
     public function waitFor(string $searchId, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $state = new SearchState('', new SearchInputs([], null), $this->deadlines->now());
-        $state->searchId = $searchId;
+        $state = SearchState::waiting($searchId, $this->deadlines->now());
         $clock = $this->seams->clock;
 
         return $this->wait($searchId, $state, $this->deadlines->bound($deadline), new Deadline($clock, (float) $waitTimeout), true);
@@ -110,26 +117,56 @@ final readonly class SearchLifecycle
             if ($waitBound->expired() || ($bound->remaining() !== null && $bound->expired())) {
                 throw $this->errors->waitTimeout(
                     $searchId,
-                    $state->idempotencyKey === '' ? null : $state->idempotencyKey,
-                    $state->lastSearch,
-                    $state->lastIdentity,
-                    $state->lastMeta,
+                    $state->idempotencyKey,
+                    $state->lastSearch(),
+                    $state->lastIdentity(),
+                    $state->lastMeta(),
                 );
             }
             $pollBound = Deadline::least([$bound, $waitBound]);
             $call = Call::poll(
                 $searchId,
-                Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER)->cappedAt($pollBound),
+                Limits::from($this->config)->cappedAt($pollBound),
                 $state,
-                $state->idempotencyKey === '' ? null : $state->idempotencyKey,
+                $state->idempotencyKey,
                 $waitBound,
                 new Deadline($clock, $pollBound === null ? null : \max(0.0, $pollBound)),
             );
-            [$response, $meta] = $this->requester->execute($call);
-            $search = $this->flow->polled($response, $meta, $state, $searchId);
+            $search = $this->polled($this->requester->execute($call), $state);
             if ($search !== null) {
                 return $search;
             }
         }
+    }
+
+    /**
+     * @return null|Search the complete search, or null while it is still running
+     *
+     * @throws AlsoAskedException
+     */
+    private function polled(Completed $done, SearchState $state): ?Search
+    {
+        $search = $this->reader->search($done);
+        $state->polled($search, $done->meta);
+        $key = $state->idempotencyKey;
+        if ($search->isDeleted()) {
+            throw $this->errors->deleted($search->id, $key, $done->identity, $done->meta, true, $done->attempts);
+        }
+        if (!$search->isComplete()) {
+            return null;
+        }
+        if ($key === null) {
+            return $search->withMeta($done->meta);
+        }
+        $meta = $done->meta;
+
+        return $search->withMeta(new ResponseMeta(
+            $meta->requestId,
+            $meta->rayId,
+            $meta->credits,
+            $meta->rateLimit,
+            $key,
+            $done->response->header('Idempotent-Replayed') === 'true' || $state->replayed(),
+        ));
     }
 }

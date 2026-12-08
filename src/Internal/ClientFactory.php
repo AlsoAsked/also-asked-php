@@ -19,16 +19,16 @@ final class ClientFactory
     {
         $deadlines = new Deadlines($seams->clock);
         $errors = new ErrorFactory($seams->clock);
-        $flow = new SearchFlow($errors);
+        $reader = new ResponseReader($errors);
         $requester = new Requester($config, $transport, $seams, $errors);
 
         return new Engine(
             $config,
             $seams,
             $deadlines,
-            new Resources($config, $requester, $flow, $deadlines),
-            new History($config, $seams, $requester, $flow, $errors),
-            new SearchLifecycle($config, $seams, $requester, $flow, $errors, $deadlines),
+            new Resources($config, $requester, $reader, $deadlines),
+            new History($config, $seams, $requester, $reader, $errors),
+            new SearchLifecycle($config, $seams, $requester, $reader, $errors, $deadlines),
         );
     }
 
