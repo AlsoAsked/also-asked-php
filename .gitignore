@@ -2,6 +2,7 @@
 /composer.lock
 /tools/vendor/
 /examples/vendor/
+/examples/webhooks/laravel/storage/
 /build/
 /.phpunit.cache/
 /.vale/styles/*

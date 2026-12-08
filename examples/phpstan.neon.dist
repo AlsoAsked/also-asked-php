@@ -11,6 +11,8 @@ parameters:
         - webhooks
         - run_all.php
         - run_example.php
+        - run_webhooks.php
+        - mock_server.php
         - testing_example.php
     bootstrapFiles:
         - vendor/autoload.php

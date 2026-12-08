@@ -27,15 +27,58 @@ const RUNNABLE = [
     'core/iterate_searches.php' => 'iterate_searches',
     'core/verify_webhook.php' => 'verify_webhook',
     'jobs/queue_job.php' => 'queue_job',
+    'jobs/run_messenger.php' => 'queue_job',
     'serverless/run_lambda.php' => 'serverless',
     'testing_example.php' => 'testing',
+    'webhooks/laravel/test_route.php' => 'webhook_laravel_test',
+    'webhooks/symfony/test_controller.php' => 'webhook_symfony_test',
 ];
 
 /** Names that run without an API session. */
-const NO_SERVER = ['verify_webhook', 'testing'];
+const NO_SERVER = ['verify_webhook', 'testing', 'webhook_laravel_test', 'webhook_symfony_test'];
 
 /**
- * Run every runnable example and report each failure.
+ * Run a command and report whether it passed.
+ *
+ * @param list<string> $command
+ *
+ * @throws RuntimeException
+ */
+function passes(array $command, string $label): bool
+{
+    $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($process)) {
+        throw new RuntimeException("{$label} could not be started");
+    }
+    $stdout = $pipes[1] ?? throw new RuntimeException('no stdout');
+    $stderr = $pipes[2] ?? throw new RuntimeException('no stderr');
+    stream_set_blocking($stdout, false);
+    stream_set_blocking($stderr, false);
+    $output = '';
+    // Read both pipes as they fill, so a child that writes a lot to one never waits on the other.
+    for ($open = [$stdout, $stderr]; $open !== []; $open = array_values(array_filter($open, static fn ($pipe): bool => !feof($pipe)))) {
+        $read = $open;
+        $write = null;
+        $except = null;
+        if (stream_select($read, $write, $except, 1) === false) {
+            break;
+        }
+        foreach ($read as $pipe) {
+            $output .= (string) fread($pipe, 65536);
+        }
+    }
+    if (proc_close($process) !== 0) {
+        fwrite(STDERR, "FAIL {$label}: {$output}\n");
+
+        return false;
+    }
+    echo "ok {$label}\n";
+
+    return true;
+}
+
+/**
+ * Run every runnable example, then the webhook handlers under php -S, and report each failure.
  *
  * @throws RuntimeException
  */
@@ -44,21 +87,15 @@ function runAll(): int
     $failures = 0;
     foreach (RUNNABLE as $path => $name) {
         $command = [PHP_BINARY, __DIR__.'/run_example.php', in_array($name, NO_SERVER, true) ? '--no-server' : '--server', '--name', $name, $path];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        if (!is_resource($process)) {
-            throw new RuntimeException("{$path} could not be started");
-        }
-        $stdout = $pipes[1] ?? throw new RuntimeException('no stdout');
-        $stderr = $pipes[2] ?? throw new RuntimeException('no stderr');
-        $output = (string) stream_get_contents($stdout).(string) stream_get_contents($stderr);
-        if (proc_close($process) !== 0) {
+        if (!passes($command, $path)) {
             ++$failures;
-            fwrite(STDERR, "FAIL {$path}: {$output}\n");
-        } else {
-            echo "ok {$path}\n";
         }
     }
-    echo count(RUNNABLE) - $failures, '/', count(RUNNABLE), " examples passed\n";
+    if (!passes([PHP_BINARY, __DIR__.'/run_webhooks.php'], 'webhook deliveries')) {
+        ++$failures;
+    }
+    $total = count(RUNNABLE) + 1;
+    echo $total - $failures, '/', $total, " examples passed\n";
 
     return $failures === 0 ? 0 : 1;
 }

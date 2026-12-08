@@ -1,0 +1,6 @@
+ok   a valid delivery is queued by search ID
+ok   a tampered body is a 401 and not queued
+ok   a stale delivery is a 401
+ok   missing headers are a 401
+ok   another environment is acknowledged and not queued
+ok   a malformed authentic body is a 204 and logged
