@@ -68,10 +68,10 @@ final class Requester
                 return $this->finish($call, $response);
             }
             $action = $this->classify($call, $response);
-            if ($action->kind === Action::DONE) {
+            if ($action->kind === ActionKind::Done) {
                 return $this->finish($call, $response);
             }
-            if ($action->kind === Action::RETRY) {
+            if ($action->kind === ActionKind::Retry) {
                 $this->retry($call, $action, $response);
 
                 return true;
@@ -81,7 +81,7 @@ final class Requester
         }
         if ($response->status >= 300) {
             $action = $this->classify($call, $response);
-            if ($action->kind === Action::RETRY) {
+            if ($action->kind === ActionKind::Retry) {
                 $this->retry($call, $action, $response);
 
                 return true;
