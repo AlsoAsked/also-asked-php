@@ -17,6 +17,5 @@ final readonly class Sent
         public bool $timedOut,
         public ?\Throwable $error,
         public float $sentAt,
-        public bool $confirmedDeleted = false,
     ) {}
 }

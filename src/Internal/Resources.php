@@ -28,7 +28,7 @@ final readonly class Resources
      */
     public function account(\DateTimeInterface|float|int|null $deadline): Account
     {
-        $call = Call::get('/account', '/account', Limits::from($this->config), $this->deadlines->bound($deadline));
+        $call = CallSpec::get('/account', '/account', Limits::from($this->config), $this->deadlines->bound($deadline));
 
         return $this->reader->account($this->requester->execute($call));
     }
@@ -38,7 +38,7 @@ final readonly class Resources
      */
     public function search(string $searchId, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $call = Call::get("/search/{$searchId}", "/search/{$searchId}", Limits::from($this->config), $this->deadlines->bound($deadline));
+        $call = CallSpec::get("/search/{$searchId}", "/search/{$searchId}", Limits::from($this->config), $this->deadlines->bound($deadline));
 
         return $this->reader->search($this->requester->execute($call));
     }
@@ -48,7 +48,7 @@ final readonly class Resources
      */
     public function delete(string $searchId, \DateTimeInterface|float|int|null $deadline): ResponseMeta
     {
-        $call = Call::delete($searchId, Limits::from($this->config), $this->deadlines->bound($deadline));
+        $call = CallSpec::delete($searchId, Limits::from($this->config), $this->deadlines->bound($deadline));
 
         return $this->requester->execute($call)->meta;
     }

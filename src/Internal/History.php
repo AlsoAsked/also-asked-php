@@ -36,7 +36,7 @@ final readonly class History
         if ($count !== null) {
             $query[] = "count={$count}";
         }
-        $call = Call::get(
+        $call = CallSpec::get(
             '/search',
             '/search'.($query === [] ? '' : '?'.\implode('&', $query)),
             Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER),

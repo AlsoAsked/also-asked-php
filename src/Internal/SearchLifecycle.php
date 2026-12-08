@@ -57,7 +57,7 @@ final readonly class SearchLifecycle
             return false;
         };
         $postDefault = $wait && \count($values) === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
-        $call = Call::post(
+        $call = CallSpec::post(
             Limits::from($this->config, $postDefault),
             SearchBody::from($values, $options),
             $key,
@@ -124,7 +124,7 @@ final readonly class SearchLifecycle
                 );
             }
             $pollBound = Deadline::least([$bound, $waitBound]);
-            $call = Call::poll(
+            $call = CallSpec::poll(
                 $searchId,
                 Limits::from($this->config)->cappedAt($pollBound),
                 $state,
