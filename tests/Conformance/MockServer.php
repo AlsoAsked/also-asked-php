@@ -81,15 +81,19 @@ final class MockServer
      */
     public function request(string $method, string $path, ?array $body = null): array
     {
-        $context = \stream_context_create(['http' => [
-            'method' => $method,
-            'header' => "Content-Type: application/json\r\nConnection: close\r\n",
-            'content' => $body === null ? '' : \json_encode($body, JSON_THROW_ON_ERROR),
-            'timeout' => 10,
-            'ignore_errors' => true,
-        ]]);
-        $text = \file_get_contents("http://127.0.0.1:{$this->port}{$path}", false, $context);
-        if ($text === false) {
+        $curl = \curl_init("http://127.0.0.1:{$this->port}{$path}");
+        if ($curl === false) {
+            throw new \RuntimeException("Can't start a request to the mock server");
+        }
+        \curl_setopt_array($curl, [
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Connection: close'],
+            CURLOPT_POSTFIELDS => $body === null ? '' : \json_encode($body, JSON_THROW_ON_ERROR),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+        ]);
+        $text = \curl_exec($curl);
+        if (!\is_string($text)) {
             throw new \RuntimeException("The mock server didn't answer {$method} {$path}");
         }
         $data = \json_decode($text, true, 512, JSON_THROW_ON_ERROR);

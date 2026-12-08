@@ -306,7 +306,7 @@ final class Requester
     {
         $state = $call->searchState;
         if ($state !== null && ($state->ambiguous || $call->ambiguous)) {
-            return $this->outcomeUnknown($call, $response, null);
+            return $this->outcomeUnknown($call, $state, $response, null);
         }
         $knownId = $call->searchId ?? $state?->searchId;
         if ($knownId !== null) {
@@ -335,20 +335,15 @@ final class Requester
         if ($call->isPost && $state !== null && $call->ambiguous) {
             $cause = $this->errors->connection($call, $sent->timedOut, $sent->error, null);
 
-            return $this->outcomeUnknown($call, $sent->response, $cause);
+            return $this->outcomeUnknown($call, $state, $sent->response, $cause);
         }
         $meta = $sent->response?->meta($call->idempotencyKey);
 
         return $this->errors->connection($call, $sent->timedOut, $sent->error, $meta);
     }
 
-    private function outcomeUnknown(Call $call, ?Response $response, ?\Throwable $cause): AlsoAskedException
+    private function outcomeUnknown(Call $call, SearchState $state, ?Response $response, ?\Throwable $cause): AlsoAskedException
     {
-        $state = $call->searchState;
-        if ($state === null) {
-            return $this->errors->deadlineTimeout($call);
-        }
-
         return $this->errors->outcomeUnknown(
             $state,
             $call->attemptNumber,
