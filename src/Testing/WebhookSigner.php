@@ -18,7 +18,7 @@ final class WebhookSigner
      * @param string   $signingKey a test signing key
      * @param null|int $timestamp  Unix seconds; default now. Use an old one to test the tolerance
      *
-     * @return array<string, string>
+     * @return array{'x-alsoasked-timestamp': string, 'x-alsoasked-signature': string}
      */
     public static function sign(
         string $rawBody,

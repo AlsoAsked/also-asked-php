@@ -6,6 +6,11 @@ includes:
 parameters:
     paths:
         - core
+        - jobs
+        - serverless
         - webhooks
+        - run_all.php
+        - run_example.php
+        - testing_example.php
     bootstrapFiles:
         - vendor/autoload.php

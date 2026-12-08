@@ -17,6 +17,11 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The conformance runner, `tests/run-conformance.php`: every scenario in process on virtual time, and through the mock
   server on Guzzle (curl and stream handlers) and Symfony HttpClient (curl and native). The conformance submodule
   moves to `contract-v1.1.2`.
+- CI on PHP 8.3 to 8.6 on the lowest and highest dependencies, with the scenarios through Guzzle (curl and stream)
+  and Symfony HttpClient (curl and native), a coverage floor (90 % of `src/`, 100 % of the webhook, retry and error
+  files), the packaging test on PHP 8.3, the examples job and the sandbox smoke test. The examples cover every core
+  operation, a Laravel job and a Symfony Messenger message, a Lambda-style handler, a Symfony webhook controller and a
+  test with `Testing\WebhookSigner`.
 - The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.

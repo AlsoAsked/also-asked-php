@@ -27,8 +27,10 @@
 /ci/ export-ignore
 /composer-dependency-analyser.php export-ignore
 /conformance export-ignore
+/AGENTS.md export-ignore
 /CONTRIBUTING.md export-ignore
 /examples/ export-ignore
+/llms.txt export-ignore
 /mise.lock export-ignore
 /mise.toml export-ignore
 /phpstan.neon.dist export-ignore

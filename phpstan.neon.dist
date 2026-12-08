@@ -9,12 +9,33 @@ parameters:
         - tools/src
         - tools/generate-locales.php
         - tools/surface.php
+        - tools/check-coverage.php
+        - tools/check-dist.php
+        - tools/sandbox-smoke.php
         - .php-cs-fixer.dist.php
         - examples/.php-cs-fixer.dist.php
         - composer-dependency-analyser.php
     bootstrapFiles:
         - vendor/autoload.php
     ignoreErrors:
+        # A PHPUnit test method fails on any exception, so it needs no @throws tag.
+        -
+            identifier: missingType.checkedException
+            path: tests/*Test.php
+        # The version 1 client is deprecated on purpose, and its test calls it.
+        -
+            identifiers:
+                - classConstant.deprecatedClass
+                - staticMethod.deprecatedClass
+            path: tests/AlsoAskedClientTest.php
+        # The conformance tests read the manifest, which is untyped JSON.
+        -
+            identifiers:
+                - offsetAccess.notFound
+                - argument.type
+            paths:
+                - tests/ConformanceTest.php
+                - tests/ConformanceSocketTest.php
         # The conformance runner reads scenario files, which are untyped JSON; each entry is the class of mixed-value
         # complaints PHPStan makes about decoded JSON, and only for the runner.
         -

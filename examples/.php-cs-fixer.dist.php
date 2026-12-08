@@ -19,6 +19,6 @@ $finder = (new Finder())
 ;
 
 return $sdk
-    ->setRules([...$sdk->getRules(), 'native_function_invocation' => false])
+    ->setRules([...$sdk->getRules(), 'native_function_invocation' => false, 'psr_autoloading' => false])
     ->setFinder($finder)
 ;

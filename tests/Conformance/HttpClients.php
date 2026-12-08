@@ -23,6 +23,21 @@ final class HttpClients
 
     private function __construct() {}
 
+    /**
+     * The stacks the socket tests run through: all of them, or those ALSOASKED_HTTP_CLIENTS lists.
+     *
+     * @return list<string>
+     */
+    public static function enabled(): array
+    {
+        $list = \getenv('ALSOASKED_HTTP_CLIENTS');
+        if (!\is_string($list) || $list === '') {
+            return self::NAMES;
+        }
+
+        return \array_values(\array_intersect(self::NAMES, \explode(',', $list)));
+    }
+
     public static function transport(string $name): Transport
     {
         return match ($name) {

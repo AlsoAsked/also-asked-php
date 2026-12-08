@@ -13,6 +13,9 @@ use AlsoAsked\Api\Internal\Defaults;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * @internal
+ */
 #[CoversClass(AlsoAskedClient::class)]
 #[CoversClass(Client::class)]
 #[CoversClass(Config::class)]
@@ -41,10 +44,10 @@ final class AlsoAskedClientTest extends TestCase
     {
         $client = new AlsoAskedClient(self::SANDBOX_KEY, httpClient: new \GuzzleHttp\Client());
 
-        self::assertStringNotContainsString('conformance0000', serialize($client));
-        self::assertStringNotContainsString('conformance0000', print_r($client, true));
+        self::assertStringNotContainsString('conformance0000', \serialize($client));
+        self::assertStringNotContainsString('conformance0000', \print_r($client, true));
         $this->expectException(\LogicException::class);
-        unserialize(serialize($client));
+        \unserialize(\serialize($client));
     }
 
     public function testANewIdempotencyKeyIsAVersion4Uuid(): void
@@ -57,22 +60,22 @@ final class AlsoAskedClientTest extends TestCase
 
     public function testFromEnvReadsTheKeyAndTheBaseUrl(): void
     {
-        putenv('ALSOASKED_API_KEY='.self::SANDBOX_KEY);
-        putenv('ALSOASKED_BASE_URL=http://127.0.0.1:9/v1.1/');
+        \putenv('ALSOASKED_API_KEY='.self::SANDBOX_KEY);
+        \putenv('ALSOASKED_BASE_URL=http://127.0.0.1:9/v1.1/');
 
         try {
             $client = AlsoAskedClient::fromEnv(httpClient: new \GuzzleHttp\Client());
             self::assertSame('http://127.0.0.1:9/v1.1', $client->baseUrl());
             self::assertSame(Environment::Sandbox, $client->environment());
         } finally {
-            putenv('ALSOASKED_API_KEY');
-            putenv('ALSOASKED_BASE_URL');
+            \putenv('ALSOASKED_API_KEY');
+            \putenv('ALSOASKED_BASE_URL');
         }
     }
 
     public function testFromEnvWithoutAKeyIsAConfigurationError(): void
     {
-        putenv('ALSOASKED_API_KEY');
+        \putenv('ALSOASKED_API_KEY');
 
         $this->expectException(ConfigurationException::class);
         AlsoAskedClient::fromEnv(httpClient: new \GuzzleHttp\Client());
@@ -96,11 +99,8 @@ final class AlsoAskedClientTest extends TestCase
 
     public function testTheVersion1ClientPointsToTheUpgradeGuide(): void
     {
-        try {
-            Client::create('aa-live-whatever');
-            self::fail('The version 1 client no longer exists');
-        } catch (\LogicException $error) {
-            self::assertStringContainsString('UPGRADE.md', $error->getMessage());
-        }
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('UPGRADE.md');
+        Client::create('aa-live-whatever');
     }
 }

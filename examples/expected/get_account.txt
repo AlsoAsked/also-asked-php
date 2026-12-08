@@ -1,0 +1,3 @@
+Plan: pro
+Credits: 110 (plan 100, pay as you go 10)
+Rate limit: 199 of 200 left
