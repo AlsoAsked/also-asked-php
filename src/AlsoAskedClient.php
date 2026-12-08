@@ -305,7 +305,8 @@ final class AlsoAskedClient
      *
      * @param null|int                          $page     the page to start from; default 1
      * @param null|int                          $count    searches per request, 1 to 100; default 100
-     * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time, for the whole walk
+     * @param null|\DateTimeInterface|float|int $deadline seconds from now bounding each page request, or a point in
+     *                                                    time bounding the whole walk
      *
      * @return iterable<int, SearchSummary>
      *
@@ -316,7 +317,9 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): iterable {
-        return $this->engine->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $this->engine->deadlines->seconds($deadline));
+        $this->engine->deadlines->seconds($deadline);
+
+        return $this->engine->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $deadline);
     }
 
     /**

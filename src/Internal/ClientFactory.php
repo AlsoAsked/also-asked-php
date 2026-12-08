@@ -27,7 +27,7 @@ final class ClientFactory
             $seams,
             $deadlines,
             new Resources($config, $requester, $reader, $deadlines),
-            new History($config, $seams, $requester, $reader, $errors),
+            new History($config, $seams, $requester, $reader, $errors, $deadlines),
             new SearchLifecycle($config, $seams, $requester, $reader, $errors, $deadlines),
         );
     }
