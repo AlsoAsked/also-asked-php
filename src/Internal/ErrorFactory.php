@@ -62,10 +62,10 @@ final class ErrorFactory
     /**
      * What the error response for this call tells, to keep for the wait timeout that may follow.
      */
-    public function observe(Response $response, Call $call): Observation
+    public function observe(Response $response, AttemptLog $log): Observation
     {
         [, $body] = $this->typedBody($response);
-        [$meta, $identity] = $this->withBodyRayId($response->meta($call->idempotencyKey), $call->identity(), $body);
+        [$meta, $identity] = $this->withBodyRayId($response->meta($log->spec->idempotencyKey), $log->identity(), $body);
 
         return new Observation($meta, $identity);
     }
@@ -73,10 +73,10 @@ final class ErrorFactory
     /**
      * The error for a response that isn't a success; the caller throws it.
      */
-    public function forResponse(Response $response, Call $call, Observation $seen): AlsoAskedException
+    public function forResponse(Response $response, AttemptLog $log, Observation $seen): AlsoAskedException
     {
         if ($response->status >= 300 && $response->status < 400) {
-            return $this->unexpectedOrUnknown($response, $call, $call->identity(), null);
+            return $this->unexpectedOrUnknown($response, $log, $log->identity(), null);
         }
         [$bodyType, $body] = $this->typedBody($response);
         $retryAfter = $response->retryAfter($this->clock->now());
@@ -88,12 +88,13 @@ final class ErrorFactory
         $message = ($typedMessage ?? $this->untypedMessage($response, $body, $retryAfter))
             .$this->waitSentence($class, $typedMessage, $response, $body, $retryAfter)
             .$identity->suffix();
-        $state = $call->searchState;
-        $context = $this->context($meta, $identity, $call->attemptNumber, $call->idempotencyKey, $retryAfter, $call->searchId ?? $state?->searchId());
+        $spec = $log->spec;
+        $state = $spec->searchState;
+        $context = $this->context($meta, $identity, $log->attemptNumber, $spec->idempotencyKey, $retryAfter, $spec->searchId ?? $state?->searchId());
         $error = $this->make($class, $message, $response->status, $bodyType, $classified['retryable'], $context, $classified, $bodyType === null ? $response : null);
         $key = $state?->ambiguousKey();
         if ($state !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)) {
-            return $this->outcomeUnknown($state, $key, $call->attemptNumber, $identity, $meta, $retryAfter, $error);
+            return $this->outcomeUnknown($state, $key, $log->attemptNumber, $identity, $meta, $retryAfter, $error);
         }
 
         return $error;
@@ -102,18 +103,18 @@ final class ErrorFactory
     /**
      * A redirect, or a 2xx body that doesn't decode.
      */
-    public function unexpectedOrUnknown(Response $response, Call $call, RequestIdentity $identity, ?\Throwable $cause): AlsoAskedException
+    public function unexpectedOrUnknown(Response $response, AttemptLog $log, RequestIdentity $identity, ?\Throwable $cause): AlsoAskedException
     {
-        $state = $call->searchState;
-        $error = $this->unexpected($response, $call, $identity, $cause);
+        $state = $log->spec->searchState;
+        $error = $this->unexpected($response, $log, $identity, $cause);
         $key = $state?->ambiguousKey();
         if ($response->status >= 300 && $response->status < 400 && $state !== null && $key !== null) {
             return $this->outcomeUnknown(
                 $state,
                 $key,
-                $call->attemptNumber,
+                $log->attemptNumber,
                 $identity,
-                $this->meta($response, $call->idempotencyKey),
+                $this->meta($response, $log->spec->idempotencyKey),
                 $response->retryAfter($this->clock->now()),
                 $error,
             );
@@ -122,24 +123,24 @@ final class ErrorFactory
         return $error;
     }
 
-    public function unexpected(Response $response, Call $call, RequestIdentity $identity, ?\Throwable $cause): UnexpectedResponseException
+    public function unexpected(Response $response, AttemptLog $log, RequestIdentity $identity, ?\Throwable $cause): UnexpectedResponseException
     {
         $location = $response->header('Location');
         $message = ($location !== null
             ? "The API redirected to {$location}; redirects are never followed."
             : 'The API redirected without a Location header; redirects are never followed.').$identity->suffix();
-        $meta = $this->meta($response, $call->idempotencyKey);
+        $meta = $this->meta($response, $log->spec->idempotencyKey);
 
         return $this->unexpectedFrom(
             $message,
             $response,
             $identity,
             $meta,
-            $call->attemptNumber,
-            $call->idempotencyKey,
+            $log->attemptNumber,
+            $log->spec->idempotencyKey,
             $response->header('Location'),
             $response->retryAfter($this->clock->now()),
-            $call->searchState?->searchId(),
+            $log->spec->searchState?->searchId(),
             $cause,
         );
     }
@@ -226,33 +227,33 @@ final class ErrorFactory
     /**
      * No response arrived (or a 2xx body broke) after the retries.
      */
-    public function connection(Call $call, bool $timedOut, ?\Throwable $cause, ?ResponseMeta $meta): ApiConnectionException
+    public function connection(AttemptLog $log, bool $timedOut, ?\Throwable $cause, ?ResponseMeta $meta): ApiConnectionException
     {
-        $message = ($timedOut ? 'The request timed out.' : 'No response from the AlsoAsked API.').$call->identity()->suffix();
+        $message = ($timedOut ? 'The request timed out.' : 'No response from the AlsoAsked API.').$log->identity()->suffix();
         $context = $this->context(
             $meta,
-            $call->identity(),
-            $call->attemptNumber,
-            $call->idempotencyKey,
+            $log->identity(),
+            $log->attemptNumber,
+            $log->spec->idempotencyKey,
             null,
-            $call->searchId ?? $call->searchState?->searchId(),
+            $log->spec->searchId ?? $log->spec->searchState?->searchId(),
         );
 
         return $timedOut ? new ApiTimeoutException($message, $context, $cause) : new ApiConnectionException($message, $context, $cause);
     }
 
-    public function deadlineTimeout(Call $call): ApiTimeoutException
+    public function deadlineTimeout(AttemptLog $log): ApiTimeoutException
     {
         $context = $this->context(
             null,
-            $call->identity(),
-            $call->attemptNumber,
-            $call->idempotencyKey,
+            $log->identity(),
+            $log->attemptNumber,
+            $log->spec->idempotencyKey,
             null,
-            $call->searchId ?? $call->searchState?->searchId(),
+            $log->spec->searchId ?? $log->spec->searchState?->searchId(),
         );
 
-        return new ApiTimeoutException("The call's deadline passed before a response arrived.".$call->identity()->suffix(), $context);
+        return new ApiTimeoutException("The call's deadline passed before a response arrived.".$log->identity()->suffix(), $context);
     }
 
     public function meta(Response $response, ?string $key): ResponseMeta
