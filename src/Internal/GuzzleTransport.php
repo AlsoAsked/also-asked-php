@@ -32,7 +32,12 @@ final class GuzzleTransport implements Transport
      * @param null|bool $curl true for the curl handler and false for the stream handler, when the SDK built the client
      *                        or the caller said so; null for an injected client whose handler isn't known
      */
-    public function __construct(private readonly ClientInterface $client, private readonly ?bool $curl) {}
+    private readonly int $major;
+
+    public function __construct(private readonly ClientInterface $client, private readonly ?bool $curl)
+    {
+        $this->major = (int) \constant(ClientInterface::class.'::MAJOR_VERSION');
+    }
 
     #[\Override]
     public function send(Request $request): Reply
@@ -56,7 +61,7 @@ final class GuzzleTransport implements Transport
         if ($request->totalLimit !== null) {
             $options['timeout'] = \max(0.001, $request->totalLimit);
         }
-        $major = (int) \constant(ClientInterface::class.'::MAJOR_VERSION');
+        $major = $this->major;
         if ($this->curl === false && $major < 8) {
             // Guzzle 7's stream handler reads `timeout` as the idle limit of the header phase.
             $options['timeout'] = $request->timeToHeaders;

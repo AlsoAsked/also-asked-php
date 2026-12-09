@@ -20,6 +20,23 @@ final class WebhookVerifier
     private function __construct() {}
 
     /**
+     * The signature AlsoAsked sends: HMAC-SHA384 of the raw body, a dot and the timestamp, in lowercase hex.
+     */
+    public static function signature(
+        string $rawBody,
+        #[\SensitiveParameter]
+        string $signingKey,
+        string $timestamp,
+    ): string {
+        $mac = \hash_init('sha384', HASH_HMAC, $signingKey);
+        \hash_update($mac, $rawBody);
+        \hash_update($mac, '.');
+        \hash_update($mac, $timestamp);
+
+        return \hash_final($mac);
+    }
+
+    /**
      * @param array<array-key, mixed> $headers
      *
      * @throws ConfigurationException
@@ -47,11 +64,7 @@ final class WebhookVerifier
         if (\preg_match('/^[0-9a-fA-F]{96}$/D', $signature) !== 1) {
             throw new WebhookVerificationException("The webhook signature header isn't 96 hexadecimal characters.", WebhookVerificationReason::InvalidSignatureFormat);
         }
-        $mac = \hash_init('sha384', HASH_HMAC, $signingKey);
-        \hash_update($mac, $rawBody);
-        \hash_update($mac, '.');
-        \hash_update($mac, $timestamp);
-        if (!\hash_equals(\hash_final($mac), \strtolower($signature))) {
+        if (!\hash_equals(self::signature($rawBody, $signingKey, $timestamp), \strtolower($signature))) {
             throw new WebhookVerificationException(
                 \preg_match('/^[0-9a-fA-F]{96}$/D', $signingKey) === 1
                     ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and serialised again: verify the raw request body."
