@@ -15,7 +15,6 @@ use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Retry\SearchPoll;
 use AlsoAsked\Api\Internal\Retry\SearchPost;
-use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Internal\Time\Deadlines;
@@ -31,7 +30,6 @@ final readonly class SearchLifecycle
 {
     public function __construct(
         private Config $config,
-        private Seams $seams,
         private Requester $requester,
         private ResponseReader $reader,
         private ErrorFactory $errors,
@@ -52,7 +50,7 @@ final readonly class SearchLifecycle
     ): Search {
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), $request->termCount() > 1);
         $bound = $this->deadlines->bound($deadline);
-        $waitBound = new Deadline($this->seams->clock, (float) $waitTimeout);
+        $waitBound = new Deadline($this->deadlines->clock(), (float) $waitTimeout);
         $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
         $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, null);
         $search = $this->reader->started($done, $request->key, $state);
@@ -77,7 +75,7 @@ final readonly class SearchLifecycle
     public function start(SearchRequest $request, \DateTimeInterface|float|int|null $deadline): Search
     {
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), true);
-        $clock = $this->seams->clock;
+        $clock = $this->deadlines->clock();
         $bounds = CallBounds::of($this->deadlines->bound($deadline), new Deadline($clock, Defaults::WAIT_TIMEOUT));
         $done = $this->post(
             $request,
@@ -108,7 +106,7 @@ final readonly class SearchLifecycle
             $searchId,
             $state,
             $this->deadlines->bound($deadline),
-            new Deadline($this->seams->clock, (float) $waitTimeout),
+            new Deadline($this->deadlines->clock(), (float) $waitTimeout),
             $this->gapsFromNow(),
         );
     }
@@ -118,7 +116,7 @@ final readonly class SearchLifecycle
      */
     private function now(): \DateTimeImmutable
     {
-        return Moment::at($this->seams->clock->now());
+        return Moment::at($this->deadlines->clock()->now());
     }
 
     /**
@@ -164,7 +162,7 @@ final readonly class SearchLifecycle
     ): Search {
         $bounds = CallBounds::of($bound, $waitBound);
         while (true) {
-            $this->seams->clock->sleep($bounds->cut($gaps->current()));
+            $this->deadlines->clock()->sleep($bounds->cut($gaps->current()));
             $gaps->next();
             if ($bounds->expired()) {
                 throw $this->errors->waitTimeout(
@@ -197,7 +195,10 @@ final readonly class SearchLifecycle
         $call = new SearchPoll(
             $searchId,
             Limits::from($this->config)->cappedAt($left),
-            CallBounds::of(new Deadline($this->seams->clock, $left === null ? null : \max(0.0, $left)), $waitBound),
+            CallBounds::of(
+                new Deadline($this->deadlines->clock(), $left === null ? null : \max(0.0, $left)),
+                $waitBound,
+            ),
             $state,
         );
         $done = $this->requester->execute($call);
