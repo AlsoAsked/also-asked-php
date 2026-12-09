@@ -237,7 +237,7 @@ final class RetryPathsTest extends TestCase
             $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
             self::fail('A 400 is an error');
         } catch (ApiException $error) {
-            self::assertNotInstanceOf(SearchOutcomeUnknownException::class, $error);
+            self::assertSame(400, $error->statusCode);
         }
     }
 
