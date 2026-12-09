@@ -27,7 +27,10 @@ final class AttemptLog
     /** @var list<string> */
     private array $rayIds = [];
 
-    public function __construct(public readonly CallSpec $spec) {}
+    /**
+     * @param float $startedAt the clock's time when the call began, which stands for the last attempt until one is sent
+     */
+    public function __construct(public readonly CallSpec $spec, private readonly float $startedAt) {}
 
     public function identity(): RequestIdentity
     {
@@ -37,7 +40,7 @@ final class AttemptLog
             $this->spec->method,
             $this->spec->path,
             $this->lastResponseAt,
-            $this->lastAttemptAt,
+            $this->lastAttemptAt ?? $this->startedAt,
         );
     }
 

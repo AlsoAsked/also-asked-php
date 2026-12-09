@@ -20,8 +20,8 @@ final readonly class RequestIdentity
         public array $rayIds,
         public string $method,
         public string $path,
-        public ?float $lastResponseAt = null,
-        public ?float $lastAttemptAt = null,
+        public ?float $lastResponseAt,
+        public float $lastAttemptAt,
     ) {}
 
     /**
@@ -35,12 +35,9 @@ final readonly class RequestIdentity
         if ($this->rayIds !== []) {
             $at = $this->lastResponseAt ?? $this->lastAttemptAt;
 
-            $last = '';
-            foreach ($this->rayIds as $rayId) {
-                $last = $rayId;
-            }
+            $rayIds = $this->rayIds;
 
-            return ' No request ID; Ray ID '.$last
+            return ' No request ID; Ray ID '.(string) \end($rayIds)
                 .', last response at '.Messages::moment($at).", {$this->method} {$this->path}.";
         }
         if ($this->lastResponseAt !== null) {

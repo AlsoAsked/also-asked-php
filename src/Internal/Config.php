@@ -92,7 +92,7 @@ final readonly class Config
             throw new InvalidArgumentException('searchId must be a non-empty run of ASCII letters and digits.', 'searchId');
         }
 
-        return $searchId;
+        return \rawurlencode($searchId);
     }
 
     /**

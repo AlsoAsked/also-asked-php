@@ -30,7 +30,7 @@ final class Requester
      */
     public function execute(CallSpec $spec): Completed
     {
-        $log = new AttemptLog($spec);
+        $log = new AttemptLog($spec, $this->seams->clock->now());
         while (true) {
             $this->raiseIfBounded($log);
             ++$log->attemptNumber;

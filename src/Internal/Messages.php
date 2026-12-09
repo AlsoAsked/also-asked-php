@@ -16,9 +16,9 @@ final class Messages
     /**
      * RFC 3339 in UTC to the second.
      */
-    public static function moment(?float $timestamp): string
+    public static function moment(float $timestamp): string
     {
-        $date = (new \DateTimeImmutable('@'.(int) \floor($timestamp ?? \microtime(true))));
+        $date = (new \DateTimeImmutable('@'.(int) \floor($timestamp)));
 
         return $date->format('Y-m-d\TH:i:s\Z');
     }
