@@ -36,8 +36,11 @@ parameters:
             paths:
                 - tests/ConformanceTest.php
                 - tests/ConformanceSocketTest.php
-        # The conformance runner reads scenario files, which are untyped JSON; each entry is the class of mixed-value
-        # complaints PHPStan makes about decoded JSON, and only for the runner.
+        # The conformance runner reads scenario files, which are untyped JSON, so PHPStan can't type what it reads: most
+        # entries are the complaints it makes about decoded JSON (offsets, casts, string parts, unpacking, iteration).
+        # `missingType.checkedException` is the known limit of checked exceptions on the runner's helpers, which call
+        # SDK methods that declare `@throws`, and `return.type` and `assign.propertyType` follow from the same untyped
+        # values. All of it is for tests/Conformance/* only.
         -
             identifiers:
                 - offsetAccess.nonOffsetAccessible
