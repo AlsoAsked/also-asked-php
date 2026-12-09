@@ -17,7 +17,6 @@ final readonly class History
 {
     public function __construct(
         private Config $config,
-        private Seams $seams,
         private Requester $requester,
         private ResponseReader $reader,
         private Deadlines $deadlines,
@@ -26,7 +25,7 @@ final readonly class History
     /**
      * @throws AlsoAskedException
      */
-    public function page(?int $page, ?int $count, ?float $deadline, ?int $resumePage = null): SearchPage
+    public function page(?int $page, ?int $count, \DateTimeInterface|float|int|null $deadline, ?int $resumePage = null): SearchPage
     {
         $query = [];
         if ($page !== null) {
@@ -39,7 +38,7 @@ final readonly class History
             '/search',
             '/search'.($query === [] ? '' : '?'.\implode('&', $query)),
             Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER),
-            new Deadline($this->seams->clock, $deadline),
+            $this->deadlines->bound($deadline),
             $resumePage,
         );
 
@@ -48,7 +47,7 @@ final readonly class History
 
     /**
      * Walk the history, page by page. A number of seconds bounds each page request; a point in time bounds them all.
-     * A RateLimitException carries the page to resume from.
+     * A RateLimitException carries the page to resume from. The deadline is checked now, not at the first step.
      *
      * @return \Generator<int, SearchSummary>
      *
@@ -56,9 +55,21 @@ final readonly class History
      */
     public function walk(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
     {
+        $this->deadlines->seconds($deadline);
+
+        return $this->pages($page, $count, $deadline);
+    }
+
+    /**
+     * @return \Generator<int, SearchSummary>
+     *
+     * @throws AlsoAskedException
+     */
+    private function pages(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
+    {
         $seen = [];
         for ($current = $page;; ++$current) {
-            $result = $this->page($current, $count, $this->deadlines->seconds($deadline), $current);
+            $result = $this->page($current, $count, $deadline, $current);
             foreach ($result->results as $item) {
                 if (!isset($seen[$item->id])) {
                     $seen[$item->id] = true;

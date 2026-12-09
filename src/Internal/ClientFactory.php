@@ -25,9 +25,8 @@ final class ClientFactory
         return new Engine(
             $config,
             $seams,
-            $deadlines,
             new Resources($config, $requester, $reader, $deadlines),
-            new History($config, $seams, $requester, $reader, $deadlines),
+            new History($config, $requester, $reader, $deadlines),
             new SearchLifecycle($config, $seams, $requester, $reader, $errors, $deadlines),
         );
     }
