@@ -24,7 +24,7 @@ final readonly class SearchInputs
          * @var list<string>
          */
         public array $terms,
-        /** The search options as the call passed them, or null when it passed none. */
+        /** The search options as the call passed them, without the idempotency key, or null when it passed none. */
         public ?SearchOptions $options,
     ) {}
 }

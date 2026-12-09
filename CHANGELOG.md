@@ -27,7 +27,10 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
     redirects, per-request timeouts and the limits the README's Network section lists.
 - Input checks before anything is sent: a term, language or region that isn't valid UTF-8 raises
   `InvalidArgumentException` naming it. The `deadline` of `iterateSearches()` bounds each page request, and a point in
-  time bounds the whole walk. A failed keyed `POST /search` counts as proof that no search exists only for a typed
+  time bounds the whole walk. An integer field reads any JSON number: `110.0` and `1.1e2` are 110, a fraction is cut and
+  a value outside the integer range stops at the limit, never a silent 0. `SearchOutcomeUnknownException::$searchInputs`
+  keeps the options without the idempotency key, which the exception carries on its own. A failed keyed `POST /search`
+  counts as proof that no search exists only for a typed
   400 `invalid_body`, 402 `insufficient_credits` or 422 response; a typed body on another status ends in
   `SearchOutcomeUnknownException` after an ambiguous attempt.
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
