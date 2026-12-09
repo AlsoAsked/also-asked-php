@@ -10,6 +10,7 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\ValidationException;
+use AlsoAsked\Api\Exception\WebhookBodyTooLargeException;
 use AlsoAsked\Api\Exception\WebhookVerificationException;
 use AlsoAsked\Api\Internal\ErrorContext;
 use AlsoAsked\Api\Model\Coordinates;
@@ -26,6 +27,7 @@ use PHPUnit\Framework\TestCase;
  * @internal
  */
 #[CoversClass(AlsoAskedException::class)]
+#[CoversClass(WebhookBodyTooLargeException::class)]
 final class ExceptionSerializationTest extends TestCase
 {
     private const string SECRET = 'aa-sandbox-secret-in-the-transport-exception';
@@ -115,6 +117,29 @@ final class ExceptionSerializationTest extends TestCase
 
         self::assertInstanceOf(WebhookVerificationException::class, $restored);
         self::assertSame(WebhookVerificationReason::SignatureMismatch, $restored->reason);
+    }
+
+    /**
+     * @throws \UnexpectedValueException the exception the test expects
+     */
+    public function testABadMessageIsRejected(): void
+    {
+        $data = (new ApiConnectionException('No response.', new ErrorContext()))->__serialize();
+        $data['message'] = 5;
+        $blank = (new \ReflectionClass(ApiConnectionException::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('no valid message, code, file or line');
+        $blank->__unserialize($data);
+    }
+
+    public function testTheBodyLimitExceptionKeepsItsCap(): void
+    {
+        $restored = \unserialize(\serialize(new WebhookBodyTooLargeException('The body is too large.', 2048)));
+
+        self::assertInstanceOf(WebhookBodyTooLargeException::class, $restored);
+        self::assertSame(2048, $restored->maxBodyBytes);
+        self::assertFalse($restored->retryable);
     }
 
     /**

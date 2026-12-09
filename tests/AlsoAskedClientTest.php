@@ -58,6 +58,30 @@ final class AlsoAskedClientTest extends TestCase
         self::assertNotSame($client->newIdempotencyKey(), $client->newIdempotencyKey());
     }
 
+    public function testEachOptionIsCheckedBeforeAnyRequest(): void
+    {
+        $http = new \GuzzleHttp\Client();
+        $cases = [
+            'requestTimeout' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, requestTimeout: -1, httpClient: $http),
+            'maxRetries' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, maxRetries: -1, httpClient: $http),
+            'maxRetryWait' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, maxRetryWait: NAN, httpClient: $http),
+            'userAgentSuffix' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, userAgentSuffix: "a\nb", httpClient: $http),
+            'a base URL that doesn\'t parse' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, baseUrl: 'http://', httpClient: $http),
+            'a base URL that is neither https nor loopback' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, baseUrl: 'ftp://example.com/v1.1', httpClient: $http),
+        ];
+
+        foreach ($cases as $name => $build) {
+            $refused = false;
+
+            try {
+                $build();
+            } catch (ConfigurationException) {
+                $refused = true;
+            }
+            self::assertTrue($refused, "{$name} must be refused");
+        }
+    }
+
     public function testFromEnvReadsTheKeyAndTheBaseUrl(): void
     {
         \putenv('ALSOASKED_API_KEY='.self::SANDBOX_KEY);

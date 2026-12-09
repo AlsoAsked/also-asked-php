@@ -20,8 +20,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   conformance submodule moves to `contract-v1.1.4`. Six scenarios that count `GET` requests after a reset are not
   applicable on Symfony's curl client, which resends a `GET` itself.
 - CI on PHP 8.3 to 8.6 on the lowest and highest dependencies, with the scenarios through Guzzle (curl and stream)
-  and Symfony HttpClient (curl and native), a coverage floor (90 % of `src/`, 100 % of the webhook, retry and error
-  files), the packaging test on PHP 8.3, the examples job and the sandbox smoke test. The examples cover every core
+  and Symfony HttpClient (curl and native), a coverage floor (90 % of `src/`, 100 % of the webhook, retry, error and body
+  files, over the highest and the lowest dependencies), the packaging test on PHP 8.3, the examples job and the sandbox
+  smoke test. The examples cover every core
   operation, a Laravel job and a Symfony Messenger message, a Lambda-style handler, a Symfony webhook controller and a
   test with `Testing\WebhookSigner`.
 - The webhook handlers run in CI: the README's Laravel handler, in a minimal Laravel app, and the Symfony controller are

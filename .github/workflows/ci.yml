@@ -181,8 +181,8 @@ jobs:
           ALSOASKED_HTTP_CLIENTS: guzzle-curl,symfony-curl,symfony-psr18
         run: ci/run.sh "$PHP" php -d allow_url_fopen=0 vendor/bin/phpunit tests/ConformanceSocketTest.php
 
-  # 90 % of the statements of src/ and 100 % of the webhook, retry and error files, with the scenarios included, on the
-  # 8.5 image that carries pcov.
+  # 90 % of the statements of src/ and 100 % of the webhook, retry, error and body files, with the scenarios included,
+  # on the 8.5 image that carries pcov, over the highest and the lowest dependencies.
   coverage:
     name: coverage
     needs: images
@@ -202,8 +202,13 @@ jobs:
         run: ci/run.sh 8.5-coverage composer update --no-interaction --no-progress
       - name: PHPUnit with coverage
         run: ci/run.sh 8.5-coverage php -d pcov.enabled=1 vendor/bin/phpunit --coverage-clover build/clover.xml
+      # Guzzle 7 runs other branches than Guzzle 8, so the floors count a statement as covered when either run ran it.
+      - name: PHPUnit with coverage on the lowest dependencies
+        run: |
+          ci/run.sh 8.5-coverage composer update --prefer-lowest --prefer-stable --no-interaction --no-progress
+          ci/run.sh 8.5-coverage php -d pcov.enabled=1 vendor/bin/phpunit --coverage-clover build/clover-lowest.xml
       - name: Coverage floors
-        run: ci/run.sh 8.5-coverage php tools/check-coverage.php build/clover.xml
+        run: ci/run.sh 8.5-coverage php tools/check-coverage.php build/clover.xml build/clover-lowest.xml
 
   # Build the dist, install it in a clean project on the PHP floor and run the quickstart against the mock server.
   package:
