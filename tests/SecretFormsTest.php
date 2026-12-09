@@ -21,7 +21,7 @@ final class SecretFormsTest extends TestCase
     public function testNoFormOfTheClientOrOfItsErrorsShowsTheKey(): void
     {
         $process = \proc_open(
-            [PHP_BINARY, '-d', 'zend.exception_ignore_args=0', '-d', 'memory_limit=1G', __DIR__.'/secret-forms.php'],
+            [PHP_BINARY, '-d', 'zend.exception_ignore_args=0', '-d', 'memory_limit=1G', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/secret-forms.php'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
