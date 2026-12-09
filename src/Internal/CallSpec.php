@@ -32,14 +32,16 @@ final readonly class CallSpec
         public ?Deadline $conflictDeadline = null,
         public ?Deadline $waitDeadline = null,
         public ?string $deleteSearchId = null,
+        public ?int $resumePage = null,
     ) {}
 
     /**
-     * A read: `$target` is the path with its query, and `$path` names it in messages.
+     * A read: `$target` is the path with its query, and `$path` names it in messages. `$resumePage` is the history
+     * page a rate-limit error of the call carries, for iterateSearches() to resume from.
      */
-    public static function get(string $path, string $target, Limits $limits, ?Deadline $deadline): self
+    public static function get(string $path, string $target, Limits $limits, ?Deadline $deadline, ?int $resumePage = null): self
     {
-        return new self('GET', $path, $target, $limits, $deadline);
+        return new self('GET', $path, $target, $limits, $deadline, resumePage: $resumePage);
     }
 
     public static function delete(string $searchId, Limits $limits, ?Deadline $deadline): self

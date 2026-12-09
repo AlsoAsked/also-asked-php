@@ -67,6 +67,18 @@ final class RetryPathsTest extends TestCase
         }
     }
 
+    public function testAnUntyped403WithNoContentTypeSaysSo(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(403, [], 'blocked'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A 403 is an error');
+        } catch (ApiException $error) {
+            self::assertStringContainsString('before it reached the AlsoAsked API (403, no content type).', $error->getMessage());
+        }
+    }
+
     public function testAnEncodingTheSdkCannotDecodeIsNamed(): void
     {
         $client = $this->client(static fn (): Reply => self::reply(502, [['Content-Encoding', 'br']], 'garbage'), maxRetries: 0);

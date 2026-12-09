@@ -23,7 +23,6 @@ use AlsoAsked\Api\Exception\ServerException;
 use AlsoAsked\Api\Exception\UnexpectedResponseException;
 use AlsoAsked\Api\Exception\UnknownEndpointException;
 use AlsoAsked\Api\Exception\ValidationException;
-use AlsoAsked\Api\Model\FieldError;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 
@@ -83,15 +82,15 @@ final class ErrorFactory
         $meta = $seen->meta;
         $identity = $seen->identity;
         $classified = $this->classify($response, $bodyType, $body);
-        $typedMessage = $classified['message'];
-        $class = $classified['class'];
+        $typedMessage = $classified->message;
+        $class = $classified->class;
         $message = ($typedMessage ?? $this->untypedMessage($response, $body, $retryAfter))
             .$this->waitSentence($class, $typedMessage, $response, $body, $retryAfter)
             .$identity->suffix();
         $spec = $log->spec;
         $state = $spec->searchState;
         $context = $this->context($meta, $identity, $log->attemptNumber, $spec->idempotencyKey, $retryAfter, $spec->searchId ?? $state?->searchId());
-        $error = $this->make($class, $message, $response->status, $bodyType, $classified['retryable'], $context, $classified, $bodyType === null ? $response : null);
+        $error = $this->make($classified, $message, $response->status, $bodyType, $context, $spec->resumePage, $bodyType === null ? $response : null);
         $key = $state?->ambiguousKey();
         if ($state !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)) {
             return $this->outcomeUnknown($state, $key, $log->attemptNumber, $identity, $meta, $retryAfter, $error);
@@ -114,7 +113,7 @@ final class ErrorFactory
                 $key,
                 $log->attemptNumber,
                 $identity,
-                $this->meta($response, $log->spec->idempotencyKey),
+                $response->meta($log->spec->idempotencyKey),
                 $response->retryAfter($this->clock->now()),
                 $error,
             );
@@ -129,7 +128,7 @@ final class ErrorFactory
         $message = ($location !== null
             ? "The API redirected to {$location}; redirects are never followed."
             : 'The API redirected without a Location header; redirects are never followed.').$identity->suffix();
-        $meta = $this->meta($response, $log->spec->idempotencyKey);
+        $meta = $response->meta($log->spec->idempotencyKey);
 
         return $this->unexpectedFrom(
             $message,
@@ -256,11 +255,6 @@ final class ErrorFactory
         return new ApiTimeoutException("The call's deadline passed before a response arrived.".$log->identity()->suffix(), $context);
     }
 
-    public function meta(Response $response, ?string $key): ResponseMeta
-    {
-        return $response->meta($key);
-    }
-
     public function context(
         ?ResponseMeta $meta,
         RequestIdentity $identity,
@@ -280,30 +274,6 @@ final class ErrorFactory
             $identity->rayIds,
             $attempts,
             $key,
-        );
-    }
-
-    /**
-     * Rebuild a rate-limit error that carries the page to resume from.
-     */
-    public function withPage(RateLimitException $error, int $page): RateLimitException
-    {
-        return new RateLimitException(
-            $error->getMessage(),
-            $error->type,
-            new ErrorContext(
-                $error->requestId,
-                $error->rayId,
-                $error->credits,
-                $error->rateLimit,
-                $error->retryAfter,
-                $error->searchId,
-                $error->requestIds,
-                $error->rayIds,
-                $error->attempts,
-                $error->idempotencyKey,
-            ),
-            $page,
         );
     }
 
@@ -328,20 +298,18 @@ final class ErrorFactory
 
     /**
      * @param null|array<array-key, mixed> $body
-     *
-     * @return array{class: class-string<ApiException>, retryable: bool, allow: null|string, fieldErrors: list<FieldError>, message: null|string}
      */
-    private function classify(Response $response, ?string $type, ?array $body): array
+    private function classify(Response $response, ?string $type, ?array $body): Classification
     {
         $retryable = $response->status >= 500 && $response->status !== 525 && $response->status !== 526;
         if ($type === null) {
-            return [
-                'class' => $response->status === 429 ? RateLimitException::class : ApiException::class,
-                'retryable' => $response->status === 429 ? true : $retryable,
-                'allow' => null,
-                'fieldErrors' => [],
-                'message' => null,
-            ];
+            return new Classification(
+                $response->status === 429 ? RateLimitException::class : ApiException::class,
+                $response->status === 429 ? true : $retryable,
+                null,
+                [],
+                null,
+            );
         }
         $class = match ($type) {
             'missing_api_key', 'api_access_disabled', 'invalid_api_key' => AuthenticationException::class,
@@ -364,35 +332,33 @@ final class ErrorFactory
         }
         $message = $body['message'] ?? null;
 
-        return [
-            'class' => $class,
-            'retryable' => $retryable,
-            'allow' => $type === 'method_not_allowed' ? $response->header('Allow') : null,
-            'fieldErrors' => $type === 'validation' ? Decoder::fieldErrors($body['errors'] ?? null) : [],
-            'message' => \is_string($message) ? $message : null,
-        ];
+        return new Classification(
+            $class,
+            $retryable,
+            $type === 'method_not_allowed' ? $response->header('Allow') : null,
+            $type === 'validation' ? Decoder::fieldErrors($body['errors'] ?? null) : [],
+            \is_string($message) ? $message : null,
+        );
     }
 
-    /**
-     * @param class-string<ApiException>                                                                                                         $class
-     * @param array{class: class-string<ApiException>, retryable: bool, allow: null|string, fieldErrors: list<FieldError>, message: null|string} $classified
-     */
-    private function make(string $class, string $message, int $status, ?string $type, bool $retryable, ErrorContext $context, array $classified, ?Response $untyped): ApiException
+    private function make(Classification $classified, string $message, int $status, ?string $type, ErrorContext $context, ?int $resumePage, ?Response $untyped): ApiException
     {
+        $class = $classified->class;
+
         return match ($class) {
-            RateLimitException::class => new RateLimitException($message, $type, $context),
-            MethodNotAllowedException::class => new MethodNotAllowedException($message, $context, $classified['allow']),
-            ValidationException::class => new ValidationException($message, $context, $classified['fieldErrors']),
+            RateLimitException::class => new RateLimitException($message, $type, $context, $resumePage),
+            MethodNotAllowedException::class => new MethodNotAllowedException($message, $context, $classified->allow),
+            ValidationException::class => new ValidationException($message, $context, $classified->fieldErrors),
             ApiException::class => new ApiException(
                 $message,
                 $status,
                 $type,
-                $retryable,
+                $classified->retryable,
                 $context,
                 $untyped === null ? null : $this->contentType($untyped),
                 $untyped === null ? null : Messages::excerpt($untyped->body),
             ),
-            default => new $class($message, $status, $type, $retryable, $context),
+            default => new $class($message, $status, $type, $classified->retryable, $context),
         };
     }
 
@@ -460,7 +426,7 @@ final class ErrorFactory
             return "The AlsoAsked API didn't send this {$status} response. Check the base URL and the HTTP method.";
         }
         if ($status === 403) {
-            return "The request was blocked before it reached the AlsoAsked API ({$status}, {$contentType}).";
+            return 'The request was blocked before it reached the AlsoAsked API ('.$status.', '.($contentType ?? 'no content type').').';
         }
         if ($contentType === null) {
             return "The AlsoAsked API returned {$status} with an empty body.";
