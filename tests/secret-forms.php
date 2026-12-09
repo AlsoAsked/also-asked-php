@@ -18,6 +18,7 @@ use GuzzleHttp\Client as GuzzleClient;
 use Symfony\Component\HttpClient\CurlHttpClient;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\NativeHttpClient;
+use Symfony\Component\HttpClient\Psr18Client;
 
 require \dirname(__DIR__).'/vendor/autoload.php';
 
@@ -78,6 +79,7 @@ $clients = [
     'an injected Symfony client' => HttpClient::create(),
     'an injected Symfony curl client' => new CurlHttpClient(),
     'an injected Symfony native client' => new NativeHttpClient(),
+    'an injected Symfony Psr18Client' => new Psr18Client(HttpClient::create(['max_redirects' => 0])),
 ];
 foreach ($clients as $name => $http) {
     $client = new AlsoAskedClient(KEY, baseUrl: 'http://127.0.0.1:1/v1.1', maxRetries: 0, httpClient: $http);
@@ -92,8 +94,8 @@ foreach ($clients as $name => $http) {
         foreach ($leaks($error) as $leak) {
             $problems[] = "{$name}: {$leak}";
         }
-        if (($error->getPrevious()?->getMessage() ?? '') === '') {
-            $problems[] = "{$name} lost its cause's message";
+        if (!\str_contains($error->getPrevious()?->getMessage() ?? '', '\\')) {
+            $problems[] = "{$name} lost its cause's class name or message";
         }
     }
 }

@@ -23,6 +23,6 @@ final class TransportCause extends \RuntimeException
         #[\SensitiveParameter]
         \Throwable $original,
     ): self {
-        return new self($original->getMessage(), (int) $original->getCode(), $original::class);
+        return new self($original::class.': '.$original->getMessage(), (int) $original->getCode(), $original::class);
     }
 }
