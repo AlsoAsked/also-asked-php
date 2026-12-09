@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Retry;
 
 use AlsoAsked\Api\Internal\Defaults;
-use AlsoAsked\Api\Internal\Time\Deadline;
+use AlsoAsked\Api\Internal\Http\Response;
+use AlsoAsked\Api\Internal\Http\Status;
 
 /**
- * The retry policy as pure functions (plan section 2.6).
+ * The retry policy as pure functions, from the contract's "Retries, timeouts and deadlines" section.
  *
  * @internal
  */
@@ -27,64 +28,58 @@ final class Policy
     }
 
     /**
-     * Classify one response.
+     * Classify one response of a call.
      *
-     * @param \Closure():float $draw
+     * @param null|float $retryAfter seconds from the response's `Retry-After`, or null
+     * @param \Closure():float $draw a jitter in [0, 1), asked once for each delay that has one
      */
-    public static function classify(
-        int $status,
-        ?string $typedStatus,
-        bool $isPost,
-        bool $poll,
-        ?float $retryAfter,
-        int $retryNumber,
-        int $conflictAttempt,
-        float $maxRetryWait,
-        \Closure $draw,
-    ): Action {
-        if ($status >= 200 && $status < 300) {
+    public static function classify(Response $response, Call $call, Tries $tries, ?float $retryAfter, \Closure $draw): Action
+    {
+        $status = $response->status;
+        if (Status::isSuccess($status)) {
             return Action::done();
         }
-        if ($status >= 300 && $status < 400) {
-            return Action::raise();
-        }
-        if ($status === 409 && $isPost) {
-            $raw = \max($retryAfter ?? 0.0, Defaults::CONFLICT_MINIMUM_WAIT) * 2 ** ($conflictAttempt - 1);
-
-            return Action::retry(\min($raw, Defaults::CONFLICT_INTERVAL_CAP) + $draw(), ambiguous: true, conflict: true);
+        if ($status === 409 && $call->createsSearch()) {
+            return self::conflict($tries, $retryAfter, $draw);
         }
         if ($status === 429) {
-            if (!$poll && $retryAfter !== null && $retryAfter > $maxRetryWait) {
-                return Action::raise();
-            }
-            $delay = $retryAfter !== null ? $retryAfter + $draw() : self::backoff($retryNumber, $draw());
-
-            return Action::retry($delay, rateLimited: true);
+            return self::rateLimited($call, $tries, $retryAfter, $draw);
         }
-        if ($status >= 500 && $status !== 525 && $status !== 526) {
-            return Action::retry(self::backoff($retryNumber, $draw()), ambiguous: $isPost && $typedStatus !== 'internal_server');
+        if (Status::isTransientServerError($status)) {
+            $delay = self::backoff($tries->retry, $draw());
+            $created = $call->createsSearch() && $response->errorBody()->type() !== 'internal_server';
+
+            return $created ? Action::retryMaybeCreated($delay) : Action::retry($delay);
         }
 
         return Action::raise();
     }
 
     /**
-     * Cut a sleep at the earliest active bound.
+     * Wait for the request that holds the idempotency key: the Retry-After, doubling at each wait up to a cap, with jitter.
      *
-     * @param array<null|Deadline> $bounds
-     *
-     * @return array{0: float, 1: bool} the sleep and whether a bound cut it short
+     * @param \Closure():float $draw
      */
-    public static function boundedDelay(float $delay, array $bounds): array
+    private static function conflict(Tries $tries, ?float $retryAfter, \Closure $draw): Action
     {
-        $remaining = Deadline::least($bounds);
-        if ($remaining === null) {
-            return [$delay, false];
-        }
-        if ($delay >= $remaining) {
-            return [\max(0.0, $remaining), true];
-        }
+        $raw = \max($retryAfter ?? 0.0, Defaults::CONFLICT_MINIMUM_WAIT) * 2 ** ($tries->conflict - 1);
 
-        return [$delay, false];
+        return Action::retryConflict(\min($raw, Defaults::CONFLICT_INTERVAL_CAP) + $draw());
+    }
+
+    /**
+     * Wait out a 429: the Retry-After with jitter, or the backoff when there is none; a call that isn't a poll refuses
+     * a wait longer than its `maxRetryWait`.
+     *
+     * @param \Closure():float $draw
+     */
+    private static function rateLimited(Call $call, Tries $tries, ?float $retryAfter, \Closure $draw): Action
+    {
+        if (!$call->waitsOutRateLimit() && $retryAfter !== null && $retryAfter > $call->limits()->maxRetryWait) {
+            return Action::raise();
+        }
+        $delay = $retryAfter !== null ? $retryAfter + $draw() : self::backoff($tries->retry, $draw());
+
+        return Action::retryRateLimited($delay);
     }
 }

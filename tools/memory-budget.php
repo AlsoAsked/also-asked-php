@@ -9,7 +9,8 @@ declare(strict_types=1);
  *     php -d memory_limit=-1 tools/memory-budget.php [bytes-per-term]
  */
 
-use AlsoAsked\Api\Internal\Decode\Decoder;
+use AlsoAsked\Api\Internal\Decode\Json;
+use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 require \dirname(__DIR__).'/vendor/autoload.php';
@@ -63,7 +64,7 @@ unset($queries);
 \gc_collect_cycles();
 $before = \memory_get_peak_usage(true);
 $started = \hrtime(true);
-$search = Decoder::search(Decoder::json($body), new ResponseMeta(null, null, null, null));
+$search = SearchHydrator::hydrate(Json::parse($body), new ResponseMeta(null, null, null, null));
 $seconds = (\hrtime(true) - $started) / 1e9;
 $count = \count($search->queries);
 

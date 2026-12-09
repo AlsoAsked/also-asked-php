@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AlsoAsked\Api\Internal\Operation;
+namespace AlsoAsked\Api\Internal\Retry;
 
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;

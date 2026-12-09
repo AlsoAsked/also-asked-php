@@ -15,6 +15,8 @@ use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Engine;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
+use AlsoAsked\Api\Internal\Operation\Arguments;
+use AlsoAsked\Api\Internal\Operation\SearchRequest;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
@@ -149,12 +151,12 @@ final class AlsoAskedClient
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ): self {
-        $apiKey = self::env('ALSOASKED_API_KEY');
+        $apiKey = Config::environmentVariable('ALSOASKED_API_KEY');
         if ($apiKey === null || $apiKey === '') {
             throw new ConfigurationException("ALSOASKED_API_KEY isn't set or is empty.");
         }
         if ($baseUrl === null) {
-            $fromEnv = self::env('ALSOASKED_BASE_URL');
+            $fromEnv = Config::environmentVariable('ALSOASKED_BASE_URL');
             $baseUrl = $fromEnv === '' ? null : $fromEnv;
         }
 
@@ -253,7 +255,7 @@ final class AlsoAskedClient
      */
     public function getSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): Search
     {
-        return $this->engine->resources->search(Config::searchId($searchId), $deadline);
+        return $this->engine->resources->search(Arguments::searchId($searchId), $deadline);
     }
 
     /**
@@ -272,7 +274,7 @@ final class AlsoAskedClient
      */
     public function deleteSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): ResponseMeta
     {
-        return $this->engine->resources->delete(Config::searchId($searchId), $deadline);
+        return $this->engine->resources->delete(Arguments::searchId($searchId), $deadline);
     }
 
     /**
@@ -312,7 +314,9 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        return $this->engine->lifecycle->run($terms, $options, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline, true);
+        $request = SearchRequest::create($terms, $options, $this->engine->seams);
+
+        return $this->engine->lifecycle->perform($request, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
     }
 
     /**
@@ -348,7 +352,9 @@ final class AlsoAskedClient
         ?SearchOptions $options = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        return $this->engine->lifecycle->run($terms, $options, Defaults::WAIT_TIMEOUT, $deadline, false);
+        $request = SearchRequest::create($terms, $options, $this->engine->seams);
+
+        return $this->engine->lifecycle->start($request, $deadline);
     }
 
     /**
@@ -370,7 +376,7 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        $id = Config::searchId($searchId);
+        $id = Arguments::searchId($searchId);
 
         return $this->engine->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
     }
@@ -416,17 +422,6 @@ final class AlsoAskedClient
      */
     public function newIdempotencyKey(): string
     {
-        return Config::idempotencyKey($this->engine->seams->newKey());
-    }
-
-    private static function env(string $name): ?string
-    {
-        $value = \getenv($name);
-        if (\is_string($value)) {
-            return $value;
-        }
-        $value = $_ENV[$name] ?? $_SERVER[$name] ?? null;
-
-        return \is_string($value) ? $value : null;
+        return Arguments::idempotencyKey($this->engine->seams->newKey());
     }
 }

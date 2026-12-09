@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Internal\Decode;
+
+use AlsoAsked\Api\Enum\LanguageValue;
+use AlsoAsked\Api\Enum\RegionValue;
+use AlsoAsked\Api\Enum\SearchStatusValue;
+use AlsoAsked\Api\Model\Coordinates;
+
+/**
+ * The lenient reading of wire values: a missing or mistyped value becomes the type's empty value, and unknown JSON
+ * numbers are accepted, as the contract's "Decoding" section states.
+ *
+ * @internal
+ */
+final class Coerce
+{
+    private const EPOCH = '1970-01-01T00:00:00Z';
+
+    private function __construct() {}
+
+    /**
+     * An array value as it is, and anything else as an empty array.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function listOf(mixed $value): array
+    {
+        return \is_array($value) ? $value : [];
+    }
+
+    /**
+     * A string value as it is, and anything else as an empty string.
+     */
+    public static function text(mixed $value): string
+    {
+        return \is_string($value) ? $value : '';
+    }
+
+    /**
+     * A string value as it is, and anything else as null.
+     */
+    public static function nullableText(mixed $value): ?string
+    {
+        return \is_string($value) ? $value : null;
+    }
+
+    /**
+     * The text of every item of a list, an empty string for an item that isn't a string.
+     *
+     * @return list<string>
+     */
+    public static function texts(mixed $value): array
+    {
+        $texts = [];
+        foreach (self::listOf($value) as $item) {
+            $texts[] = self::text($item);
+        }
+
+        return $texts;
+    }
+
+    /**
+     * A JSON number as an int: a float with a whole value (`110.0`, `1.1e2`) is that int, a fraction is cut, and a
+     * value outside the int range stops at its limit; a missing or non-numeric value is 0 as "Decoding" states.
+     */
+    public static function int(mixed $value): int
+    {
+        return self::nullableInt($value) ?? 0;
+    }
+
+    /**
+     * The int of every item of a list, 0 for an item that isn't a number.
+     *
+     * @return list<int>
+     */
+    public static function ints(mixed $value): array
+    {
+        $ints = [];
+        foreach (self::listOf($value) as $item) {
+            $ints[] = self::int($item);
+        }
+
+        return $ints;
+    }
+
+    /**
+     * A JSON number as an int, as int() reads it, and a missing or non-numeric value as null.
+     */
+    public static function nullableInt(mixed $value): ?int
+    {
+        if (\is_int($value)) {
+            return $value;
+        }
+        if (!\is_float($value) || \is_nan($value)) {
+            return null;
+        }
+        if ($value >= 9.223372036854775807E+18) {
+            return PHP_INT_MAX;
+        }
+
+        return $value <= -9.223372036854775808E+18 ? PHP_INT_MIN : (int) $value;
+    }
+
+    /**
+     * A boolean value as it is, and anything else as null.
+     */
+    public static function nullableBool(mixed $value): ?bool
+    {
+        return \is_bool($value) ? $value : null;
+    }
+
+    /**
+     * A timestamp string as a UTC date, or null when it doesn't start like an ISO 8601 date and time.
+     */
+    public static function date(mixed $value): ?\DateTimeImmutable
+    {
+        if (!\is_string($value) || \preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $value) !== 1) {
+            return null;
+        }
+
+        try {
+            return (new \DateTimeImmutable($value, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'));
+        } catch (\Exception) {
+            return null;
+        }
+    }
+
+    /**
+     * A timestamp string as a UTC date, and the Unix epoch when there is none.
+     */
+    public static function dateOrEpoch(mixed $value): \DateTimeImmutable
+    {
+        return self::date($value) ?? new \DateTimeImmutable(self::EPOCH);
+    }
+
+    /**
+     * A language code as its value object, or null when the value isn't a string.
+     */
+    public static function language(mixed $value): ?LanguageValue
+    {
+        return \is_string($value) ? new LanguageValue($value) : null;
+    }
+
+    /**
+     * A region code as its value object, or null when the value isn't a string.
+     */
+    public static function region(mixed $value): ?RegionValue
+    {
+        return \is_string($value) ? new RegionValue($value) : null;
+    }
+
+    /**
+     * A search status as its value object, or null when the value isn't a string.
+     */
+    public static function searchStatus(mixed $value): ?SearchStatusValue
+    {
+        return \is_string($value) ? new SearchStatusValue($value) : null;
+    }
+
+    /**
+     * The `latitude` and `longitude` of a search as coordinates, or null unless both are numbers.
+     *
+     * @param array<array-key, mixed> $data
+     */
+    public static function coordinates(array $data): ?Coordinates
+    {
+        $latitude = $data['latitude'] ?? null;
+        $longitude = $data['longitude'] ?? null;
+        if ((!\is_int($latitude) && !\is_float($latitude)) || (!\is_int($longitude) && !\is_float($longitude))) {
+            return null;
+        }
+
+        return new Coordinates((float) $latitude, (float) $longitude);
+    }
+}

@@ -10,24 +10,51 @@ use AlsoAsked\Api\Model\ResponseMeta;
 /**
  * A complete response: status, headers and the decoded body, with the IDs of the attempts of its call.
  *
+ * It parses the body of an error once, when the first caller asks for it.
+ *
  * @internal
  */
-final readonly class Response
+final class Response
 {
+    private ?ErrorBody $errorBody = null;
+
     /**
-     * @param list<array{string, string}> $headers
+     * @param list<array{string, string}> $headers name and value pairs, in order
+     * @param float $arrivedAt Unix seconds when the body was complete, 0 when unknown
+     * @param null|string $unsupportedEncoding the `Content-Encoding` the SDK can't decode, which leaves the body as received
      */
     public function __construct(
-        public int $status,
-        public array $headers,
-        public string $body,
-        public float $arrivedAt = 0.0,
-        public ?string $unsupportedEncoding = null,
+        public readonly int $status,
+        public readonly array $headers,
+        public readonly string $body,
+        public readonly float $arrivedAt = 0.0,
+        public readonly ?string $unsupportedEncoding = null,
     ) {}
 
+    /**
+     * The first value of a header, matched without regard to case.
+     */
     public function header(string $name): ?string
     {
         return Headers::first($this->headers, $name);
+    }
+
+    /**
+     * The `Content-Type` header, or null when there is none or it is empty.
+     */
+    public function contentType(): ?string
+    {
+        $value = $this->header('Content-Type');
+
+        return $value === null || $value === '' ? null : $value;
+    }
+
+    /**
+     * The body read as the JSON of an error.
+     */
+    public function errorBody(): ErrorBody
+    {
+        return $this->errorBody ??= ErrorBody::parse($this->body, $this->unsupportedEncoding);
     }
 
     /**
@@ -41,11 +68,11 @@ final readonly class Response
         if ($value === null) {
             return null;
         }
-        if (\preg_match('/^[0-9]+$/D', $value) === 1) {
+        if (Headers::isDigits($value)) {
             return (float) $value;
         }
-        $dateHeader = $this->header('Date');
         $base = $now;
+        $dateHeader = $this->header('Date');
         if ($dateHeader !== null) {
             $parsedDate = self::httpDate($dateHeader);
             if ($parsedDate === null) {
@@ -54,40 +81,43 @@ final readonly class Response
             $base = (float) $parsedDate;
         }
         $at = self::httpDate($value);
-        if ($at === null) {
-            return null;
-        }
 
-        return \max(0.0, $at - $base);
+        return $at === null ? null : \max(0.0, $at - $base);
     }
 
     /**
      * The metadata the headers carry.
      */
-    public function meta(?string $idempotencyKey = null, bool $replayed = false): ResponseMeta
+    public function meta(?string $idempotencyKey = null): ResponseMeta
     {
         $credits = $this->header('X-AlsoAsked-Credits');
-        $limit = $this->header('X-RateLimit-Limit');
-        $remaining = $this->header('X-RateLimit-Remaining');
-        $reset = $this->header('X-RateLimit-Reset');
-        $rateLimit = null;
-        if (
-            $limit !== null && $remaining !== null && $reset !== null
-            && \preg_match('/^[0-9]+$/D', $limit) === 1
-            && \preg_match('/^[0-9]+$/D', $remaining) === 1
-            && \preg_match('/^[0-9]+$/D', $reset) === 1
-        ) {
-            $rateLimit = new RateLimit((int) $limit, (int) $remaining, new \DateTimeImmutable('@'.$reset));
-        }
 
         return new ResponseMeta(
             $this->header('X-Request-Id'),
             $this->header('CF-Ray'),
             $credits !== null && \preg_match('/^-?[0-9]+$/D', $credits) === 1 ? (int) $credits : null,
-            $rateLimit,
+            $this->rateLimit(),
             $idempotencyKey,
-            $replayed,
+            false,
         );
+    }
+
+    /**
+     * The rate limit of the three `X-RateLimit-*` headers, or null unless all three are numbers.
+     */
+    private function rateLimit(): ?RateLimit
+    {
+        $limit = $this->header('X-RateLimit-Limit');
+        $remaining = $this->header('X-RateLimit-Remaining');
+        $reset = $this->header('X-RateLimit-Reset');
+        if ($limit === null || $remaining === null || $reset === null) {
+            return null;
+        }
+        if (!Headers::isDigits($limit) || !Headers::isDigits($remaining) || !Headers::isDigits($reset)) {
+            return null;
+        }
+
+        return new RateLimit((int) $limit, (int) $remaining, new \DateTimeImmutable('@'.$reset));
     }
 
     /**

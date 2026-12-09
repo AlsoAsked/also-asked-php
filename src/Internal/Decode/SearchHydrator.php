@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Internal\Decode;
+
+use AlsoAsked\Api\Enum\QueryStatusValue;
+use AlsoAsked\Api\Model\Query;
+use AlsoAsked\Api\Model\ResponseMeta;
+use AlsoAsked\Api\Model\Result;
+use AlsoAsked\Api\Model\Search;
+
+/**
+ * Builds a Search from the body of a search call, with its queries and their tree of results.
+ *
+ * @internal
+ */
+final class SearchHydrator
+{
+    private function __construct() {}
+
+    /**
+     * @throws DecodeFailure
+     */
+    public static function hydrate(mixed $wire, ?ResponseMeta $meta = null): Search
+    {
+        $data = Json::object($wire, 'body is not a JSON object');
+        $id = $data['id'] ?? null;
+        if (!\is_string($id)) {
+            throw new DecodeFailure('response has no search id');
+        }
+        $queries = [];
+        foreach (Coerce::listOf($data['queries'] ?? null) as $query) {
+            $queries[] = self::query($query);
+        }
+
+        return new Search(
+            $id,
+            Coerce::language($data['language'] ?? null),
+            Coerce::region($data['region'] ?? null),
+            Coerce::coordinates($data),
+            Coerce::searchStatus($data['status'] ?? null),
+            self::isDeleted($data),
+            Coerce::nullableInt($data['depth'] ?? null),
+            Coerce::nullableBool($data['cached'] ?? null),
+            Coerce::dateOrEpoch($data['created_at'] ?? null),
+            Coerce::dateOrEpoch($data['updated_at'] ?? null),
+            Coerce::date($data['cached_at'] ?? null),
+            $queries,
+            $meta,
+            ($data['queries'] ?? null) !== null,
+        );
+    }
+
+    /**
+     * Whether a decoded search body says the search is deleted.
+     */
+    public static function isDeleted(mixed $wire): bool
+    {
+        return \is_array($wire) && ($wire['deleted'] ?? null) === true;
+    }
+
+    private static function query(mixed $wire): Query
+    {
+        $data = \is_array($wire) ? $wire : [];
+        $results = [];
+        foreach (Coerce::listOf($data['results'] ?? null) as $result) {
+            $results[] = self::result($result);
+        }
+
+        return new Query(
+            Coerce::text($data['term'] ?? null),
+            new QueryStatusValue(Coerce::text($data['status'] ?? null)),
+            Coerce::nullableBool($data['language_fallback'] ?? null),
+            Coerce::nullableBool($data['region_fallback'] ?? null),
+            $results,
+        );
+    }
+
+    private static function result(mixed $wire): Result
+    {
+        $data = \is_array($wire) ? $wire : [];
+        $children = [];
+        foreach (Coerce::listOf($data['results'] ?? null) as $child) {
+            $children[] = self::result($child);
+        }
+
+        return new Result(
+            Coerce::text($data['question'] ?? null),
+            Coerce::ints($data['position'] ?? null),
+            Coerce::nullableText($data['answer_excerpt'] ?? null),
+            Coerce::nullableText($data['answer_href'] ?? null),
+            Coerce::nullableText($data['answer_page_title'] ?? null),
+            ($data['ai_overview'] ?? null) === true,
+            Coerce::texts($data['ai_overview_hrefs'] ?? null),
+            Coerce::texts($data['ai_overview_page_titles'] ?? null),
+            $children,
+        );
+    }
+}

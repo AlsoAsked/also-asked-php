@@ -117,36 +117,45 @@ final class GuzzleTransport implements Transport
         // Guzzle 8 stops a transfer of either handler when its `progress` callback throws, so a client of unknown
         // handler gets that bound too; Guzzle 7 ignores what `progress` returns, which only the curl options can use.
         if ($this->curl === true || ($this->curl === null && $this->major >= 8)) {
-            $options += $this->progressOptions($request, $transfer);
+            if ($this->major >= 8) {
+                $options['progress'] = self::progressCallback($transfer);
+            }
+            if ($this->curl === true) {
+                $options['curl'] = $this->curlOptions($request, $transfer);
+            }
         }
 
         return $options;
     }
 
     /**
-     * The options that stop a transfer outliving its limits: a Guzzle 8 progress callback, and curl's own settings.
+     * The Guzzle 8 progress callback, which stops a transfer by throwing once it has outlived its limit.
      *
-     * @return array{progress?: \Closure(mixed, mixed): void, curl?: array<int, mixed>}
+     * @return \Closure(mixed, mixed): void
      */
-    private function progressOptions(Request $request, GuzzleTransfer $transfer): array
+    private static function progressCallback(GuzzleTransfer $transfer): \Closure
     {
-        $options = [];
-        if ($this->major >= 8) {
-            $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use ($transfer): void {
-                if ($transfer->shouldStop($downloaded)) {
-                    throw new \RuntimeException('The transfer outlived its limit');
-                }
-            };
-        }
-        if ($this->curl === true) {
-            $options['curl'] = [
-                CURLOPT_LOW_SPEED_LIMIT => 1,
-                CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
-            ];
-            if ($this->major < 8) {
-                $options['curl'][CURLOPT_NOPROGRESS] = false;
-                $options['curl'][CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $transfer->shouldStop($downloaded) ? 1 : 0;
+        return static function (mixed $downloadTotal, mixed $downloaded) use ($transfer): void {
+            if ($transfer->shouldStop($downloaded)) {
+                throw new \RuntimeException('The transfer outlived its limit');
             }
+        };
+    }
+
+    /**
+     * The curl options that stop a transfer outliving its limits: a low-speed cutoff, and on Guzzle 7 a progress function.
+     *
+     * @return array<int, mixed>
+     */
+    private function curlOptions(Request $request, GuzzleTransfer $transfer): array
+    {
+        $options = [
+            CURLOPT_LOW_SPEED_LIMIT => 1,
+            CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
+        ];
+        if ($this->major < 8) {
+            $options[CURLOPT_NOPROGRESS] = false;
+            $options[CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $transfer->shouldStop($downloaded) ? 1 : 0;
         }
 
         return $options;

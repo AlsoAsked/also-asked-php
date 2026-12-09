@@ -10,6 +10,7 @@ use AlsoAsked\Api\Internal\Http\BodyReadFailure;
 use AlsoAsked\Api\Internal\Http\BodyStream;
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Response;
+use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
@@ -65,10 +66,10 @@ final class BodyReaderTest extends TestCase
     public function testASingleByteBodyUnderAGzipLabelIsAPlainBody(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
-        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(['{', '}'])), []);
+        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(['{', '}'])), CallBounds::of());
 
         self::assertSame('{}', $response->body);
-        self::assertSame('x', (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(['x'])), [])->body);
+        self::assertSame('x', (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(['x'])), CallBounds::of())->body);
     }
 
     public function testAnIdentityBodyShorterThanItsLengthIsCut(): void
@@ -115,7 +116,7 @@ final class BodyReaderTest extends TestCase
             }
         };
 
-        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [], $body), []);
+        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [], $body), CallBounds::of());
 
         self::assertSame('ok', $response->body);
     }
@@ -134,7 +135,7 @@ final class BodyReaderTest extends TestCase
     private function failureOf(BodyReader $reader, Reply $reply, array $bounds): BodyReadFailure
     {
         try {
-            $reader->read($reply, $bounds);
+            $reader->read($reply, CallBounds::of(...$bounds));
         } catch (BodyReadFailure $failure) {
             return $failure;
         }

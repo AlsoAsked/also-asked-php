@@ -6,29 +6,34 @@ namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ConfigurationException;
-use AlsoAsked\Api\Exception\InvalidArgumentException;
-use AlsoAsked\Api\Model\Coordinates;
-use AlsoAsked\Api\SearchOptions;
 
 /**
- * The validated options of a client.
+ * The validated options of a client, and the one place that reads the process environment.
  *
  * @internal
  */
 final readonly class Config
 {
-    private const KEY_PATTERN = '/^[\x21\x23-\x2B\x2D-\x5B\x5D-\x7E]{1,255}$/D';
-
     public ?Environment $environment;
+
     public string $baseUrl;
+
+    /** Seconds per attempt, or null for the defaults of each call. */
     public ?float $requestTimeout;
+
+    /** The longest 429 Retry-After to sleep before a retry, in seconds. */
     public float $maxRetryWait;
+
     public string $userAgent;
 
     /** Held in a SensitiveParameterValue, which print_r, var_dump, var_export and json_encode show without its content. */
     private \SensitiveParameterValue $key;
 
     /**
+     * @param null|Environment $environment an assertion of the environment the key is for, or null to take it from the key
+     * @param null|string $baseUrl the origin and version path, or null for the environment's
+     * @param int $maxRetries retries after no response, a 5xx or a 429
+     *
      * @throws ConfigurationException
      */
     public function __construct(
@@ -43,44 +48,10 @@ final readonly class Config
     ) {
         self::validateApiKey($apiKey);
         $this->key = new \SensitiveParameterValue($apiKey);
-        if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout < 0)) {
-            throw new ConfigurationException('requestTimeout must be a finite number of seconds, at least zero.');
-        }
-        if ($maxRetries < 0) {
-            throw new ConfigurationException('maxRetries must be a non-negative integer.');
-        }
-        if (!\is_finite($maxRetryWait) || $maxRetryWait < 0) {
-            throw new ConfigurationException('maxRetryWait must be a finite number of seconds, at least zero.');
-        }
-        if ($userAgentSuffix !== null && \preg_match('/[\x00-\x1F\x7F]/', $userAgentSuffix) === 1) {
-            throw new ConfigurationException('userAgentSuffix must be text without control characters.');
-        }
-
-        $inferred = match (true) {
-            \str_starts_with($apiKey, 'aa-live-') => Environment::Live,
-            \str_starts_with($apiKey, 'aa-sandbox-') => Environment::Sandbox,
-            default => null,
-        };
-        if ($environment !== null) {
-            if ($inferred !== null && $inferred !== $environment) {
-                throw new ConfigurationException("The API key is for {$inferred->value}, not {$environment->value}.");
-            }
-            if ($baseUrl === null && $inferred === null) {
-                throw new ConfigurationException("The API key's prefix isn't recognised; pass baseUrl to use it.");
-            }
-            $inferred = $environment;
-        }
-        if ($baseUrl === null) {
-            if ($inferred === null) {
-                throw new ConfigurationException("The API key's prefix isn't recognised; pass baseUrl to use it.");
-            }
-            $resolved = $inferred === Environment::Live ? Defaults::LIVE_BASE_URL : Defaults::SANDBOX_BASE_URL;
-        } else {
-            $resolved = self::validateBaseUrl($baseUrl);
-        }
-
-        $this->environment = $inferred;
-        $this->baseUrl = $resolved;
+        self::validateLimits($requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix);
+        $resolved = self::resolveEnvironment($apiKey, $environment, $baseUrl);
+        $this->environment = $resolved;
+        $this->baseUrl = $baseUrl === null ? self::environmentBaseUrl($resolved) : self::validateBaseUrl($baseUrl);
         $this->requestTimeout = $requestTimeout === null ? null : (float) $requestTimeout;
         $this->maxRetryWait = (float) $maxRetryWait;
         $this->userAgent = 'also-asked-php/'.Defaults::VERSION.' (PHP/'.PHP_VERSION.')'
@@ -88,85 +59,22 @@ final readonly class Config
     }
 
     /**
-     * @throws InvalidArgumentException
+     * The value of an environment variable from `getenv()`, `$_ENV` or `$_SERVER`, or null when it is set in none.
      */
-    public static function searchId(string $searchId): string
+    public static function environmentVariable(string $name): ?string
     {
-        if (\preg_match('/^[A-Za-z0-9]+$/D', $searchId) !== 1) {
-            throw new InvalidArgumentException('searchId must be a non-empty run of ASCII letters and digits.', 'searchId');
+        $value = \getenv($name);
+        if (\is_string($value)) {
+            return $value;
         }
+        $value = $_ENV[$name] ?? $_SERVER[$name] ?? null;
 
-        return \rawurlencode($searchId);
+        return \is_string($value) ? $value : null;
     }
 
     /**
-     * @throws InvalidArgumentException
+     * The API key.
      */
-    public static function idempotencyKey(string $key): string
-    {
-        if (\preg_match(self::KEY_PATTERN, $key) !== 1) {
-            throw new InvalidArgumentException(
-                'idempotencyKey must be 1 to 255 visible ASCII characters, with no space, double quote, comma, backslash, CR or LF.',
-                'idempotencyKey',
-            );
-        }
-
-        return $key;
-    }
-
-    /**
-     * @param array<array-key, mixed>|string $terms
-     *
-     * @return list<string>
-     *
-     * @throws InvalidArgumentException
-     */
-    public static function terms(array|string $terms): array
-    {
-        $values = \is_string($terms) ? [$terms] : $terms;
-        if ($values === [] || !\array_is_list($values)) {
-            throw new InvalidArgumentException('terms must be a non-empty list of strings.', 'terms');
-        }
-        $strings = [];
-        foreach ($values as $term) {
-            if (!\is_string($term)) {
-                throw new InvalidArgumentException('terms must be a non-empty list of strings.', 'terms');
-            }
-            if (\preg_match('//u', $term) !== 1) {
-                throw new InvalidArgumentException('terms must be valid UTF-8 text.', 'terms');
-            }
-            $strings[] = $term;
-        }
-
-        return $strings;
-    }
-
-    /**
-     * Check the text options that go into the request body.
-     *
-     * @throws InvalidArgumentException
-     */
-    public static function textOptions(?SearchOptions $options): void
-    {
-        foreach (['language' => $options?->language, 'region' => $options?->region] as $name => $value) {
-            if (\is_string($value) && \preg_match('//u', $value) !== 1) {
-                throw new InvalidArgumentException("{$name} must be valid UTF-8 text.", $name);
-            }
-        }
-    }
-
-    /**
-     * @throws InvalidArgumentException
-     */
-    public static function coordinates(?Coordinates $coordinates): ?Coordinates
-    {
-        if ($coordinates !== null && (!\is_finite($coordinates->latitude) || !\is_finite($coordinates->longitude))) {
-            throw new InvalidArgumentException('coordinates must hold two finite numbers.', 'coordinates');
-        }
-
-        return $coordinates;
-    }
-
     public function apiKey(): string
     {
         $key = $this->key->getValue();
@@ -190,6 +98,63 @@ final readonly class Config
     }
 
     /**
+     * Check the numeric options and the User-Agent suffix.
+     *
+     * @throws ConfigurationException
+     */
+    private static function validateLimits(float|int|null $requestTimeout, int $maxRetries, float|int $maxRetryWait, ?string $userAgentSuffix): void
+    {
+        if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout < 0)) {
+            throw new ConfigurationException('requestTimeout must be a finite number of seconds, at least zero.');
+        }
+        if ($maxRetries < 0) {
+            throw new ConfigurationException('maxRetries must be a non-negative integer.');
+        }
+        if (!\is_finite($maxRetryWait) || $maxRetryWait < 0) {
+            throw new ConfigurationException('maxRetryWait must be a finite number of seconds, at least zero.');
+        }
+        if ($userAgentSuffix !== null && \preg_match('/[\x00-\x1F\x7F]/', $userAgentSuffix) === 1) {
+            throw new ConfigurationException('userAgentSuffix must be text without control characters.');
+        }
+    }
+
+    /**
+     * The environment of the client: the asserted one, or the one the key's prefix names.
+     *
+     * @throws ConfigurationException when the key is for another environment, or has no known prefix and no base URL is given
+     */
+    private static function resolveEnvironment(
+        #[\SensitiveParameter]
+        string $apiKey,
+        ?Environment $environment,
+        ?string $baseUrl,
+    ): ?Environment {
+        $inferred = match (true) {
+            \str_starts_with($apiKey, 'aa-live-') => Environment::Live,
+            \str_starts_with($apiKey, 'aa-sandbox-') => Environment::Sandbox,
+            default => null,
+        };
+        if ($environment !== null && $inferred !== null && $inferred !== $environment) {
+            throw new ConfigurationException("The API key is for {$inferred->value}, not {$environment->value}.");
+        }
+        if ($baseUrl === null && $inferred === null) {
+            throw new ConfigurationException("The API key's prefix isn't recognised; pass baseUrl to use it.");
+        }
+
+        return $environment ?? $inferred;
+    }
+
+    /**
+     * The base URL of an environment.
+     */
+    private static function environmentBaseUrl(?Environment $environment): string
+    {
+        return $environment === Environment::Live ? Defaults::LIVE_BASE_URL : Defaults::SANDBOX_BASE_URL;
+    }
+
+    /**
+     * A base URL without its trailing slash, which must be https, or http to a loopback host, and have a path.
+     *
      * @throws ConfigurationException
      */
     private static function validateBaseUrl(string $baseUrl): string
@@ -205,8 +170,22 @@ final readonly class Config
         if ($parts === false) {
             throw new ConfigurationException("The base URL isn't a valid URL.");
         }
-        $scheme = \strtolower($parts['scheme'] ?? '');
-        $host = $parts['host'] ?? '';
+        self::validateUrlParts($parts, $candidate);
+
+        return $candidate;
+    }
+
+    /**
+     * Check the scheme, host and path of a parsed base URL.
+     *
+     * @param array<string, int|string> $parts
+     *
+     * @throws ConfigurationException
+     */
+    private static function validateUrlParts(array $parts, string $candidate): void
+    {
+        $scheme = \strtolower((string) ($parts['scheme'] ?? ''));
+        $host = (string) ($parts['host'] ?? '');
         if (($scheme !== 'http' && $scheme !== 'https') || $host === '') {
             throw new ConfigurationException('The base URL must be an https URL, except to a loopback host.');
         }
@@ -216,16 +195,18 @@ final readonly class Config
         if ($scheme === 'http' && !self::isLoopback($host)) {
             throw new ConfigurationException('Plain http base URLs are allowed only to a loopback host.');
         }
-
-        return $candidate;
     }
 
+    /**
+     * Whether a host is `localhost` or a loopback IP address.
+     */
     private static function isLoopback(string $host): bool
     {
         $host = \trim($host, '[]');
         if (\strtolower($host) === 'localhost') {
             return true;
         }
+        // inet_pton warns about a host that isn't an address, which only means that it is no loopback address.
         $packed = @\inet_pton($host);
         if ($packed === false) {
             return false;

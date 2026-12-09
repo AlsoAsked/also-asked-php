@@ -32,7 +32,7 @@ parameters:
             function: 'getenv()'
             message: 'read the environment in one place'
             allowIn:
-                - src/AlsoAskedClient.php
+                - src/Internal/Config.php
                 - tests/*
                 - tools/*
         -
@@ -54,7 +54,7 @@ parameters:
                 - '$_SERVER'
             message: 'read the environment in one place'
             allowIn:
-                - src/AlsoAskedClient.php
+                - src/Internal/Config.php
                 - tests/*
                 - tools/*
     # The public API is used by callers, not by the SDK, so dead code is only looked for in src/Internal.
@@ -118,10 +118,6 @@ parameters:
         -
             identifier: shipmonk.nonNormalizedType
             path: src/AlsoAskedClient.php
-        # AttemptLog is encapsulated by the SearchLifecycle refactor, which removes this entry.
-        -
-            identifier: shipmonk.publicPropertyNotReadonly
-            path: src/Internal/Retry/AttemptLog.php
         # A PHPUnit test method fails on any exception, so it needs no @throws tag.
         -
             identifier: missingType.checkedException

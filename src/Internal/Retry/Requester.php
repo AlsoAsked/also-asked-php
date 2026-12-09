@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Retry;
 
 use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
-use AlsoAsked\Api\Internal\Decode\Decoder;
-use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Decode\Json;
+use AlsoAsked\Api\Internal\Decode\SearchHydrator;
+use AlsoAsked\Api\Internal\Error\CallFacts;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
+use AlsoAsked\Api\Internal\Error\WaitFacts;
 use AlsoAsked\Api\Internal\Http\BodyReader;
 use AlsoAsked\Api\Internal\Http\BodyReadFailure;
 use AlsoAsked\Api\Internal\Http\Request;
@@ -17,9 +20,8 @@ use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportCause;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
-use AlsoAsked\Api\Internal\Operation\SearchContext;
 use AlsoAsked\Api\Internal\Seams;
-use AlsoAsked\Api\Internal\Time\Deadline;
+use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
  * Sends one logical request through the retry policy: attempts, backoff, 429 and 409 waits, deadlines and the DELETE
@@ -29,7 +31,7 @@ use AlsoAsked\Api\Internal\Time\Deadline;
  */
 final class Requester
 {
-    private BodyReader $reader;
+    private readonly BodyReader $reader;
 
     public function __construct(
         private readonly Config $config,
@@ -41,167 +43,184 @@ final class Requester
     }
 
     /**
+     * Send a call until it succeeds or its error is raised.
+     *
      * @throws AlsoAskedException
      */
-    public function execute(CallSpec $spec): Completed
+    public function execute(Call $call): Completed
     {
-        $log = new AttemptLog($spec, $this->seams->clock->now());
+        $log = new AttemptLog($call, $this->seams->clock->now());
         while (true) {
             $this->raiseIfBounded($log);
-            ++$log->attemptNumber;
-            $timeout = $this->timeLimit($spec);
+            $log->beginAttempt();
+            $timeout = $this->timeLimit($call);
             $sent = $this->attempt($log, $timeout);
-            $log->lastAttemptAt = $sent->sentAt;
-            $response = $sent->response;
-            if ($response !== null) {
-                $log->record($response);
-                $log->lastResponseAt = $response->arrivedAt;
+            $log->recordSent($sent);
+            $outcome = $sent->response === null ? Outcome::Interrupted : $this->handleResponse($log, $sent, $sent->response, $timeout);
+            if ($outcome instanceof Completed) {
+                return $outcome;
             }
-            if ($response !== null) {
-                $outcome = $this->handleResponse($log, $sent, $response, $timeout);
-                if ($outcome instanceof Completed) {
-                    return $outcome;
-                }
-                if ($outcome === Outcome::Retry) {
-                    continue;
-                }
+            if ($outcome === Outcome::Interrupted) {
+                $this->retryConnection($log, $sent);
             }
-            $this->retryConnection($log, $sent, $response);
         }
     }
 
     /**
+     * Decide what a response means for the call: finished, send again after the wait, or its error.
+     *
      * @throws AlsoAskedException
      */
     private function handleResponse(AttemptLog $log, Sent $sent, Response $response, float $timeout): Completed|Outcome
     {
-        if ($sent->error === null) {
-            if ($this->needsDeleteConfirmation($log, $response) && $this->confirmDeleted($log, $timeout)) {
-                return $this->finish($log, $response);
-            }
-            $action = $this->classify($log, $response);
-            if ($action->kind === ActionKind::Done) {
-                return $this->finish($log, $response);
-            }
-            if ($action->kind === ActionKind::Retry) {
-                $this->retry($log, $action, $response);
-
-                return Outcome::Retry;
-            }
-
-            throw $this->responseError($log, $response);
+        $broken = $sent->error !== null;
+        if ($broken && $response->status < 300) {
+            return Outcome::Interrupted;
         }
-        if ($response->status >= 300) {
-            $action = $this->classify($log, $response);
-            if ($action->kind === ActionKind::Retry) {
-                $this->retry($log, $action, $response);
+        if (!$broken && $this->confirmsDeletion($log, $response, $timeout)) {
+            return $this->finish($log, $response);
+        }
+        $action = $this->classify($log, $response);
+        if (!$broken && $action->kind === ActionKind::Done) {
+            return $this->finish($log, $response);
+        }
+        if ($action->kind === ActionKind::Retry) {
+            $this->retry($log, $action, $response);
 
-                return Outcome::Retry;
-            }
-
-            throw $this->responseError($log, $response);
+            return Outcome::Retry;
         }
 
-        return Outcome::Interrupted;
+        throw $this->responseError($log, $response);
     }
 
+    /**
+     * The error of a response, which also keeps the metadata it carried for the wait timeout that may follow.
+     */
     private function responseError(AttemptLog $log, Response $response): AlsoAskedException
     {
-        $seen = $this->errors->observe($response, $log);
-        $log->lastMeta = $seen->meta;
+        $facts = $log->facts();
+        $seen = $this->errors->observe($response, $facts);
+        $log->rememberMeta($seen->meta);
 
-        return $this->errors->forResponse($response, $log, $seen);
+        return $this->errors->forResponse($response, $facts, $seen);
     }
 
+    /**
+     * The result of a call whose last response was a success.
+     */
     private function finish(AttemptLog $log, Response $response): Completed
     {
         return new Completed(
             $response,
-            $response->meta($log->spec->idempotencyKey),
+            $response->meta($log->call()->idempotencyKey()),
             $log->identity(),
-            $log->attemptNumber,
-            $log->ambiguous,
-            $log->conflictBudgetExhausted,
+            $log->attempts(),
+            $log->ambiguous(),
+            $log->conflictBudgetExhausted(),
         );
     }
 
+    /**
+     * What the retry policy makes of a response, given what the call has spent so far.
+     */
     private function classify(AttemptLog $log, Response $response): Action
     {
-        [$typed] = $this->errors->typedBody($response);
-        $spec = $log->spec;
-
         return Policy::classify(
-            $response->status,
-            $typed,
-            $spec->isPost(),
-            $spec->poll,
+            $response,
+            $log->call(),
+            $log->tries(),
             $response->retryAfter($this->seams->clock->now()),
-            $log->retryNumber + 1,
-            $log->conflictAttempt + 1,
-            $spec->limits->maxRetryWait,
             fn (): float => $this->seams->draw(),
         );
     }
 
     /**
+     * Spend the retry that a response asks for, wait out its delay, and raise the error when the budget or the bounds run out.
+     *
      * @throws AlsoAskedException
      */
     private function retry(AttemptLog $log, Action $action, Response $response): void
     {
-        $spec = $log->spec;
-        $log->lastFailureRetryable = !$action->rateLimited;
+        if ($action->rateLimited) {
+            $log->rateLimitFailure();
+        } else {
+            $log->retryableFailure();
+        }
         if ($action->ambiguous) {
             $log->markAmbiguous();
             $log->markAsync();
         }
+        $this->spend($log, $action, $response);
+        $this->pause($log, $action, $response);
+    }
+
+    /**
+     * Count the conflict wait or the retry that a response uses up, and raise its error when the retries ran out.
+     *
+     * @throws AlsoAskedException
+     */
+    private function spend(AttemptLog $log, Action $action, Response $response): void
+    {
+        $call = $log->call();
         if ($action->conflict) {
-            ++$log->conflictAttempt;
-            if ($spec->conflictDeadline?->expired() === true) {
-                $log->conflictBudgetExhausted = true;
-            }
-        } elseif (!($spec->poll && $action->rateLimited)) {
-            ++$log->retryNumber;
-            if ($log->retryNumber > $spec->limits->maxRetries) {
-                throw $this->responseError($log, $response);
-            }
-        }
-        // Only a 409's sleep is cut at the conflict budget; 429 and backoff sleeps answer to the wait timeout and the
-        // deadline alone.
-        $bounds = [$spec->deadline, $spec->waitDeadline];
-        if ($action->conflict) {
-            $bounds[] = $spec->conflictDeadline;
-        }
-        [$sleep, $cut] = Policy::boundedDelay($action->delay, $bounds);
-        $this->seams->clock->sleep($sleep);
-        if ($cut) {
-            if ($action->conflict) {
-                $log->conflictBudgetExhausted = true;
+            $log->countConflict();
+            if ($call->conflictBound()?->expired() === true) {
+                $log->exhaustConflictBudget();
             }
 
-            throw $this->deadlineExpired($log, $response);
+            return;
+        }
+        if ($call->waitsOutRateLimit() && $action->rateLimited) {
+            return;
+        }
+        if ($log->countRetry() > $call->limits()->maxRetries) {
+            throw $this->responseError($log, $response);
         }
     }
 
     /**
+     * Sleep the delay of an action, cut at the bounds, and raise the deadline error when a bound cut it.
+     *
+     * Only a 409's sleep is cut at the conflict budget; 429 and backoff sleeps answer to the wait timeout and the
+     * deadline alone.
+     *
      * @throws AlsoAskedException
      */
-    private function retryConnection(AttemptLog $log, Sent $sent, ?Response $response): void
+    private function pause(AttemptLog $log, Action $action, Response $response): void
     {
-        $spec = $log->spec;
+        $call = $log->call();
+        $bounds = $action->conflict ? $call->bounds()->with($call->conflictBound()) : $call->bounds();
+        [$sleep, $cut] = $bounds->boundedDelay($action->delay);
+        $this->seams->clock->sleep($sleep);
+        if (!$cut) {
+            return;
+        }
+        if ($action->conflict) {
+            $log->exhaustConflictBudget();
+        }
+
+        throw $this->deadlineExpired($log, $response);
+    }
+
+    /**
+     * Retry after an attempt that got no usable response, or raise the connection error when the retries ran out.
+     *
+     * @throws AlsoAskedException
+     */
+    private function retryConnection(AttemptLog $log, Sent $sent): void
+    {
+        $call = $log->call();
         $log->markAmbiguous();
-        $log->lastFailureRetryable = true;
+        $log->retryableFailure();
         $this->raiseIfBounded($log);
-        if ($log->retryNumber >= $spec->limits->maxRetries) {
+        if ($log->retries() >= $call->limits()->maxRetries) {
             throw $this->connectionError($log, $sent);
         }
-        ++$log->retryNumber;
-        [$sleep, $cut] = Policy::boundedDelay(
-            Policy::backoff($log->retryNumber, $this->seams->draw()),
-            [$spec->deadline, $spec->waitDeadline],
-        );
+        $retry = $log->countRetry();
+        [$sleep, $cut] = $call->bounds()->boundedDelay(Policy::backoff($retry, $this->seams->draw()));
         $this->seams->clock->sleep($sleep);
         if ($cut) {
-            throw $this->deadlineExpired($log, $response);
+            throw $this->deadlineExpired($log, $sent->response);
         }
         $log->markAsync();
     }
@@ -209,57 +228,23 @@ final class Requester
     /**
      * The seconds one attempt may take: the request timeout, cut at the time the call has left.
      */
-    private function timeLimit(CallSpec $spec): float
+    private function timeLimit(Call $call): float
     {
-        $limit = Deadline::least([$spec->deadline, $spec->waitDeadline]);
-        $timeout = $limit === null ? $spec->limits->requestTimeout : \min($spec->limits->requestTimeout, \max(0.0, $limit));
+        $limit = $call->bounds()->remaining();
+        $requestTimeout = $call->limits()->requestTimeout;
+        $timeout = $limit === null ? $requestTimeout : \min($requestTimeout, \max(0.0, $limit));
 
         return \max(0.001, $timeout);
     }
 
+    /**
+     * Send one attempt and read its response, as a Sent that holds whichever of the two failed.
+     */
     private function attempt(AttemptLog $log, float $timeout): Sent
     {
-        $spec = $log->spec;
-        $clock = $this->seams->clock;
-        $limit = Deadline::least([$spec->deadline, $spec->waitDeadline]);
-        $body = $spec->body;
-        if ($spec->isPost() && $spec->search !== null) {
-            $async = $log->sendsAsync();
-            if ($spec->asyncDecider !== null && !$async) {
-                $async = ($spec->asyncDecider)($timeout);
-            }
-            $body = [...($body ?? []), 'async' => $async];
-            if ($async && $spec->limits->timeoutIsDefault) {
-                $timeout = \min($timeout, Defaults::REQUEST_TIMEOUT_OTHER);
-            }
-        }
-        $headers = [
-            'Accept' => 'application/json',
-            'User-Agent' => $this->config->userAgent,
-            'X-Api-Key' => $this->config->apiKey(),
-        ];
-        if (\function_exists('inflate_init')) {
-            $headers['Accept-Encoding'] = 'gzip';
-        }
-        $json = null;
-        if ($spec->isPost()) {
-            $headers['Content-Type'] = 'application/json';
-            if ($spec->idempotencyKey !== null) {
-                $headers['Idempotency-Key'] = $spec->idempotencyKey;
-            }
-            $json = \json_encode($body ?? new \stdClass(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
-        }
-        $request = new Request(
-            $spec->method,
-            $this->config->baseUrl.$spec->target,
-            $headers,
-            $json,
-            $timeout,
-            $this->seams->bodyInactivityLimit,
-            $limit,
-        );
-
-        $sentAt = $clock->now();
+        $call = $log->call();
+        $request = $this->request($call, $call->payload($timeout, $log));
+        $sentAt = $this->seams->clock->now();
 
         try {
             $reply = $this->transport->send($request);
@@ -268,111 +253,137 @@ final class Requester
         }
 
         try {
-            $response = $this->reader->read($reply, [$spec->deadline, $spec->waitDeadline]);
+            return new Sent($this->reader->read($reply, $call->bounds()), false, null, $sentAt);
         } catch (BodyReadFailure $failure) {
             return new Sent($failure->response, $failure->timedOut, TransportCause::of($failure->getPrevious() ?? $failure), $sentAt);
         }
-
-        return new Sent($response, false, null, $sentAt);
     }
 
     /**
-     * Whether a 404 on a retried DELETE may only mean that an earlier attempt already deleted the search.
+     * The HTTP request of one attempt of a call.
      */
-    private function needsDeleteConfirmation(AttemptLog $log, Response $response): bool
+    private function request(Call $call, Payload $payload): Request
     {
-        $spec = $log->spec;
+        $headers = [
+            'Accept' => 'application/json',
+            'User-Agent' => $this->config->userAgent,
+            'X-Api-Key' => $this->config->apiKey(),
+        ];
+        if (\function_exists('inflate_init')) {
+            $headers['Accept-Encoding'] = 'gzip';
+        }
 
-        return $spec->method === 'DELETE'
-            && $response->status === 404
-            && $log->attemptNumber > 1
-            && $log->lastFailureRetryable
-            && $spec->deleteSearchId !== null
-            && $this->errors->typedBody($response)[0] === 'not_found';
+        return new Request(
+            $call->method(),
+            $this->config->baseUrl.$call->target(),
+            [...$headers, ...$payload->headers],
+            $payload->json,
+            $payload->timeout,
+            $this->seams->bodyInactivityLimit,
+            $call->bounds()->remaining(),
+        );
     }
 
-    private function confirmDeleted(AttemptLog $log, float $timeout): bool
+    /**
+     * Whether a 404 on a retried DELETE only means that an earlier attempt already deleted the search, as a read confirms.
+     */
+    private function confirmsDeletion(AttemptLog $log, Response $response, float $timeout): bool
     {
-        $spec = $log->spec;
-        $id = $spec->deleteSearchId ?? '';
-        $confirm = CallSpec::get("/search/{$id}", "/search/{$id}", new Limits($timeout, false, 0, $spec->limits->maxRetryWait), $spec->deadline);
+        $confirmation = $log->call()->confirmation($timeout);
 
+        return $confirmation !== null
+            && $response->status === 404
+            && $log->attempts() > 1
+            && $log->lastFailureRetryable()
+            && $response->errorBody()->type() === 'not_found'
+            && $this->isDeleted($confirmation);
+    }
+
+    /**
+     * Whether a read of the search finds it deleted; a read that fails or doesn't decode finds nothing.
+     */
+    private function isDeleted(Call $read): bool
+    {
         try {
-            $done = $this->execute($confirm);
-            $wire = Decoder::json($done->response->body, $done->response->unsupportedEncoding);
+            $done = $this->execute($read);
 
-            return \is_array($wire) && ($wire['deleted'] ?? null) === true;
+            return SearchHydrator::isDeleted(Json::parse($done->response->body, $done->response->unsupportedEncoding));
         } catch (AlsoAskedException|DecodeFailure) {
             return false;
         }
     }
 
     /**
+     * Raise the deadline error when a bound of the call has run out.
+     *
      * @throws AlsoAskedException
      */
     private function raiseIfBounded(AttemptLog $log): void
     {
-        foreach ([$log->spec->deadline, $log->spec->waitDeadline] as $bound) {
-            if ($bound?->expired() === true) {
-                throw $this->deadlineExpired($log, null);
-            }
+        if ($log->call()->bounds()->expired()) {
+            throw $this->deadlineExpired($log, null);
         }
     }
 
+    /**
+     * The error for a bound that ran out: the unknown outcome of a search that may exist, the wait timeout of a search
+     * being polled, a rate limit, or a plain deadline timeout.
+     */
     private function deadlineExpired(AttemptLog $log, ?Response $response): AlsoAskedException
     {
-        $spec = $log->spec;
-        $search = $spec->search;
-        $key = $log->ambiguousKey();
-        if ($search !== null && $key !== null) {
-            return $this->outcomeUnknown($log, $search, $key, $response, null);
+        $facts = $log->facts();
+        $unknown = $facts->unknownOutcome;
+        $retryAfter = $response?->retryAfter($this->seams->clock->now());
+        if ($unknown !== null) {
+            return $this->errors->outcomeUnknown($facts, $unknown, $response?->meta($unknown->key), $retryAfter, null);
         }
-        $knownId = $spec->searchId;
-        if ($knownId !== null) {
-            $meta = $response !== null ? $response->meta($spec->idempotencyKey) : $log->lastMeta;
+        $call = $log->call();
+        $searchId = $call->searchId();
+        if ($searchId !== null) {
+            $meta = $response !== null ? $response->meta($call->idempotencyKey()) : $log->lastMeta();
+            $attempts = $log->attempts();
+            $identity = $attempts > 0 ? $facts->identity : null;
 
-            return $this->errors->waitTimeout(
-                $knownId,
-                $spec->idempotencyKey,
-                $spec->search?->lastSearch,
-                $log->attemptNumber > 0 ? $log->identity() : null,
-                $meta,
-                $response?->retryAfter($this->seams->clock->now()),
-                $log->attemptNumber,
-            );
+            return $this->errors->waitTimeout($searchId, new WaitFacts($call->idempotencyKey(), $call->search()?->lastSearch, $identity, $meta, $retryAfter, $attempts));
         }
         if ($response !== null && $response->status === 429) {
             return $this->responseError($log, $response);
         }
 
-        return $this->errors->deadlineTimeout($log);
+        return $this->errors->deadlineTimeout($facts);
     }
 
+    /**
+     * The error for an attempt that got no usable response after the retries: the unknown outcome of a search that may
+     * exist, or a connection or timeout error.
+     */
     private function connectionError(AttemptLog $log, Sent $sent): AlsoAskedException
     {
-        $spec = $log->spec;
-        $search = $spec->search;
-        $key = $log->ambiguousKey();
-        if ($spec->isPost() && $search !== null && $key !== null) {
-            $cause = $this->errors->connection($log, $sent->timedOut, $sent->error, null);
+        $facts = $log->facts();
+        $call = $log->call();
+        $unknown = $facts->unknownOutcome;
+        if ($call->createsSearch() && $unknown !== null) {
+            $response = $sent->response;
 
-            return $this->outcomeUnknown($log, $search, $key, $sent->response, $cause);
+            return $this->errors->outcomeUnknown(
+                $facts,
+                $unknown,
+                $response?->meta($unknown->key),
+                $response?->retryAfter($this->seams->clock->now()),
+                $this->connection($facts, $sent, null),
+            );
         }
-        $meta = $sent->response?->meta($spec->idempotencyKey);
 
-        return $this->errors->connection($log, $sent->timedOut, $sent->error, $meta);
+        return $this->connection($facts, $sent, $sent->response?->meta($call->idempotencyKey()));
     }
 
-    private function outcomeUnknown(AttemptLog $log, SearchContext $search, string $key, ?Response $response, ?\Throwable $cause): AlsoAskedException
+    /**
+     * A timeout or a no-response error, by how the last attempt failed.
+     */
+    private function connection(CallFacts $facts, Sent $sent, ?ResponseMeta $meta): ApiConnectionException
     {
-        return $this->errors->outcomeUnknown(
-            $log,
-            $search,
-            $key,
-            $log->identity(),
-            $response?->meta($key),
-            $response?->retryAfter($this->seams->clock->now()),
-            $cause,
-        );
+        return $sent->timedOut
+            ? $this->errors->timeout($facts, $sent->error, $meta)
+            : $this->errors->noResponse($facts, $sent->error, $meta);
     }
 }

@@ -6,6 +6,7 @@ namespace AlsoAsked\Api\Internal\Operation;
 
 use AlsoAsked\Api\Internal\Error\RequestIdentity;
 use AlsoAsked\Api\Internal\Retry\Completed;
+use AlsoAsked\Api\Internal\Retry\SearchContext;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\SearchInputs;
