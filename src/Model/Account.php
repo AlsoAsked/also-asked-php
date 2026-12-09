@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Model;
 
 use AlsoAsked\Api\Enum\PlanTypeValue;
+use AlsoAsked\Api\Internal\ExcludesMeta;
 
 /**
  * The account the API key belongs to, as getAccount() returns it.
  *
- * Its debug form leaves out `email` and `name`.
+ * Its debug form leaves out `email` and `name`, and its serialised form leaves out `meta`.
  */
 final readonly class Account
 {
+    use ExcludesMeta;
+
     /**
      * @internal
      */
