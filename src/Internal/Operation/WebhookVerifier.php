@@ -24,6 +24,14 @@ final class WebhookVerifier
     /** The signature header and a webhook signing key are both 96 hexadecimal characters. */
     private const HEX96 = '/^[0-9a-fA-F]{96}$/D';
 
+    /** The message of a signature that doesn't match when the key is a signing key. */
+    private const MISMATCH = "The webhook signature doesn't match the body. The usual cause is a body that was parsed "
+        .'and serialised again: verify the raw request body.';
+
+    /** The message of a signature that doesn't match when the key doesn't look like a signing key. */
+    private const MISMATCH_WITH_API_KEY = "The webhook signature doesn't match the body, and the signing key doesn't "
+        .'look like a webhook signing key (96 hex characters); this looks like an API key.';
+
     private function __construct() {}
 
     /**
@@ -133,12 +141,10 @@ final class WebhookVerifier
             return;
         }
 
+        $keyIsSigningKey = \preg_match(self::HEX96, $signingKey) === 1;
+
         throw new WebhookVerificationException(
-            \preg_match(self::HEX96, $signingKey) === 1
-                ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and "
-                    .'serialised again: verify the raw request body.'
-                : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook "
-                    .'signing key (96 hex characters); this looks like an API key.',
+            $keyIsSigningKey ? self::MISMATCH : self::MISMATCH_WITH_API_KEY,
             WebhookVerificationReason::SignatureMismatch,
         );
     }
