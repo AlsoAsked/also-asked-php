@@ -2,7 +2,8 @@
 
 - Run all PHP and Composer commands through `ci/run.sh`, which runs them in the pinned PHP image with the repository at
   `/app`: `ci/run.sh composer check` (php-cs-fixer, PHPStan, locale drift, dependency checks, `composer audit` and
-  PHPUnit), then `mise run check` for the shared checks and the names check. Never use the host's `php` or `composer`.
+  PHPUnit), then `mise run check` for the shared checks, the names check and the conformance results (`mise run results`).
+  Never use the host's `php` or `composer`.
   `ci/run.sh 8.3 ...` picks another version, and `8.5-coverage` is the image with pcov.
 - The contract is `conformance/CONTRACT.md` (the submodule; never edit it). Public names must match
   `conformance/contract/names.json`; `mise run names` checks them. Anything outside the 2.13 surface is `@internal`.
