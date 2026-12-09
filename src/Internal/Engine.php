@@ -14,7 +14,6 @@ final readonly class Engine
     public function __construct(
         public Config $config,
         public Seams $seams,
-        public Deadlines $deadlines,
         public Resources $resources,
         public History $history,
         public SearchLifecycle $lifecycle,

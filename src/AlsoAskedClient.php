@@ -190,7 +190,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): SearchPage {
-        return $this->engine->history->page($page, $count, $this->engine->deadlines->seconds($deadline));
+        return $this->engine->history->page($page, $count, $deadline);
     }
 
     /**
@@ -315,8 +315,6 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): iterable {
-        $this->engine->deadlines->seconds($deadline);
-
         return $this->engine->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $deadline);
     }
 
