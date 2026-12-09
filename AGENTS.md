@@ -21,9 +21,12 @@
   strict rules, and two rules of ours in `tools/src/PHPStan/`: `DocSummaryRule` (a summary on every method
   of `src/Internal`, private ones too, and on a public type's public members) and `InternalMethodShapeRule` (at most
   five parameters, and no boolean that selects what a method does). Don't add a baseline or an ignore: change the code.
-- `src/Internal` layers, each depending only on those before it: `Time` (clock, deadlines, `CallBounds`), `Decode` (JSON
-  to models), `Http` (one exchange: `Response`, `ErrorBody`, `BodyReader`) with `Http\Transport` (the Guzzle, Symfony and
-  PSR-18 adapters), `Error` (`ErrorClassifier`, `Messages`, `ErrorFactory`), `Retry` (`Requester`, `Policy`, the `Call`
-  kinds, `AttemptLog`) and `Operation` (what each client method does: `SearchLifecycle`, `SearchRequest`,
-  `WebhookVerifier`). `Config`, `Defaults`, `Seams`, `Engine` and `ClientFactory` stay in the root; `Defaults` has to,
-  because the release tooling reads its version.
+- `src/Internal` layers: `Time` (clock, deadlines, `CallBounds`) reads nothing; `Decode` (JSON to models) reads only the
+  models; `Http` (one exchange: `Response`, `ErrorBody`, `BodyReader`) reads Time and Decode, and `Http\Transport` (the
+  Guzzle, Symfony and PSR-18 adapters) reads Http and Time; `Error` (`ErrorClassifier`, `Messages`, `ErrorFactory`) reads
+  Http, Decode and Time; `Retry` (`Requester`, `Policy`, the `Call` kinds, `AttemptLog`) reads those and Error, and with
+  `ClientFactory` is the only code that names a transport; `Operation` (what each client method does:
+  `SearchLifecycle`, `SearchRequest`, `WebhookVerifier`) may read every layer. `Config`, `Defaults`, `Seams`, `Engine`
+  and `ClientFactory` stay in the root: `Config` and `Seams` are read only by Retry, Operation and the wiring, and only
+  `ClientFactory` names `AlsoAskedClient`. `Defaults` has to stay in the root because the release tooling reads its
+  version. `tools/src/Architecture/Layering.php` holds these rules.

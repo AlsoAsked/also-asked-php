@@ -13,8 +13,17 @@ use PHPat\Test\PHPat;
 /**
  * The dependency rules of the SDK's namespaces, checked by PHPStan through phpat.
  *
- * Under `Internal` the direction is Time, then Decode, then Http, then Error, then Retry, then Operation: a layer
- * depends only on those before it. The transports are a part of Http that only Retry and the wiring may name.
+ * Under `Internal` the layers are Time, Decode, Http (with its Transport adapters), Error, Retry and Operation, and a
+ * layer depends only on layers named here:
+ *
+ * - Time depends on no other layer, and Decode only on the public models.
+ * - Http reads Time and Decode; the transports read Http and Time.
+ * - Error reads Http, Decode and Time, and Retry reads those and Error; only Retry and the wiring name a transport.
+ * - Operation may read every layer.
+ *
+ * `Config`, `Defaults` and `Seams` read Time only, and only Retry and Operation (and the wiring) may read `Config`
+ * or `Seams`. `ClientFactory` and `Engine` are the top: nothing below names them, and only `ClientFactory` names the
+ * public client facade.
  */
 final class Layering
 {
@@ -159,7 +168,50 @@ final class Layering
     }
 
     /**
-     * The configuration, the defaults and the seams sit below every layer but Time.
+     * Only the retries and the wiring name a transport: no other layer and no public class does.
+     */
+    #[TestRule]
+    public function transportsNamedOnlyByRetryAndWiring(): Rule
+    {
+        return PHPat::rule()
+            ->classes(Selector::AllOf(
+                Selector::inNamespace(self::ROOT),
+                Selector::NoneOf(
+                    self::within('Internal\Retry'),
+                    self::within('Internal\Http\Transport'),
+                    self::within('Tests'),
+                    Selector::classname(self::INTERNAL.'ClientFactory'),
+                ),
+            ))
+            ->shouldNot()->dependOn()
+            ->classes(self::within('Internal\Http\Transport'))
+            ->because('a transport is chosen by the wiring and used by the requester, and nothing else sends a request')
+        ;
+    }
+
+    /**
+     * Internal code never names the public facades, except the factory that builds the client.
+     */
+    #[TestRule]
+    public function internalNeverNamesPublicFacades(): Rule
+    {
+        return PHPat::rule()
+            ->classes(Selector::AllOf(
+                self::within('Internal'),
+                Selector::NoneOf(Selector::classname(self::INTERNAL.'ClientFactory')),
+            ))
+            ->shouldNot()->dependOn()
+            ->classes(
+                Selector::classname(self::ROOT.'AlsoAskedClient'),
+                Selector::classname(self::ROOT.'Webhooks'),
+                self::within('Testing'),
+            )
+            ->because('the internals sit below the public facades that call them')
+        ;
+    }
+
+    /**
+     * The configuration, the defaults and the seams read Time only.
      */
     #[TestRule]
     public function configurationKnowsOnlyTime(): Rule
