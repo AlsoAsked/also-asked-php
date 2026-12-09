@@ -59,7 +59,7 @@ final class ErrorClassificationTest extends TestCase
         self::assertFalse((new Response(502, [], '[1]'))->errorBody()->isObject());
         self::assertNull((new Response(502, [], '{"status":502}'))->errorBody()->type());
         self::assertTrue((new Response(502, [], '{"status":502}'))->errorBody()->hasNumericStatus());
-        self::assertFalse(ErrorBody::parse('{}', 'br')->isObject());
+        self::assertFalse((new Response(502, [], '{}', 0.0, 'br'))->errorBody()->isObject());
     }
 
     public function testTheTypeOfAnErrorBodyPicksItsClassAndItsRetryability(): void
@@ -95,6 +95,11 @@ final class ErrorClassificationTest extends TestCase
 
     public function testStatusesAreToldApart(): void
     {
+        self::assertTrue(ErrorClassifier::provesNoSearch(400, 'invalid_body'));
+        self::assertTrue(ErrorClassifier::provesNoSearch(422, 'idempotency_key_mismatch'));
+        self::assertFalse(ErrorClassifier::provesNoSearch(400, 'validation'));
+        self::assertFalse(ErrorClassifier::provesNoSearch(500, 'invalid_body'));
+        self::assertFalse(ErrorClassifier::provesNoSearch(402, null));
         self::assertTrue(Status::isSuccess(204));
         self::assertFalse(Status::isSuccess(300));
         self::assertTrue(Status::isRedirect(302));

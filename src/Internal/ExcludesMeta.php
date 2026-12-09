@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AlsoAsked\Api\Internal\Decode;
+namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\Model\ResponseMeta;
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal\Http;
 
+use AlsoAsked\Api\Internal\Decode\DecodeFailure;
+use AlsoAsked\Api\Internal\Decode\Json;
 use AlsoAsked\Api\Model\RateLimit;
 use AlsoAsked\Api\Model\ResponseMeta;
 
@@ -55,7 +57,21 @@ final class Response
      */
     public function errorBody(): ErrorBody
     {
-        return $this->errorBody ??= ErrorBody::parse($this->body, $this->unsupportedEncoding);
+        return $this->errorBody ??= ErrorBody::of($this);
+    }
+
+    /**
+     * The body parsed as JSON, which the SDK refuses when it came in a content encoding it can't decode.
+     *
+     * @throws DecodeFailure
+     */
+    public function json(): mixed
+    {
+        if ($this->unsupportedEncoding !== null) {
+            throw new DecodeFailure("no decoder handles Content-Encoding '{$this->unsupportedEncoding}'");
+        }
+
+        return Json::parse($this->body);
     }
 
     /**

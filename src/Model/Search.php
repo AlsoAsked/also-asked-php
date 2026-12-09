@@ -7,7 +7,7 @@ namespace AlsoAsked\Api\Model;
 use AlsoAsked\Api\Enum\LanguageValue;
 use AlsoAsked\Api\Enum\RegionValue;
 use AlsoAsked\Api\Enum\SearchStatusValue;
-use AlsoAsked\Api\Internal\Decode\ExcludesMeta;
+use AlsoAsked\Api\Internal\ExcludesMeta;
 
 /**
  * A search with its terms and results, as getSearch(), performSearch(), startSearch() and webhook events return it.

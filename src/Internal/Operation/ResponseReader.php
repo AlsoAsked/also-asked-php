@@ -95,7 +95,7 @@ final readonly class ResponseReader
     private function decode(Completed $done, \Closure $hydrate, ?string $key = null, ?string $resendKey = null): mixed
     {
         try {
-            return $hydrate(Json::parse($done->response->body, $done->response->unsupportedEncoding));
+            return $hydrate($done->response->json());
         } catch (DecodeFailure $failure) {
             throw $this->errors->decodeFailure(
                 $done->response,

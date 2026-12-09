@@ -8,7 +8,6 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
-use AlsoAsked\Api\Internal\Decode\Json;
 use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Error\CallFacts;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
@@ -322,7 +321,7 @@ final class Requester
         try {
             $done = $this->execute($read);
 
-            return SearchHydrator::isDeleted(Json::parse($done->response->body, $done->response->unsupportedEncoding));
+            return SearchHydrator::isDeleted($done->response->json());
         } catch (AlsoAskedException|DecodeFailure) {
             return false;
         }

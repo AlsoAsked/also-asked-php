@@ -48,6 +48,13 @@ final class ErrorClassifier
     /** The types whose requests may succeed on a retry whatever the status. */
     private const RETRYABLE_TYPES = ['rate_limit_exceeded', 'internal_server'];
 
+    /** The typed responses that prove no search exists under the key: the status, then the types of that status. */
+    private const PROVES_NO_SEARCH = [
+        400 => ['invalid_body'],
+        402 => ['insufficient_credits'],
+        422 => ['validation', 'idempotency_key_mismatch'],
+    ];
+
     private function __construct() {}
 
     /**
@@ -70,6 +77,15 @@ final class ErrorClassifier
             $type === 'validation' ? FieldErrorHydrator::hydrate($body->value('errors')) : [],
             $body->string('message'),
         );
+    }
+
+    /**
+     * Whether a typed error response proves that no search exists under the call's key, so that the call's outcome is
+     * known: a refusal of the request itself.
+     */
+    public static function provesNoSearch(int $status, ?string $type): bool
+    {
+        return \in_array($type, self::PROVES_NO_SEARCH[$status] ?? [], true);
     }
 
     /**

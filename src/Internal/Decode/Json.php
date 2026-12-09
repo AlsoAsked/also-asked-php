@@ -14,17 +14,12 @@ final class Json
     private function __construct() {}
 
     /**
-     * Parse a body as JSON, refusing what the SDK never decodes: an unsupported encoding, an empty body or an array.
-     *
-     * @param null|string $unsupportedEncoding the `Content-Encoding` the body arrived in when the SDK can't decode it
+     * Parse a body as JSON, refusing what the SDK never decodes: an empty body or an array.
      *
      * @throws DecodeFailure
      */
-    public static function parse(string $body, ?string $unsupportedEncoding = null): mixed
+    public static function parse(string $body): mixed
     {
-        if ($unsupportedEncoding !== null) {
-            throw new DecodeFailure("no decoder handles Content-Encoding '{$unsupportedEncoding}'");
-        }
         if ($body === '') {
             throw new DecodeFailure('empty body');
         }

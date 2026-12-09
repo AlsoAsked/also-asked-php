@@ -22,14 +22,12 @@ final readonly class ErrorBody
     private function __construct(private ?array $fields) {}
 
     /**
-     * Read a body: an empty, undecodable or non-object body gives no fields.
-     *
-     * @param null|string $unsupportedEncoding the `Content-Encoding` the body arrived in when the SDK can't decode it
+     * Read the body of a response: an empty, undecodable or non-object body gives no fields.
      */
-    public static function parse(string $body, ?string $unsupportedEncoding): self
+    public static function of(Response $response): self
     {
         try {
-            $decoded = Json::parse($body, $unsupportedEncoding);
+            $decoded = $response->json();
         } catch (DecodeFailure) {
             return new self(null);
         }
