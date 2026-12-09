@@ -22,6 +22,17 @@
   strict rules, and two rules of ours in `tools/src/PHPStan/`: `DocSummaryRule` (a summary on every method
   of `src/Internal`, private ones too, and on a public type's public members) and `InternalMethodShapeRule` (at most
   five parameters, and no boolean that selects what a method does). Don't add a baseline or an ignore: change the code.
+  The only ignores in `phpstan.neon.dist` (an unmatched one fails the run) are, by path: `tests/Conformance/*` (the
+  runner reads untyped scenario JSON: the shipmonk `arithmeticOnNonNumber`, `comparingNonComparableTypes`,
+  `forbiddenCast`, `stringInterpolationWithNull` and `unsafeArrayKey`, `publicPropertyNotReadonly` for its mutable test
+  doubles, and the offset, cast, unpacking, iteration, `return.type`, `assign.propertyType` and
+  `missingType.checkedException` complaints about decoded JSON); `tests/RunnerNegativeControlsTest.php` and
+  `tools/sandbox-smoke.php` (`publicPropertyNotReadonly`); `tests/ConformanceTest.php` and
+  `tests/ConformanceSocketTest.php` (`offsetAccess.notFound`, `argument.type`); `tests/run-conformance.php`
+  (`offsetAccess.notFound`, `argument.type`, `classConstant.internalClass`); `tests/AlsoAskedClientTest.php` (the two
+  deprecation identifiers for the version 1 client); `tests/*Test.php` (`missingType.checkedException`, as PHPUnit
+  fails a test on any exception); and `src/AlsoAskedClient.php` (`shipmonk.nonNormalizedType`, for the `@throws` of
+  `performSearch()` and `startSearch()` that names the exception carrying the resend key).
 - `src/Internal` layers: `Time` (clock, deadlines, `CallBounds`) reads nothing; `Decode` (JSON to models) reads only the
   models; `Http` (one exchange: `Response`, `ErrorBody`, `BodyReader`) reads Time and Decode, and `Http\Transport` (the
   Guzzle, Symfony and PSR-18 adapters) reads Http and Time; `Error` (`ErrorClassifier`, `Messages`, `ErrorFactory`) reads
