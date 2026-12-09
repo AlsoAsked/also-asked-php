@@ -47,31 +47,24 @@ final class AlsoAskedClient
      * ```
      *
      * @param string $apiKey the API key; never shown in messages or dumps
-     * @param null|Environment $environment an assertion: a key from the other environment is
-     *                                      a ConfigurationException; pass Sandbox in tests
-     * @param null|string $baseUrl the origin plus the version path, for example a
-     *                             mock server's; turns off the key-prefix check.
-     *                             https, or http to a loopback host only
-     * @param null|float|int $requestTimeout seconds per attempt; the default is 130 for a
-     *                                       synchronous performSearch() POST and 30 for the
-     *                                       rest
-     * @param int $maxRetries retries after no response, a 5xx or a 429; 0
-     *                        turns them off
-     * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a
-     *                                retry, in seconds; 0 raises at once. Under the
-     *                                defaults a call blocks up to about 2.5 minutes
-     *                                (4.2 for a one-term performSearch() POST); each
-     *                                method's doc gives its own. Each earlier attempt
-     *                                costs up to the larger of its requestTimeout plus
-     *                                the backoff cap and this wait plus 1 second, so 0
-     *                                leaves those times unchanged
+     * @param null|Environment $environment an assertion: a key from the other environment is a ConfigurationException;
+     *                                      pass Sandbox in tests
+     * @param null|string $baseUrl the origin plus the version path, for example a mock server's; turns off the
+     *                             key-prefix check. https, or http to a loopback host only
+     * @param null|float|int $requestTimeout seconds per attempt; the default is 130 for a synchronous performSearch()
+     *                                       POST and 30 for the rest
+     * @param int $maxRetries retries after no response, a 5xx or a 429; 0 turns them off
+     * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a retry, in seconds; 0 raises at once.
+     *                                Under the defaults a call blocks up to about 2.5 minutes (4.2 for a one-term
+     *                                performSearch() POST); each method's doc gives its own. Each earlier attempt costs
+     *                                up to the larger of its requestTimeout plus the backoff cap and this wait plus 1
+     *                                second, so 0 leaves those times unchanged
      * @param null|ClientInterface|HttpClientInterface $httpClient the transport: a PSR-18 client, or a Symfony
-     *                                                             HttpClientInterface. The SDK sets the URL,
-     *                                                             headers, timeouts and no-redirect for Guzzle and
-     *                                                             Symfony; another client owns its timeouts and
-     *                                                             redirects, and a client that follows redirects
-     *                                                             sends the `X-Api-Key` header to the new host:
-     *                                                             turn redirects off in it
+     *                                                             HttpClientInterface. The SDK sets the URL, headers,
+     *                                                             timeouts and no-redirect for Guzzle and Symfony;
+     *                                                             another client owns its timeouts and redirects, and a
+     *                                                             client that follows redirects sends the `X-Api-Key`
+     *                                                             header to the new host: turn redirects off in it
      * @param null|string $userAgentSuffix appended to the User-Agent after a space
      *
      * @throws ConfigurationException when the key, the environment or the base URL is invalid
@@ -304,8 +297,8 @@ final class AlsoAskedClient
      * }
      * ```
      *
-     * @param list<string>|string $terms the terms, in order; a string is one term. Send trimmed
-     *                                   terms: the API trims and merges equal ones
+     * @param list<string>|string $terms the terms, in order; a string is one term. Send trimmed terms: the API trims
+     *                                   and merges equal ones
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|float|int $waitTimeout seconds for the whole call, polls included; default 1200
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
@@ -344,8 +337,8 @@ final class AlsoAskedClient
      * echo $search->id, "\n";
      * ```
      *
-     * @param list<string>|string $terms the terms, in order; a string is one term. Send trimmed
-     *                                   terms: the API trims and merges equal ones
+     * @param list<string>|string $terms the terms, in order; a string is one term. Send trimmed terms: the API trims
+     *                                   and merges equal ones
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
      *

@@ -47,8 +47,7 @@ final class ClientFactory
      *
      * The public constructor takes neither a transport nor seams on purpose, so that no caller can swap them. The
      * client is therefore made without its constructor and its engine is set through a closure bound to its class; this
-     * is
-     * the only place that does it, which keeps the SDK's public surface free of a test-only way in.
+     * is the only place that does it, which keeps the SDK's public surface free of a test-only way in.
      */
     public static function create(Config $config, Transport $transport, Seams $seams): AlsoAskedClient
     {

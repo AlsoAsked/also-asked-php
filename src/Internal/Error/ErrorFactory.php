@@ -25,8 +25,7 @@ use AlsoAsked\Api\Model\ResponseMeta;
  * Builds the SDK's errors from responses and failed attempts.
  *
  * It classifies nothing and words nothing: ErrorClassifier decides what a response is, Messages words it, and this
- * class
- * puts the two with the call's IDs into the exception.
+ * class puts the two with the call's IDs into the exception.
  *
  * @internal
  */
