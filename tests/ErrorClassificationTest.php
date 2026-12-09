@@ -20,6 +20,7 @@ use AlsoAsked\Api\Internal\Http\Headers;
 use AlsoAsked\Api\Internal\Http\MetaCopy;
 use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Internal\Http\Status;
+use AlsoAsked\Api\Model\RateLimit;
 use AlsoAsked\Api\Model\ResponseMeta;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -191,17 +192,29 @@ final class ErrorClassificationTest extends TestCase
 
     public function testMetadataCopiesChangeOnlyTheirOwnFields(): void
     {
-        $meta = new ResponseMeta('req', null, 5, null, 'k-1', true);
+        $values = [
+            'requestId' => 'req',
+            'rayId' => 'ray-0',
+            'credits' => 5,
+            'rateLimit' => new RateLimit(10, 4, new \DateTimeImmutable('2030-01-01T00:00:00Z')),
+            'idempotencyKey' => 'k-1',
+            'replayed' => true,
+        ];
+        $parameters = \array_map(
+            static fn (\ReflectionParameter $parameter): string => $parameter->getName(),
+            (new \ReflectionMethod(ResponseMeta::class, '__construct'))->getParameters(),
+        );
+        self::assertEqualsCanonicalizing($parameters, \array_keys($values), 'a ResponseMeta field has no value here');
+        $meta = new ResponseMeta(...$values);
 
-        $withRay = MetaCopy::withRayId($meta, 'ray');
-        self::assertSame('ray', $withRay->rayId);
-        self::assertSame('req', $withRay->requestId);
-        self::assertTrue($withRay->replayed);
-
-        $keyed = MetaCopy::withKey($meta, 'k-2', false);
-        self::assertSame('k-2', $keyed->idempotencyKey);
-        self::assertFalse($keyed->replayed);
-        self::assertSame(5, $keyed->credits);
+        self::assertSame(
+            \array_replace($values, ['rayId' => 'ray-1']),
+            \get_object_vars(MetaCopy::withRayId($meta, 'ray-1')),
+        );
+        self::assertSame(
+            \array_replace($values, ['idempotencyKey' => 'k-2', 'replayed' => false]),
+            \get_object_vars(MetaCopy::withKey($meta, 'k-2', false)),
+        );
     }
 
     public function testHeadersAreFoundByNameInPairsAndInMaps(): void
