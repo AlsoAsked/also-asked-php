@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Exception;
 
-use AlsoAsked\Api\Internal\ErrorContext;
+use AlsoAsked\Api\Internal\Error\ErrorContext;
 
 /**
  * No response arrived after the retries (connect failure, reset or TLS error), or a successful body was cut off.

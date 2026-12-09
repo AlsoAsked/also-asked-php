@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
-use AlsoAsked\Api\Internal\BodyFailure;
-use AlsoAsked\Api\Internal\BodyStream;
+use AlsoAsked\Api\Internal\Http\BodyFailure;
+use AlsoAsked\Api\Internal\Http\BodyStream;
 
 /**
  * A scripted body: its chunks, then a failure when the script cuts the body off.

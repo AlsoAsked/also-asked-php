@@ -5,6 +5,14 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Internal\Error\ErrorFactory;
+use AlsoAsked\Api\Internal\Http\Transport\Transport;
+use AlsoAsked\Api\Internal\Operation\History;
+use AlsoAsked\Api\Internal\Operation\Resources;
+use AlsoAsked\Api\Internal\Operation\ResponseReader;
+use AlsoAsked\Api\Internal\Operation\SearchLifecycle;
+use AlsoAsked\Api\Internal\Retry\Requester;
+use AlsoAsked\Api\Internal\Time\Deadlines;
 
 /**
  * Builds the parts of a client, and a client over a given transport and seams for the SDK's own tests and runner.

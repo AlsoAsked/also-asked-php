@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal;
 
+use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
+
 /**
  * The internal seams of a client: clock, randomness, key generation and the body inactivity limit.
  *

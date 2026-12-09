@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
-use AlsoAsked\Api\Internal\Clock;
+use AlsoAsked\Api\Internal\Time\Clock;
 
 /**
  * Virtual time for the conformance runner: sleeping advances the clock and never blocks. A scheduled cancellation

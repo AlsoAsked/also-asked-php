@@ -12,7 +12,7 @@ use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\ValidationException;
 use AlsoAsked\Api\Exception\WebhookBodyTooLargeException;
 use AlsoAsked\Api\Exception\WebhookVerificationException;
-use AlsoAsked\Api\Internal\ErrorContext;
+use AlsoAsked\Api\Internal\Error\ErrorContext;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\Model\FieldError;
 use AlsoAsked\Api\Model\RateLimit;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Testing;
 
-use AlsoAsked\Api\Internal\WebhookVerifier;
+use AlsoAsked\Api\Internal\Operation\WebhookVerifier;
 
 /**
  * Signs webhook bodies for tests of your own webhook handler. Never use it outside tests.

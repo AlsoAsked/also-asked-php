@@ -9,7 +9,7 @@ use AlsoAsked\Api\Enum\WebhookVerificationReason;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\WebhookMalformedBodyException;
 use AlsoAsked\Api\Exception\WebhookVerificationException;
-use AlsoAsked\Api\Internal\WebhookVerifier;
+use AlsoAsked\Api\Internal\Operation\WebhookVerifier;
 use AlsoAsked\Api\Testing\WebhookSigner;
 use AlsoAsked\Api\Webhooks;
 use PHPUnit\Framework\Attributes\CoversClass;

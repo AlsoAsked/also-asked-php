@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Exception;
 
-use AlsoAsked\Api\Internal\ErrorContext;
+use AlsoAsked\Api\Internal\Error\ErrorContext;
 
 /**
  * The rate limit was reached (`rate_limit_exceeded`, or any 429) and the wait was longer than maxRetryWait.
