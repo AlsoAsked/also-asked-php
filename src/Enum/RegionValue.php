@@ -9,6 +9,8 @@ namespace AlsoAsked\Api\Enum;
  *
  * Compare with `is(Region::...)` or `->case`, never with `===` against a Region case. A match on `->case` needs a
  * default arm, because the API can add values.
+ *
+ * @api
  */
 final readonly class RegionValue
 {

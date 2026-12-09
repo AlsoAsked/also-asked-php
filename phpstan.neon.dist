@@ -57,9 +57,6 @@ parameters:
                 - src/Internal/Config.php
                 - tests/*
                 - tools/*
-    # The public API is used by callers, not by the SDK, so dead code is only looked for in src/Internal.
-    shipmonkDeadCode:
-        usageExcluders: {}
     shipmonkRules:
         # Both are about checked exceptions in closures and generators, which PHPStan's own checked-exception rules
         # already cover, and the SDK throws from a Guzzle progress callback and from iterateSearches() on purpose.
@@ -83,37 +80,24 @@ parameters:
     bootstrapFiles:
         - vendor/autoload.php
     ignoreErrors:
-        # Dead code is looked for in src/Internal only: the rest of src/ is the public API, which callers use.
-        -
-            identifiers:
-                - shipmonk.deadMethod
-                - shipmonk.deadProperty.neverRead
-                - shipmonk.deadConstant
-                - shipmonk.deadEnumCase
-            paths:
-                - src/*.php
-                - src/Enum/*
-                - src/Exception/*
-                - src/Model/*
-                - src/Testing/*
-            reportUnmatched: false
-        # The shipmonk rules hold the SDK itself; the test runner and the tools read untyped JSON and fixtures.
+        # The conformance runner reads scenario files, which are untyped JSON: PHPStan can't type the keys, the numbers
+        # and the strings it reads, and its fixtures keep mutable state.
         -
             identifiers:
                 - shipmonk.arithmeticOnNonNumber
                 - shipmonk.comparingNonComparableTypes
-                - shipmonk.deadConstant
-                - shipmonk.deadMethod
-                - shipmonk.deadProperty.neverRead
                 - shipmonk.forbiddenCast
-                - shipmonk.publicPropertyNotReadonly
                 - shipmonk.stringInterpolationWithNull
                 - shipmonk.unsafeArrayKey
-                - shipmonk.unusedParameter
             paths:
-                - tests/*
-                - tools/*
-            reportUnmatched: false
+                - tests/Conformance/*
+        # Test doubles and the smoke test's records are mutable on purpose: they collect what happened.
+        -
+            identifier: shipmonk.publicPropertyNotReadonly
+            paths:
+                - tests/Conformance/*
+                - tests/RunnerNegativeControlsTest.php
+                - tools/sandbox-smoke.php
         # The first `@throws` of performSearch() and startSearch() names the exception that carries the resend key.
         -
             identifier: shipmonk.nonNormalizedType

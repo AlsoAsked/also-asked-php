@@ -10,6 +10,8 @@ namespace AlsoAsked\Api\Enum;
  * Compare with `is(QueryStatus::...)` or `->case`, never with `===` against a QueryStatus case. A match on `->case`
  * needs a
  * default arm, because the API can add values.
+ *
+ * @api
  */
 final readonly class QueryStatusValue
 {

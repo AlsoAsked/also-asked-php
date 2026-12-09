@@ -12,9 +12,6 @@ use AlsoAsked\Api\Internal\Time\Clock;
  */
 final class VirtualClock implements Clock
 {
-    /** @var list<float> */
-    public array $sleeps = [];
-
     public ?float $cancelAt = null;
 
     private float $mono = 0.0;
@@ -37,7 +34,6 @@ final class VirtualClock implements Clock
     public function sleep(float $seconds): void
     {
         $seconds = \max(0.0, $seconds);
-        $this->sleeps[] = $seconds;
         if ($this->cancelAt !== null && $this->mono < $this->cancelAt && $this->cancelAt <= $this->mono + $seconds) {
             $elapsed = $this->cancelAt - $this->mono;
             $this->wall += $elapsed;

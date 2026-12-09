@@ -9,6 +9,8 @@ namespace AlsoAsked\Api\Enum;
  *
  * Compare with `is(Language::...)` or `->case`, never with `===` against a Language case. A match on `->case` needs a
  * default arm, because the API can add values.
+ *
+ * @api
  */
 final readonly class LanguageValue
 {

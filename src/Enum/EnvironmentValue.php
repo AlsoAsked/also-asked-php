@@ -10,6 +10,8 @@ namespace AlsoAsked\Api\Enum;
  * Compare with `is(Environment::...)` or `->case`, never with `===` against a Environment case. A match on `->case`
  * needs a
  * default arm, because the API can add values.
+ *
+ * @api
  */
 final readonly class EnvironmentValue
 {

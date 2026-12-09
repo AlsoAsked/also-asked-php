@@ -51,11 +51,6 @@ final class MockServer
         }
     }
 
-    public function port(): int
-    {
-        return $this->port;
-    }
-
     /**
      * @param array<string, mixed> $session
      *
