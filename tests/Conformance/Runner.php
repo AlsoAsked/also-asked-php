@@ -444,7 +444,7 @@ final class Runner
             }
         }
 
-        return Normaliser::value(WebhookVerifier::verify((string) \base64_decode($vector['body']['base64'], true), $headers, self::vectorKey($vector), (int) $vector['now']));
+        return Normaliser::value(WebhookVerifier::verify((string) \base64_decode($vector['body']['base64'], true), $headers, self::vectorKey($vector), (float) $vector['now']));
     }
 
     /**
