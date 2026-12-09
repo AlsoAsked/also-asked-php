@@ -69,7 +69,7 @@ final class TransportFactory
         }
 
         throw new ConfigurationException(
-            'No HTTP client is installed. Run `composer require guzzlehttp/guzzle` (or `composer require symfony/http-client nyholm/psr7`), or pass httpClient.',
+            'No HTTP client is installed. Run `composer require guzzlehttp/guzzle` (or `composer require symfony/http-client`), or pass httpClient.',
         );
     }
 

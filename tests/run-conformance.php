@@ -87,6 +87,11 @@ if (\is_string($output)) {
 }
 
 \fwrite(STDOUT, \count($results).' results, '.\count($unexpected)." unexpected\n");
+foreach ($results as $key => $result) {
+    if (isset($result['note'])) {
+        \fwrite(STDOUT, "{$key}: {$result['note']}\n");
+    }
+}
 foreach ($unexpected as $key => $reason) {
     \fwrite(STDOUT, "{$key}: {$reason}\n");
 }
