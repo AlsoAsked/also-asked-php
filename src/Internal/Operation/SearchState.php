@@ -77,12 +77,6 @@ final class SearchState implements SearchLedger
     }
 
     #[\Override]
-    public function conflictBudgetExhausted(): bool
-    {
-        return $this->conflictBudgetExhausted;
-    }
-
-    #[\Override]
     public function markAmbiguous(): void
     {
         $this->ambiguous = true;

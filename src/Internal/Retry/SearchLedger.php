@@ -32,11 +32,6 @@ interface SearchLedger
     public function ambiguous(): bool;
 
     /**
-     * Whether a call gave up waiting for another request to release the key.
-     */
-    public function conflictBudgetExhausted(): bool;
-
-    /**
      * The search as the last call saw it, or null before any call did.
      */
     public function lastSearch(): ?Search;
