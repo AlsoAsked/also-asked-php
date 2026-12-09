@@ -41,9 +41,11 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
     the shared-file drift check) and `composer check` on PHP 8.5, through mise tasks that run the same way locally;
   - PHP 8.3 to 8.6 on the lowest and highest dependencies, with every conformance scenario in process and through the
     mock server on Guzzle (curl and stream), Symfony HttpClient (curl and native) and a Symfony client wrapped as
-    `Psr18Client`, each with the client a scenario names injected through the constructor's own transport choice, and
-    six scenarios that count `GET` requests reported not applicable on Symfony's curl client, which resends a `GET`
-    itself;
+    `Psr18Client`, each with the client a scenario names injected through the constructor's own transport choice. Some
+    scenarios are reported not applicable, each with its reason: six that count `GET` requests after a reset, on
+    Symfony's curl client and on the `Psr18Client` over it, which resend a `GET`; `wire/injected-client-timeouts`
+    where the client owns its timeouts (`Psr18Client`) or has no header-phase limit (an injected Guzzle 7 client); and,
+    on the `Psr18Client` stack, every scenario that injects no client;
   - the results gate: `mise run results` merges the in-process and socket passes and checks every scenario with
     `check_results.py` against the committed, empty `conformance-skips.json`;
   - a coverage floor of 90 % of `src/` and 100 % of the exception, webhook, retry, error and body files, over the
@@ -69,8 +71,8 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 ### Changed
 
 - `composer.json` requires PHP 8.3 (version 1 said 7.4), ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7
-  interfaces only, suggests Guzzle or Symfony HttpClient, and has no `version` field. `nyholm/psr7` is suggested only
-  for a Symfony client wrapped as `Psr18Client`.
+  interfaces only, and suggests Guzzle, or Symfony HttpClient with `nyholm/psr7`. It has no `version` field. The README
+  says `nyholm/psr7` is needed only to wrap a Symfony client as `Psr18Client`.
 - The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.4`, with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
