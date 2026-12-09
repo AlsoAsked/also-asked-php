@@ -5,20 +5,22 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Operation;
 
 use AlsoAsked\Api\Internal\Error\RequestIdentity;
+use AlsoAsked\Api\Internal\Error\UnknownOutcome;
 use AlsoAsked\Api\Internal\Retry\Completed;
-use AlsoAsked\Api\Internal\Retry\SearchContext;
+use AlsoAsked\Api\Internal\Retry\SearchLedger;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\SearchInputs;
 
 /**
- * The state of one search call, from its POST to the complete search.
+ * The state of one search call, from its POST to the complete search, and the ledger its attempts write to.
  *
- * Only `SearchLifecycle` writes it, from what each call returns; the calls themselves read a `SearchContext` snapshot.
+ * The attempts write what outlives them through the ledger methods as they happen, and `SearchLifecycle` writes the
+ * rest from what each call returns. It is the only copy of these facts.
  *
  * @internal
  */
-final class SearchState
+final class SearchState implements SearchLedger
 {
     private bool $ambiguous = false;
     private bool $conflictBudgetExhausted = false;
@@ -34,7 +36,7 @@ final class SearchState
      * @param bool $asyncFirst whether the first POST is sent with `async: true`
      */
     private function __construct(
-        public readonly ?string $idempotencyKey,
+        private readonly ?string $idempotencyKey,
         private readonly SearchInputs $inputs,
         private readonly \DateTimeImmutable $firstSentAt,
         private readonly bool $asyncFirst,
@@ -56,30 +58,62 @@ final class SearchState
         return new self(null, new SearchInputs([], null), $now, false);
     }
 
-    /**
-     * The snapshot the next call starts from.
-     */
-    public function context(): SearchContext
+    #[\Override]
+    public function idempotencyKey(): ?string
     {
-        return new SearchContext(
+        return $this->idempotencyKey;
+    }
+
+    #[\Override]
+    public function asyncFirst(): bool
+    {
+        return $this->asyncFirst;
+    }
+
+    #[\Override]
+    public function ambiguous(): bool
+    {
+        return $this->ambiguous;
+    }
+
+    #[\Override]
+    public function conflictBudgetExhausted(): bool
+    {
+        return $this->conflictBudgetExhausted;
+    }
+
+    #[\Override]
+    public function markAmbiguous(): void
+    {
+        $this->ambiguous = true;
+    }
+
+    #[\Override]
+    public function exhaustConflictBudget(): void
+    {
+        $this->conflictBudgetExhausted = true;
+    }
+
+    #[\Override]
+    public function unknownOutcome(): ?UnknownOutcome
+    {
+        if (!$this->ambiguous || $this->idempotencyKey === null) {
+            return null;
+        }
+
+        return new UnknownOutcome(
             $this->idempotencyKey,
             $this->inputs,
             $this->firstSentAt,
-            $this->asyncFirst,
-            $this->ambiguous,
             $this->conflictBudgetExhausted,
-            $this->lastSearch,
-            $this->lastMeta,
         );
     }
 
     /**
-     * Keep what a finished call left behind.
+     * Keep who sent the last call that finished.
      */
     public function record(Completed $done): void
     {
-        $this->ambiguous = $done->ambiguous;
-        $this->conflictBudgetExhausted = $done->conflictBudgetExhausted;
         $this->lastIdentity = $done->identity;
     }
 
@@ -109,17 +143,13 @@ final class SearchState
         return $this->replayed;
     }
 
-    /**
-     * The search as the last call saw it, or null before any call did.
-     */
+    #[\Override]
     public function lastSearch(): ?Search
     {
         return $this->lastSearch;
     }
 
-    /**
-     * The metadata of the last poll, or null before any poll.
-     */
+    #[\Override]
     public function lastMeta(): ?ResponseMeta
     {
         return $this->lastMeta;

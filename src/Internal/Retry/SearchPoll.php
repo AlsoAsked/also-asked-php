@@ -14,13 +14,13 @@ use AlsoAsked\Api\Internal\Time\CallBounds;
 final readonly class SearchPoll extends BaseCall
 {
     /**
-     * A poll of the search with this ID, which belongs to the call that holds the context.
+     * A poll of the search with this ID, whose facts the ledger keeps.
      */
     public function __construct(
         private string $pollId,
         Limits $limits,
         CallBounds $bounds,
-        private SearchContext $context,
+        private SearchLedger $ledger,
     ) {
         parent::__construct('GET', "/search/{$pollId}", "/search/{$pollId}", $limits, $bounds);
     }
@@ -28,13 +28,13 @@ final readonly class SearchPoll extends BaseCall
     #[\Override]
     public function idempotencyKey(): ?string
     {
-        return $this->context->idempotencyKey;
+        return $this->ledger->idempotencyKey();
     }
 
     #[\Override]
-    public function search(): SearchContext
+    public function search(): SearchLedger
     {
-        return $this->context;
+        return $this->ledger;
     }
 
     #[\Override]

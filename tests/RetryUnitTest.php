@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Tests;
 
 use AlsoAsked\Api\Internal\Http\Response;
+use AlsoAsked\Api\Internal\Operation\SearchState;
 use AlsoAsked\Api\Internal\Retry\Action;
 use AlsoAsked\Api\Internal\Retry\ActionKind;
 use AlsoAsked\Api\Internal\Retry\AttemptLog;
@@ -13,7 +14,7 @@ use AlsoAsked\Api\Internal\Retry\DeleteCall;
 use AlsoAsked\Api\Internal\Retry\GetCall;
 use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Policy;
-use AlsoAsked\Api\Internal\Retry\SearchContext;
+use AlsoAsked\Api\Internal\Retry\SearchLedger;
 use AlsoAsked\Api\Internal\Retry\SearchPoll;
 use AlsoAsked\Api\Internal\Retry\SearchPost;
 use AlsoAsked\Api\Internal\Retry\Sent;
@@ -166,9 +167,11 @@ final class RetryUnitTest extends TestCase
         $log->rateLimitFailure();
         self::assertFalse($log->lastFailureRetryable());
         self::assertTrue($log->ambiguous());
+        self::assertTrue($post->search()->ambiguous());
         self::assertTrue($log->sendsAsync());
-        self::assertFalse($log->conflictBudgetExhausted());
+        self::assertFalse($post->search()->conflictBudgetExhausted());
         $log->exhaustConflictBudget();
+        self::assertTrue($post->search()->conflictBudgetExhausted());
         $unknown = $log->unknownOutcome();
         self::assertNotNull($unknown);
         self::assertSame('k', $unknown->key);
@@ -245,13 +248,17 @@ final class RetryUnitTest extends TestCase
         self::assertGreaterThanOrEqual($before + 0.009, $clock->monotonic());
     }
 
-    private function context(?string $key): SearchContext
+    private function context(?string $key): SearchLedger
     {
         return self::contextOf($key);
     }
 
-    private static function contextOf(?string $key): SearchContext
+    private static function contextOf(?string $key): SearchLedger
     {
-        return new SearchContext($key, new SearchInputs(['a'], null), new \DateTimeImmutable('@1796126400'), false, false, false, null, null);
+        $now = new \DateTimeImmutable('@1796126400');
+
+        return $key === null
+            ? SearchState::waiting($now)
+            : SearchState::posting($key, new SearchInputs(['a'], null), $now, false);
     }
 }

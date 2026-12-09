@@ -13,6 +13,7 @@ use AlsoAsked\Api\Internal\Decode\SearchPageHydrator;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
 use AlsoAsked\Api\Internal\Http\MetaCopy;
 use AlsoAsked\Api\Internal\Retry\Completed;
+use AlsoAsked\Api\Internal\Retry\SearchLedger;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\Model\SearchPage;
@@ -66,7 +67,7 @@ final readonly class ResponseReader
      *
      * @throws AlsoAskedException
      */
-    public function started(Completed $done, string $key): Search
+    public function started(Completed $done, string $key, SearchLedger $ledger): Search
     {
         $replayed = $done->response->header('Idempotent-Replayed') === 'true';
         $meta = MetaCopy::withKey($done->meta, $key, $replayed);
@@ -75,7 +76,7 @@ final readonly class ResponseReader
             $done,
             static fn (mixed $wire): Search => SearchHydrator::hydrate($wire, $meta),
             $key,
-            $done->ambiguous ? $key : null,
+            $ledger->ambiguous() ? $key : null,
         );
     }
 

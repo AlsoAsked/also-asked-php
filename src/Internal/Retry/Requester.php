@@ -122,8 +122,6 @@ final class Requester
             $response->meta($log->call()->idempotencyKey()),
             $log->identity(),
             $log->attempts(),
-            $log->ambiguous(),
-            $log->conflictBudgetExhausted(),
         );
     }
 
@@ -362,7 +360,7 @@ final class Requester
                 $searchId,
                 new WaitFacts(
                     $call->idempotencyKey(),
-                    $call->search()?->lastSearch,
+                    $call->search()?->lastSearch(),
                     $identity,
                     $meta,
                     $retryAfter,

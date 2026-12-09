@@ -48,7 +48,7 @@ interface Call
     /**
      * What the call knows of the search it belongs to, or null when it belongs to none.
      */
-    public function search(): ?SearchContext;
+    public function search(): ?SearchLedger;
 
     /**
      * The search the call polls, or null when it polls none.

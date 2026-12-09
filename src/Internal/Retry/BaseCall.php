@@ -59,7 +59,7 @@ abstract readonly class BaseCall implements Call
     }
 
     #[\Override]
-    public function search(): ?SearchContext
+    public function search(): ?SearchLedger
     {
         return null;
     }
