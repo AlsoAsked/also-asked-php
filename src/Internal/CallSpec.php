@@ -12,7 +12,7 @@ namespace AlsoAsked\Api\Internal;
 final readonly class CallSpec
 {
     /**
-     * @param null|array<string, mixed>  $body
+     * @param null|array<string, mixed> $body
      * @param null|\Closure(float): bool $asyncDecider decides whether an attempt sends `async: true`, given its time limit
      */
     private function __construct(
@@ -52,7 +52,7 @@ final readonly class CallSpec
     /**
      * The `POST /search` of a search call.
      *
-     * @param array<string, mixed>  $body
+     * @param array<string, mixed> $body
      * @param \Closure(float): bool $asyncDecider
      */
     public static function post(

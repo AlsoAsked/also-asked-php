@@ -16,7 +16,7 @@ final readonly class Classification
 {
     /**
      * @param class-string<ApiException> $class
-     * @param list<FieldError>           $fieldErrors
+     * @param list<FieldError> $fieldErrors
      */
     public function __construct(
         public string $class,

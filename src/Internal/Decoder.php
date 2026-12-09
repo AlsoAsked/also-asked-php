@@ -469,7 +469,7 @@ final class Decoder
 
     /**
      * @param list<array<array-key, mixed>> $results
-     * @param list<int>                     $parent
+     * @param list<int> $parent
      *
      * @return list<array<array-key, mixed>>
      */

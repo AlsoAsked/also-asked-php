@@ -539,7 +539,7 @@ final class Runner
 
     /**
      * @param array<array-key, mixed> $value
-     * @param array<string, mixed>    $steps
+     * @param array<string, mixed> $steps
      *
      * @return array<array-key, mixed>
      */
