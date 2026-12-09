@@ -25,6 +25,18 @@ final class Webhooks
      * `$request->headers->all()`, with PSR-7 `(string) $request->getBody()` and `$request->getHeaders()`. Call it inside
      * the request handler, then queue the event or its search ID, never the raw request.
      *
+     * ```php
+     * use AlsoAsked\Api\Exception\WebhookVerificationException;
+     * use AlsoAsked\Api\Webhooks;
+     *
+     * try {
+     *     $event = Webhooks::verify($request->getContent(), $request->headers->all(), $signingKey);
+     * } catch (WebhookVerificationException) {
+     *     return new Response('', 401);
+     * }
+     * echo $event->search->id, "\n";
+     * ```
+     *
      * @param string                               $rawBody    the request body, byte for byte
      * @param array<null|list<null|string>|string> $headers    the request headers; names match in any case
      * @param string                               $signingKey the webhook signing key, for example from

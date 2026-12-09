@@ -39,6 +39,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
   except `deadline`, and the README says so.
 - The README, `llms.txt` and `UPGRADE.md`, with the example regions of plan section 2.17 copied from CI-run examples.
+  Every public client method, `Webhooks::verify()`, `Testing\WebhookSigner` and `Search::resultsDepthFirst()` has a code
+  example in its doc comment, and the client's doc comments give the worst-case blocking times under the defaults and
+  warn that an injected client that follows redirects sends the API key to the new host.
   The README's Network section says how each client picks up a proxy and a CA store (every client uses
   `HTTPS_PROXY`), which limits each client enforces, and that Symfony's curl client can send up to 9 requests for one
   call.
