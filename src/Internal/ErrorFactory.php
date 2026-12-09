@@ -33,8 +33,8 @@ use AlsoAsked\Api\Model\Search;
  */
 final class ErrorFactory
 {
-    /** Only these typed responses prove that no search exists under the key. */
-    private const PROVES_NO_SEARCH = ['invalid_body', 'insufficient_credits', 'validation', 'idempotency_key_mismatch'];
+    /** Only these typed responses prove that no search exists under the key: the status, then the types of that status. */
+    private const PROVES_NO_SEARCH = [400 => ['invalid_body'], 402 => ['insufficient_credits'], 422 => ['validation', 'idempotency_key_mismatch']];
 
     public function __construct(private readonly Clock $clock) {}
 
@@ -92,7 +92,7 @@ final class ErrorFactory
         $context = $this->context($meta, $identity, $log->attemptNumber, $spec->idempotencyKey, $retryAfter, $spec->searchId);
         $error = $this->make($classified, $message, $response->status, $bodyType, $context, $spec->resumePage, $bodyType === null ? $response : null);
         $key = $log->ambiguousKey();
-        if ($search !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)) {
+        if ($search !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH[$response->status] ?? [], true)) {
             return $this->outcomeUnknown($log, $search, $key, $identity, $meta, $retryAfter, $error);
         }
 

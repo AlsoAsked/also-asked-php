@@ -27,7 +27,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
     redirects, per-request timeouts and the limits the README's Network section lists.
 - Input checks before anything is sent: a term, language or region that isn't valid UTF-8 raises
   `InvalidArgumentException` naming it. The `deadline` of `iterateSearches()` bounds each page request, and a point in
-  time bounds the whole walk.
+  time bounds the whole walk. A failed keyed `POST /search` counts as proof that no search exists only for a typed
+  400 `invalid_body`, 402 `insufficient_credits` or 422 response; a typed body on another status ends in
+  `SearchOutcomeUnknownException` after an ambiguous attempt.
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
   connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
   except `deadline`, and the README says so.
@@ -75,7 +77,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - `composer.json` requires PHP 8.3 (version 1 said 7.4), ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7
   interfaces only, and suggests Guzzle, or Symfony HttpClient with `nyholm/psr7`. It has no `version` field. The README
   says `nyholm/psr7` is needed only to wrap a Symfony client as `Psr18Client`.
-- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.4`, with its shared
+- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.5`, with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
 

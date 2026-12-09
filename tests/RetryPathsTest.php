@@ -207,6 +207,40 @@ final class RetryPathsTest extends TestCase
         $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'), deadline: 1);
     }
 
+    public function testATypedBodyOnTheWrongStatusDoesNotProveThatNoSearchExists(): void
+    {
+        $calls = 0;
+        $client = $this->client(static function () use (&$calls): Reply {
+            if (++$calls === 1) {
+                throw new TransportFailure('reset');
+            }
+
+            return self::reply(503, [['Content-Type', 'application/json']], '{"status":"invalid_body"}');
+        }, maxRetries: 1);
+
+        $this->expectException(SearchOutcomeUnknownException::class);
+        $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+    }
+
+    public function testATypedInvalidBodyOnItsOwnStatusProvesThatNoSearchExists(): void
+    {
+        $calls = 0;
+        $client = $this->client(static function () use (&$calls): Reply {
+            if (++$calls === 1) {
+                throw new TransportFailure('reset');
+            }
+
+            return self::reply(400, [['Content-Type', 'application/json']], '{"status":"invalid_body"}');
+        }, maxRetries: 1);
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('A 400 is an error');
+        } catch (ApiException $error) {
+            self::assertNotInstanceOf(SearchOutcomeUnknownException::class, $error);
+        }
+    }
+
     public function testAConflictAnsweredAfterItsBudgetEndsInOutcomeUnknown(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
