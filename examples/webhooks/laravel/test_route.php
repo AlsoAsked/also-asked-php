@@ -11,8 +11,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 
-// Tests the README route in process with signed bodies. Laravel turns CSRF off in tests, so the delivery of the mock
-// server to a running app (run_webhooks.php) is what catches a missing exemption.
+// Tests the README route in process with signed bodies. This harness calls the kernel directly and the route sits in
+// the `api` group, which has no CSRF middleware, so it can't show a missing CSRF exemption on a route in the `web`
+// group; the delivery of the mock server to a running app (run_webhooks.php) tests the route over HTTP.
 $signingKey = str_repeat('0', 96);
 foreach (['APP_ENV' => 'local', 'APP_KEY' => 'base64:'.base64_encode(str_repeat('k', 32)), 'CACHE_STORE' => 'array', 'LOG_CHANNEL' => 'null', 'ALSOASKED_WEBHOOK_SIGNING_KEY' => $signingKey] as $name => $value) {
     putenv("{$name}={$value}");
