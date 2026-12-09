@@ -65,8 +65,8 @@ final class AlsoAskedClient
         ?Environment $environment = null,
         ?string $baseUrl = null,
         float|int|null $requestTimeout = null,
-        int $maxRetries = 2,
-        float|int $maxRetryWait = 60,
+        int $maxRetries = Defaults::MAX_RETRIES,
+        float|int $maxRetryWait = Defaults::MAX_RETRY_WAIT,
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ) {
@@ -123,8 +123,8 @@ final class AlsoAskedClient
         ?Environment $environment = null,
         ?string $baseUrl = null,
         float|int|null $requestTimeout = null,
-        int $maxRetries = 2,
-        float|int $maxRetryWait = 60,
+        int $maxRetries = Defaults::MAX_RETRIES,
+        float|int $maxRetryWait = Defaults::MAX_RETRY_WAIT,
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ): self {
@@ -158,12 +158,10 @@ final class AlsoAskedClient
     }
 
     /**
-     * Close the HTTP client the SDK created, if any. Optional; an injected client is left open.
+     * Release the client. Optional, and today a no-op: the SDK holds no connection of its own, so the HTTP client it
+     * built is freed with the client, and an injected client is never touched.
      */
-    public function close(): void
-    {
-        // The SDK holds no connection of its own: the HTTP client it built closes with the client.
-    }
+    public function close(): void {}
 
     /**
      * Get the account the API key belongs to, with its credits.

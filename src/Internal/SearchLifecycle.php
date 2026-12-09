@@ -115,7 +115,7 @@ final readonly class SearchLifecycle
             }
             $remaining = Deadline::least([$bound, $waitBound]);
             $clock->sleep($remaining === null ? $gap : \min($gap, $remaining));
-            if ($waitBound->expired() || ($bound->remaining() !== null && $bound->expired())) {
+            if ($waitBound->expired() || $bound->expired()) {
                 throw $this->errors->waitTimeout(
                     $searchId,
                     $state->idempotencyKey,
@@ -167,7 +167,7 @@ final readonly class SearchLifecycle
             $meta->credits,
             $meta->rateLimit,
             $key,
-            $done->response->header('Idempotent-Replayed') === 'true' || $state->replayed(),
+            $state->replayed(),
         ));
     }
 }
