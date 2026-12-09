@@ -26,7 +26,7 @@ final class FieldErrorHydrator
         foreach (Coerce::listOf($wire) as $item) {
             $data = \is_array($item) ? $item : [];
             $field = $data['field'] ?? null;
-            $errors[] = new FieldError(\is_string($field) ? $field : null, Coerce::text($data['message'] ?? null));
+            $errors[] = new FieldError(Coerce::nullableText($field), Coerce::text($data['message'] ?? null));
         }
 
         return $errors;

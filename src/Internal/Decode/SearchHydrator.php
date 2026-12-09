@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal\Decode;
 
+use AlsoAsked\Api\Enum\LanguageValue;
 use AlsoAsked\Api\Enum\QueryStatusValue;
+use AlsoAsked\Api\Enum\RegionValue;
+use AlsoAsked\Api\Enum\SearchStatusValue;
+use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\Model\Query;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Result;
@@ -39,21 +43,46 @@ final class SearchHydrator
         }
 
         return new Search(
-            $id,
-            Coerce::language($data['language'] ?? null),
-            Coerce::region($data['region'] ?? null),
-            Coerce::coordinates($data),
-            Coerce::searchStatus($data['status'] ?? null),
-            self::isDeleted($data),
-            Coerce::nullableInt($data['depth'] ?? null),
-            Coerce::nullableBool($data['cached'] ?? null),
-            Coerce::dateOrEpoch($data['created_at'] ?? null),
-            Coerce::dateOrEpoch($data['updated_at'] ?? null),
-            Coerce::date($data['cached_at'] ?? null),
-            $queries,
-            $meta,
-            ($data['queries'] ?? null) !== null,
+            ...self::commonFields($data),
+            id: $id,
+            queries: $queries,
+            meta: $meta,
+            queriesPresent: ($data['queries'] ?? null) !== null,
         );
+    }
+
+    /**
+     * The fields that a search and a summary of it share, as the names of the constructor arguments they fill.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return array{
+     *     language: null|LanguageValue,
+     *     region: null|RegionValue,
+     *     coordinates: null|Coordinates,
+     *     status: null|SearchStatusValue,
+     *     deleted: bool,
+     *     depth: null|int,
+     *     cached: null|bool,
+     *     createdAt: \DateTimeImmutable,
+     *     updatedAt: \DateTimeImmutable,
+     *     cachedAt: null|\DateTimeImmutable,
+     * }
+     */
+    public static function commonFields(array $data): array
+    {
+        return [
+            'language' => Coerce::language($data['language'] ?? null),
+            'region' => Coerce::region($data['region'] ?? null),
+            'coordinates' => Coerce::coordinates($data),
+            'status' => Coerce::searchStatus($data['status'] ?? null),
+            'deleted' => self::isDeleted($data),
+            'depth' => Coerce::nullableInt($data['depth'] ?? null),
+            'cached' => Coerce::nullableBool($data['cached'] ?? null),
+            'createdAt' => Coerce::dateOrEpoch($data['created_at'] ?? null),
+            'updatedAt' => Coerce::dateOrEpoch($data['updated_at'] ?? null),
+            'cachedAt' => Coerce::date($data['cached_at'] ?? null),
+        ];
     }
 
     /**
