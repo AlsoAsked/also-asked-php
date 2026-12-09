@@ -30,6 +30,10 @@ final class ModelSerialisationTest extends TestCase
         $text = \serialize($search);
 
         self::assertStringNotContainsString('req_abc123', $text);
+        $json = (string) \json_encode($search);
+        self::assertStringNotContainsString('req_abc123', $json);
+        self::assertStringNotContainsString('queriesPresent', $json);
+        self::assertStringContainsString('"id":"s-1"', $json);
 
         $restored = \unserialize($text);
         self::assertInstanceOf(Search::class, $restored);
@@ -46,7 +50,9 @@ final class ModelSerialisationTest extends TestCase
 
         foreach ([$account, $page] as $model) {
             self::assertStringNotContainsString('req_abc123', \serialize($model));
+            self::assertStringNotContainsString('req_abc123', (string) \json_encode($model));
         }
+        self::assertStringContainsString('"credits":3', (string) \json_encode($account));
 
         $restoredAccount = \unserialize(\serialize($account));
         self::assertInstanceOf(Account::class, $restoredAccount);
