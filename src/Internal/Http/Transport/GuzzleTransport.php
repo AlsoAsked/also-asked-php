@@ -6,6 +6,8 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
+use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Request as GuzzleRequest;
@@ -27,27 +29,75 @@ use Psr\Http\Message\StreamInterface;
  */
 final class GuzzleTransport implements Transport
 {
-    /** curl reports progress about once a second, so a limit is applied up to half a second early, which keeps the call within a second and a half of it. */
-    private const TICK = 0.5;
+    private readonly int $major;
 
     /**
      * @param null|bool $curl true for the curl handler and false for the stream handler, when the SDK built the client
      *                        or the caller said so; null for an injected client whose handler isn't known
      */
-    private readonly int $major;
-
-    public function __construct(private readonly ClientInterface $client, private readonly ?bool $curl)
-    {
+    public function __construct(
+        private readonly ClientInterface $client,
+        private readonly ?bool $curl,
+        private readonly Clock $clock = new SystemClock(),
+    ) {
         $this->major = (int) \constant(ClientInterface::class.'::MAJOR_VERSION');
     }
 
     #[\Override]
     public function send(Request $request): Reply
     {
-        $started = \hrtime(true);
-        $captured = null;
-        $headersAt = null;
-        $stopped = false;
+        $transfer = new GuzzleTransfer($this->clock, $request->timeToHeaders, $request->bodyInactivityLimit);
+
+        try {
+            $response = $this->client->send(
+                new GuzzleRequest($request->method, $request->url, $request->headers, $request->body),
+                $this->options($request, $transfer),
+            );
+        } catch (\Exception|GuzzleException $failure) {
+            return $this->broken($failure, $transfer);
+        }
+
+        return new Reply(
+            $response->getStatusCode(),
+            Wire::pairs($response->getHeaders()),
+            new PsrBody(self::withBodyTimeout($response, $request->bodyInactivityLimit), $request->bodyInactivityLimit, $this->clock),
+        );
+    }
+
+    /**
+     * The reply of a transfer that broke after its headers arrived, or the failure of one that broke before.
+     *
+     * @throws TransportFailure
+     */
+    private function broken(\Throwable $failure, GuzzleTransfer $transfer): Reply
+    {
+        $timedOut = $transfer->timedOut($failure);
+        $captured = $transfer->captured();
+        if ($captured !== null) {
+            return new Reply($captured->getStatusCode(), Wire::pairs($captured->getHeaders()), new BrokenBody($failure, $timedOut));
+        }
+
+        throw new TransportFailure('No response arrived: '.$failure->getMessage(), $timedOut, $failure);
+    }
+
+    /**
+     * The Guzzle options of one request: the ones every handler accepts, then the limits this client's handler can hold.
+     *
+     * @return array{
+     *     allow_redirects: false,
+     *     http_errors: false,
+     *     stream: true,
+     *     decode_content: false,
+     *     connect_timeout: float,
+     *     read_timeout: float,
+     *     on_headers: \Closure(ResponseInterface): void,
+     *     timeout?: float,
+     *     progress?: \Closure(mixed, mixed): void,
+     *     curl?: array<int, mixed>,
+     * }
+     */
+    private function options(Request $request, GuzzleTransfer $transfer): array
+    {
         $options = [
             'allow_redirects' => false,
             'http_errors' => false,
@@ -55,76 +105,51 @@ final class GuzzleTransport implements Transport
             'decode_content' => false,
             'connect_timeout' => $request->timeToHeaders,
             'read_timeout' => $request->timeToHeaders,
-            'on_headers' => static function (ResponseInterface $response) use (&$captured, &$headersAt): void {
-                $captured = $response;
-                $headersAt = \hrtime(true);
-            },
+            'on_headers' => $transfer->headersArrived(...),
         ];
         if ($request->totalLimit !== null) {
             $options['timeout'] = \max(0.001, $request->totalLimit);
         }
-        $major = $this->major;
-        if ($this->curl === false && $major < 8) {
+        if ($this->curl === false && $this->major < 8) {
             // Guzzle 7's stream handler reads `timeout` as the idle limit of the header phase.
             $options['timeout'] = $request->timeToHeaders;
         }
         // Guzzle 8 stops a transfer of either handler when its `progress` callback throws, so a client of unknown
         // handler gets that bound too; Guzzle 7 ignores what `progress` returns, which only the curl options can use.
-        if ($this->curl === true || ($this->curl === null && $major >= 8)) {
-            $lastBytes = 0;
-            $lastChange = $started;
-            $expired = static function (mixed $downloaded) use (&$headersAt, &$lastBytes, &$lastChange, &$stopped, $started, $request): bool {
-                $now = \hrtime(true);
-                if ($headersAt === null) {
-                    $stopped = ($now - $started) / 1e9 >= $request->timeToHeaders - self::TICK;
-                } elseif ($downloaded !== $lastBytes) {
-                    $lastBytes = $downloaded;
-                    $lastChange = $now;
-                } else {
-                    $stopped = ($now - $lastChange) / 1e9 >= $request->bodyInactivityLimit - self::TICK;
-                }
+        if ($this->curl === true || ($this->curl === null && $this->major >= 8)) {
+            $options += $this->progressOptions($request, $transfer);
+        }
 
-                return $stopped;
+        return $options;
+    }
+
+    /**
+     * The options that stop a transfer outliving its limits: a Guzzle 8 progress callback, and curl's own settings.
+     *
+     * @return array{progress?: \Closure(mixed, mixed): void, curl?: array<int, mixed>}
+     */
+    private function progressOptions(Request $request, GuzzleTransfer $transfer): array
+    {
+        $options = [];
+        if ($this->major >= 8) {
+            $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use ($transfer): void {
+                if ($transfer->shouldStop($downloaded)) {
+                    throw new \RuntimeException('The transfer outlived its limit');
+                }
             };
-            if ($major >= 8) {
-                $options['progress'] = static function (mixed $downloadTotal, mixed $downloaded) use ($expired): void {
-                    if ($expired($downloaded)) {
-                        throw new \RuntimeException('The transfer outlived its limit');
-                    }
-                };
-            }
-            if ($this->curl === true) {
-                $options['curl'] = [
-                    CURLOPT_LOW_SPEED_LIMIT => 1,
-                    CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
-                ];
-                if ($major < 8) {
-                    $options['curl'][CURLOPT_NOPROGRESS] = false;
-                    $options['curl'][CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $expired($downloaded) ? 1 : 0;
-                }
+        }
+        if ($this->curl === true) {
+            $options['curl'] = [
+                CURLOPT_LOW_SPEED_LIMIT => 1,
+                CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
+            ];
+            if ($this->major < 8) {
+                $options['curl'][CURLOPT_NOPROGRESS] = false;
+                $options['curl'][CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $transfer->shouldStop($downloaded) ? 1 : 0;
             }
         }
 
-        try {
-            $response = $this->client->send(
-                new GuzzleRequest($request->method, $request->url, $request->headers, $request->body),
-                $options,
-            );
-        } catch (\Exception|GuzzleException $failure) {
-            $elapsed = (\hrtime(true) - $started) / 1e9;
-            $timedOut = $stopped || Wire::looksLikeTimeout($failure, $elapsed, $headersAt === null ? $request->timeToHeaders : $request->bodyInactivityLimit);
-            if ($captured instanceof ResponseInterface) {
-                return new Reply($captured->getStatusCode(), Wire::pairs($captured->getHeaders()), new BrokenBody($failure, $timedOut));
-            }
-
-            throw new TransportFailure('No response arrived: '.$failure->getMessage(), $timedOut, $failure);
-        }
-
-        return new Reply(
-            $response->getStatusCode(),
-            Wire::pairs($response->getHeaders()),
-            new PsrBody(self::withBodyTimeout($response, $request->bodyInactivityLimit), $request->bodyInactivityLimit),
-        );
+        return $options;
     }
 
     /**
@@ -143,6 +168,7 @@ final class GuzzleTransport implements Transport
         if (!\is_resource($resource)) {
             return $body;
         }
+        // The handler may already have closed the socket, which warns; the body's own read then fails the transfer.
         @\stream_set_timeout($resource, (int) \floor($limit), (int) (\fmod($limit, 1.0) * 1_000_000));
 
         return Utils::streamFor($resource);

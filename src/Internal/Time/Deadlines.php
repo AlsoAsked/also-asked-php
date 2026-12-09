@@ -40,11 +40,4 @@ final readonly class Deadlines
     {
         return new Deadline($this->clock, $this->seconds($deadline));
     }
-
-    public function now(): \DateTimeImmutable
-    {
-        $moment = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%.6F', $this->clock->now()));
-
-        return ($moment === false ? new \DateTimeImmutable() : $moment)->setTimezone(new \DateTimeZone('UTC'));
-    }
 }

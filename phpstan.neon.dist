@@ -26,12 +26,6 @@ parameters:
             message: 'use the Clock seam'
             allowIn:
                 - src/Internal/Time/SystemClock.php
-                - src/Internal/Http/Transport/GuzzleTransport.php
-                - src/Internal/Http/Transport/SymfonyTransport.php
-                - src/Internal/Http/Transport/PsrTransport.php
-                - src/Internal/Http/Transport/PsrBody.php
-                - src/Internal/Http/Transport/SymfonyBody.php
-                - src/Testing/WebhookSigner.php
                 - tests/*
                 - tools/*
         -
