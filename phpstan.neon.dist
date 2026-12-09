@@ -1,8 +1,79 @@
 # PHPStan for src/, tests/ and tools/ (plan section 3). The examples have their own config, examples/phpstan.neon.dist.
 includes:
     - tools/phpstan-common.neon
+    - tools/vendor/spaze/phpstan-disallowed-calls/extension.neon
+    - tools/vendor/phpat/phpat/extension.neon
+    - tools/vendor/shipmonk/dead-code-detector/rules.neon
+    - tools/vendor/shipmonk/phpstan-rules/rules.neon
+
+services:
+    -
+        class: AlsoAsked\Tooling\Architecture\Layering
+        tags:
+            - phpat.test
 
 parameters:
+    # The wall clock, sleeping, the environment and debug output each have one home, so a test can replace them and a
+    # stray dump can't ship. The allow-lists name those homes.
+    disallowedFunctionCalls:
+        -
+            function:
+                - 'hrtime()'
+                - 'microtime()'
+                - 'time()'
+                - 'sleep()'
+                - 'usleep()'
+            message: 'use the Clock seam'
+            allowIn:
+                - src/Internal/SystemClock.php
+                - src/Internal/GuzzleTransport.php
+                - src/Internal/SymfonyTransport.php
+                - src/Internal/PsrTransport.php
+                - src/Internal/PsrBody.php
+                - src/Internal/SymfonyBody.php
+                - src/Testing/WebhookSigner.php
+                - tests/*
+                - tools/*
+        -
+            function: 'getenv()'
+            message: 'read the environment in one place'
+            allowIn:
+                - src/AlsoAskedClient.php
+                - tests/*
+                - tools/*
+        -
+            function:
+                - 'var_dump()'
+                - 'print_r()'
+                - 'var_export()'
+                - 'dd()'
+                - 'dump()'
+                - 'error_log()'
+            message: 'no debug output'
+            allowIn:
+                - tests/*
+                - tools/*
+    disallowedSuperglobals:
+        -
+            superglobal:
+                - '$_ENV'
+                - '$_SERVER'
+            message: 'read the environment in one place'
+            allowIn:
+                - src/AlsoAskedClient.php
+                - tests/*
+                - tools/*
+    # The public API is used by callers, not by the SDK, so dead code is only looked for in src/Internal.
+    shipmonkDeadCode:
+        usageExcluders: {}
+    shipmonkRules:
+        # Both are about checked exceptions in closures and generators, which PHPStan's own checked-exception rules
+        # already cover, and the SDK throws from a Guzzle progress callback and from iterateSearches() on purpose.
+        forbidCheckedExceptionInCallable:
+            enabled: false
+        forbidCheckedExceptionInYieldingMethod:
+            enabled: false
+
     paths:
         - src
         - tests
@@ -18,6 +89,45 @@ parameters:
     bootstrapFiles:
         - vendor/autoload.php
     ignoreErrors:
+        # Dead code is looked for in src/Internal only: the rest of src/ is the public API, which callers use.
+        -
+            identifiers:
+                - shipmonk.deadMethod
+                - shipmonk.deadProperty.neverRead
+                - shipmonk.deadConstant
+                - shipmonk.deadEnumCase
+            paths:
+                - src/*.php
+                - src/Enum/*
+                - src/Exception/*
+                - src/Model/*
+                - src/Testing/*
+            reportUnmatched: false
+        # The shipmonk rules hold the SDK itself; the test runner and the tools read untyped JSON and fixtures.
+        -
+            identifiers:
+                - shipmonk.arithmeticOnNonNumber
+                - shipmonk.comparingNonComparableTypes
+                - shipmonk.deadConstant
+                - shipmonk.deadMethod
+                - shipmonk.deadProperty.neverRead
+                - shipmonk.forbiddenCast
+                - shipmonk.publicPropertyNotReadonly
+                - shipmonk.stringInterpolationWithNull
+                - shipmonk.unsafeArrayKey
+                - shipmonk.unusedParameter
+            paths:
+                - tests/*
+                - tools/*
+            reportUnmatched: false
+        # The first `@throws` of performSearch() and startSearch() names the exception that carries the resend key.
+        -
+            identifier: shipmonk.nonNormalizedType
+            path: src/AlsoAskedClient.php
+        # AttemptLog is encapsulated by the SearchLifecycle refactor, which removes this entry.
+        -
+            identifier: shipmonk.publicPropertyNotReadonly
+            path: src/Internal/AttemptLog.php
         # A PHPUnit test method fails on any exception, so it needs no @throws tag.
         -
             identifier: missingType.checkedException
