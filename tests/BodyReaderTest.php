@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Tests;
+
+use AlsoAsked\Api\Internal\BodyFailure;
+use AlsoAsked\Api\Internal\BodyReader;
+use AlsoAsked\Api\Internal\BodyReadFailure;
+use AlsoAsked\Api\Internal\BodyStream;
+use AlsoAsked\Api\Internal\Deadline;
+use AlsoAsked\Api\Internal\Reply;
+use AlsoAsked\Api\Internal\Response;
+use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
+use AlsoAsked\Api\Tests\Conformance\VirtualClock;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The body failures and the date rules the scenarios don't reach.
+ *
+ * @internal
+ */
+#[CoversClass(BodyReader::class)]
+#[CoversClass(Response::class)]
+final class BodyReaderTest extends TestCase
+{
+    public function testAGapLongerThanTheInactivityLimitIsATimeout(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $body = new class($clock) implements BodyStream {
+            private int $reads = 0;
+
+            public function __construct(private readonly VirtualClock $clock) {}
+
+            #[\Override]
+            public function read(): ?string
+            {
+                $this->clock->sleep(40);
+
+                return ++$this->reads > 3 ? null : 'x';
+            }
+
+            #[\Override]
+            public function close(): void {}
+        };
+
+        $failure = $this->failureOf(new BodyReader($clock, 30.0), new Reply(200, [], $body), []);
+
+        self::assertTrue($failure->timedOut);
+        self::assertStringContainsString('No body bytes arrived for 30', $failure->getPrevious()?->getMessage() ?? '');
+    }
+
+    public function testACorruptGzipBodyFails(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $reply = new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(["\x1f\x8bnot a gzip stream"]));
+
+        $failure = $this->failureOf(new BodyReader($clock, 30.0), $reply, []);
+
+        self::assertFalse($failure->timedOut);
+        self::assertStringContainsString('gzip body is corrupt', $failure->getMessage());
+    }
+
+    public function testTheCallsBoundEndsTheRead(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $reply = new Reply(200, [], new ScriptedBody(['x']));
+
+        $failure = $this->failureOf(new BodyReader($clock, 30.0), $reply, [new Deadline($clock, 0.0)]);
+
+        self::assertTrue($failure->timedOut);
+    }
+
+    public function testAClosingFailureIsIgnored(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $body = new class implements BodyStream {
+            private bool $sent = false;
+
+            #[\Override]
+            public function read(): ?string
+            {
+                if ($this->sent) {
+                    return null;
+                }
+                $this->sent = true;
+
+                return 'ok';
+            }
+
+            #[\Override]
+            public function close(): void
+            {
+                throw new BodyFailure('already closed');
+            }
+        };
+
+        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [], $body), []);
+
+        self::assertSame('ok', $response->body);
+    }
+
+    public function testARetryAfterDateNeedsAReadableDateHeader(): void
+    {
+        $response = new Response(429, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT'], ['Date', 'yesterday']], '');
+
+        self::assertNull($response->retryAfter(1_796_126_400.0));
+        self::assertSame(30.0, (new Response(429, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT'], ['Date', 'Tue, 01 Dec 2026 12:00:00 GMT']], ''))->retryAfter(0.0));
+    }
+
+    /**
+     * @param list<Deadline> $bounds
+     */
+    private function failureOf(BodyReader $reader, Reply $reply, array $bounds): BodyReadFailure
+    {
+        try {
+            $reader->read($reply, $bounds);
+        } catch (BodyReadFailure $failure) {
+            return $failure;
+        }
+
+        self::fail('The body read should have failed');
+    }
+}

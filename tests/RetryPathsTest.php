@@ -23,6 +23,7 @@ use AlsoAsked\Api\Internal\ResponseReader;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Transport;
 use AlsoAsked\Api\Internal\TransportFailure;
+use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
@@ -116,6 +117,40 @@ final class RetryPathsTest extends TestCase
             }
         }
         self::assertSame(0, $sent);
+    }
+
+    public function testATermListThatIsNotAListOfStringsIsRejected(): void
+    {
+        $client = $this->client(static fn (): never => throw new TransportFailure('unreachable'));
+
+        foreach ([[], ['a' => 'b'], [1]] as $terms) {
+            try {
+                // The point of the test is an argument the signature forbids.
+                $client->startSearch($terms); // @phpstan-ignore argument.type
+                self::fail('The terms must be a non-empty list of strings');
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('terms', $error->argument);
+            }
+        }
+        $this->expectException(InvalidArgumentException::class);
+        $client->startSearch('ok', new SearchOptions(coordinates: new Coordinates(NAN, 0.0)));
+    }
+
+    public function testADeadlineCanBeAPointInTimeButNotAnInvalidNumber(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = $this->client(static fn (): Reply => self::reply(200, [], '{}'), clock: $clock);
+
+        $passed = false;
+
+        try {
+            $client->getAccount(deadline: new \DateTimeImmutable('@1796126399'));
+        } catch (ApiTimeoutException) {
+            $passed = true;
+        }
+        self::assertTrue($passed, 'A point in time that has passed ends the call');
+        $this->expectException(InvalidArgumentException::class);
+        $client->getAccount(deadline: -1);
     }
 
     public function testADeadlineThatPassesDuringARetrySleepEndsTheCall(): void
