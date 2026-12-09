@@ -14,6 +14,11 @@ concurrency:
   cancel-in-progress: true
 # END template: top
 
+# The Composer cooldown comes from here, the CI install step, so contributors' local runs aren't held to it (plan
+# section 3). ci/run.sh passes it on to the container.
+env:
+  COMPOSER_POLICY_COOLDOWN_PERIOD: 7 days
+
 jobs:
   lint:
     name: lint
@@ -64,8 +69,6 @@ jobs:
     # END template: runner
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-      # The 7-day cooldown for the library's own resolves (plan section 4.7); tools/ and examples/ set theirs.
-      COMPOSER_POLICY_COOLDOWN_PERIOD: 7 days
     steps:
       # BEGIN template: checkout
       - name: Check out
@@ -250,11 +253,11 @@ jobs:
       - name: Run every example against its mock session
         run: ci/run.sh 8.5 php examples/run_all.php
 
-  # The dist allow-list and the sandbox smoke test, on the lowest dependencies of the PHP floor. The image holds no
-  # secret: the key reaches only the last step, which runs the digest-pinned official image with no extra layer.
+  # The sandbox smoke test, on the lowest dependencies of the PHP floor. The image holds no secret: the key reaches only
+  # the last step, which runs the digest-pinned official image with no extra layer. A manual run has the secret too, so
+  # the job always runs and `ci-passed` never reads a skip as a failure.
   smoke:
     name: sandbox smoke
-    if: ${{ github.event_name == 'push' }}
     needs: images
     environment: sandbox
     # BEGIN template: runner
