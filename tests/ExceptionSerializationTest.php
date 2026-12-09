@@ -129,7 +129,7 @@ final class ExceptionSerializationTest extends TestCase
         $blank = (new \ReflectionClass(ApiConnectionException::class))->newInstanceWithoutConstructor();
 
         $this->expectException(\UnexpectedValueException::class);
-        $this->expectExceptionMessage('no valid message, code, file or line');
+        $this->expectExceptionMessageMatches('/no valid message, code, file or line/');
         $blank->__unserialize($data);
     }
 
@@ -152,7 +152,7 @@ final class ExceptionSerializationTest extends TestCase
         $blank = (new \ReflectionClass(ApiConnectionException::class))->newInstanceWithoutConstructor();
 
         $this->expectException(\UnexpectedValueException::class);
-        $this->expectExceptionMessage('has no attempts');
+        $this->expectExceptionMessageMatches('/has no attempts/');
         $blank->__unserialize($data);
     }
 }

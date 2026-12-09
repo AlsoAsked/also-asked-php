@@ -175,7 +175,7 @@ final class RetryPathsTest extends TestCase
         }, clock: $clock);
 
         $this->expectException(ApiTimeoutException::class);
-        $this->expectExceptionMessage("The call's deadline passed");
+        $this->expectExceptionMessageMatches("/The call's deadline passed/");
         $client->getAccount(deadline: 1);
     }
 

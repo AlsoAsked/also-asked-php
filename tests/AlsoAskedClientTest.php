@@ -124,7 +124,7 @@ final class AlsoAskedClientTest extends TestCase
     public function testTheVersion1ClientPointsToTheUpgradeGuide(): void
     {
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('UPGRADE.md');
+        $this->expectExceptionMessageMatches('/UPGRADE\.md/');
         Client::create('aa-live-whatever');
     }
 }
