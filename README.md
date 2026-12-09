@@ -533,11 +533,13 @@ package in your `composer.lock`.
 
 ## Support policy
 
-Version 2 targets the AlsoAsked API v1.1; this file was last checked against the API changelog on 2026-12-07. Only the
-latest major version gets fixes. Dropping a PHP version that has reached its end of life is a minor release; PHP 8.3 is
-dropped after 2027-12-31. Semantic versioning applies from 2.0.0: a breaking change is a new major, and a deprecated
-name keeps working for one minor before removal, marked `@deprecated`. Report security problems as
-[SECURITY.md](SECURITY.md) describes.
+Version 2 targets the AlsoAsked API v1.1; the changelog check on 2026-12-07 was of the API changes since v1.1 for the
+endpoints, fields and webhooks this SDK major uses. Only the latest major version gets fixes. Dropping a PHP version
+that has reached its end of life is a minor release; PHP 8.3 is dropped after 2027-12-31. Semantic versioning applies
+from 2.0.0: any intentional change of behaviour is a new major. A public name is deprecated only in a minor release,
+with `@deprecated`, a `trigger_error()` with `E_USER_DEPRECATED` and a Deprecated entry in the CHANGELOG that names the
+replacement, and it is removed only in a later major, at least six months after the deprecation. Report security
+problems as [SECURITY.md](SECURITY.md) describes.
 
 ## Links
 

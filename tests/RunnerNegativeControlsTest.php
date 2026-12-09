@@ -9,6 +9,7 @@ use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Tests\Conformance\Forms;
 use AlsoAsked\Api\Tests\Conformance\Runner;
+use AlsoAsked\Api\Tests\Conformance\Support;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
@@ -43,6 +44,18 @@ final class RunnerNegativeControlsTest extends TestCase
         };
 
         self::assertNotSame([], $this->check($value, ['secretsAbsent' => true]));
+    }
+
+    public function testTheSigningKeyOfAVectorStepIsASecret(): void
+    {
+        $vector = Support::vector('missing-timestamp-header');
+        $key = (new \ReflectionMethod(Runner::class, 'vectorKey'))->invoke(null, $vector);
+        self::assertIsString($key);
+        $scenario = ['client' => ['apiKey' => self::KEY], 'steps' => [['id' => 's1', 'call' => 'helper.verifyWebhook', 'args' => ['vector' => 'missing-timestamp-header']]]];
+
+        $failures = $this->invoke('checkOutcome', ['s1', new \RuntimeException("bad signature with {$key}"), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]], $scenario]);
+
+        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
     }
 
     public function testAnAbsentLeakPasses(): void
