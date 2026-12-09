@@ -112,6 +112,12 @@ final readonly class Search
     /**
      * Every result of every term, in pre-order (each result before its children), so one loop prints every question.
      *
+     * ```php
+     * foreach ($search->resultsDepthFirst() as $result) {
+     *     echo $result->question, "\n";
+     * }
+     * ```
+     *
      * @return iterable<int, Result>
      */
     public function resultsDepthFirst(): iterable

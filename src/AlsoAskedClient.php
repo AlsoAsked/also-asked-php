@@ -37,6 +37,13 @@ final class AlsoAskedClient
     /**
      * Create a client for an API key.
      *
+     * ```php
+     * use AlsoAsked\Api\AlsoAskedClient;
+     * use AlsoAsked\Api\Enum\Environment;
+     *
+     * $client = new AlsoAskedClient('aa-sandbox-...', Environment::Sandbox, maxRetries: 2);
+     * ```
+     *
      * @param string                                   $apiKey          the API key; never shown in messages or dumps
      * @param null|Environment                         $environment     an assertion: a key from the other environment is
      *                                                                  a ConfigurationException; pass Sandbox in tests
@@ -49,12 +56,18 @@ final class AlsoAskedClient
      * @param int                                      $maxRetries      retries after no response, a 5xx or a 429; 0
      *                                                                  turns them off
      * @param float|int                                $maxRetryWait    the longest 429 Retry-After to sleep before a
-     *                                                                  retry, in seconds; 0 raises at once
+     *                                                                  retry, in seconds; 0 raises at once. Under the
+     *                                                                  defaults a call blocks up to about 2.5 minutes
+     *                                                                  (4.2 for a one-term performSearch() POST); each
+     *                                                                  method's doc gives its own, and every retry adds
+     *                                                                  at most this wait plus 1 second
      * @param null|ClientInterface|HttpClientInterface $httpClient      the transport: a PSR-18 client, or a Symfony
      *                                                                  HttpClientInterface. The SDK sets the URL,
      *                                                                  headers, timeouts and no-redirect for Guzzle and
      *                                                                  Symfony; another client owns its timeouts and
-     *                                                                  redirects
+     *                                                                  redirects, and a client that follows redirects
+     *                                                                  sends the `X-Api-Key` header to the new host:
+     *                                                                  turn redirects off in it
      * @param null|string                              $userAgentSuffix appended to the User-Agent after a space
      *
      * @throws ConfigurationException when the key, the environment or the base URL is invalid
@@ -114,6 +127,12 @@ final class AlsoAskedClient
      *
      * A baseUrl passed here wins over `ALSOASKED_BASE_URL`. The other options are the constructor's.
      *
+     * ```php
+     * use AlsoAsked\Api\AlsoAskedClient;
+     *
+     * $client = AlsoAskedClient::fromEnv();
+     * ```
+     *
      * @param null|float|int $requestTimeout seconds
      * @param float|int      $maxRetryWait   seconds
      *
@@ -151,6 +170,12 @@ final class AlsoAskedClient
 
     /**
      * The environment the client calls: from the key prefix, or the asserted one.
+     *
+     * ```php
+     * if ($client->environment() === Environment::Sandbox) {
+     *     echo "Using the sandbox\n";
+     * }
+     * ```
      */
     public function environment(): ?Environment
     {
@@ -160,11 +185,20 @@ final class AlsoAskedClient
     /**
      * Release the client. Optional, and today a no-op: the SDK holds no connection of its own, so the HTTP client it
      * built is freed with the client, and an injected client is never touched.
+     *
+     * ```php
+     * $client->close();
+     * ```
      */
     public function close(): void {}
 
     /**
-     * Get the account the API key belongs to, with its credits.
+     * Get the account the API key belongs to, with its credits. Blocks up to about 2.5 minutes under the defaults.
+     *
+     * ```php
+     * $account = $client->getAccount();
+     * echo "{$account->credits} credits left\n";
+     * ```
      *
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time, bounding the whole call
      *                                                    with its retries and sleeps
@@ -177,7 +211,15 @@ final class AlsoAskedClient
     }
 
     /**
-     * Get one page of the search history, newest first. Use iterateSearches() for all of it.
+     * Get one page of the search history, newest first. Use iterateSearches() for all of it. Blocks up to about 2.5
+     * minutes under the defaults.
+     *
+     * ```php
+     * $page = $client->listSearches(page: 1, count: 20);
+     * foreach ($page->results as $summary) {
+     *     echo $summary->id, "\n";
+     * }
+     * ```
      *
      * @param null|int                          $page     the page number; the API's default is 1
      * @param null|int                          $count    searches per page, 1 to 100; the API's default is 10
@@ -194,7 +236,12 @@ final class AlsoAskedClient
     }
 
     /**
-     * Get a search with its results, in whatever state it is.
+     * Get a search with its results, in whatever state it is. Blocks up to about 2.5 minutes under the defaults.
+     *
+     * ```php
+     * $search = $client->getSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
+     * echo $search->isComplete() ? "Done\n" : "Still running\n";
+     * ```
      *
      * @param string                            $searchId the search ID, ASCII letters and digits
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time; without one, reading a
@@ -208,7 +255,13 @@ final class AlsoAskedClient
     }
 
     /**
-     * Delete a search from the search history. Returns the response metadata.
+     * Delete a search from the search history. Returns the response metadata. Blocks up to about 2.5 minutes under the
+     * defaults.
+     *
+     * ```php
+     * $meta = $client->deleteSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
+     * echo "Request {$meta->requestId}\n";
+     * ```
      *
      * @param string                            $searchId the search ID, ASCII letters and digits
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
@@ -226,11 +279,21 @@ final class AlsoAskedClient
      *
      * On the sandbox every term costs sandbox credits whatever fresh is, and terms that are equal after the API's
      * trimming count once. Unlike the API's operation, this waits: typically 15 to 30 seconds, and up to waitTimeout
-     * (20 minutes). In a web request, use startSearch() and a webhook instead.
+     * (20 minutes). In a web request, use startSearch() and a webhook instead. The POST blocks up to about 4.2 minutes
+     * for one term under the defaults, and the whole call never longer than waitTimeout.
      *
      * If it throws SearchOutcomeUnknownException, the search may have been created and charged: call performSearch()
      * again with the same terms in the same order, the same options and the exception's idempotencyKey before its
      * retryBefore to get it without paying twice.
+     *
+     * ```php
+     * use AlsoAsked\Api\SearchOptions;
+     *
+     * $search = $client->performSearch(['how to make cold brew'], new SearchOptions(depth: 2));
+     * foreach ($search->queries as $query) {
+     *     echo $query->term, "\n";
+     * }
+     * ```
      *
      * @param list<string>|string               $terms       the terms, in order; a string is one term. Send trimmed
      *                                                       terms: the API trims and merges equal ones
@@ -255,13 +318,23 @@ final class AlsoAskedClient
      * depth 1 or 2, four at depth 3, and fresh charges every term.
      *
      * On the sandbox every term costs sandbox credits whatever fresh is, and terms that are equal after the API's
-     * trimming count once. Get the outcome from a webhook event or waitForSearch().
+     * trimming count once. Get the outcome from a webhook event or waitForSearch(). Blocks up to about 2.8 minutes
+     * under the defaults.
      *
-     * If it throws SearchOutcomeUnknownException, the search may have been created and charged: call startSearch()
-     * again with the same terms in the same order, the same options and the exception's idempotencyKey before its
-     * retryBefore.
+     * If it throws SearchOutcomeUnknownException, the search may have been created and charged: call performSearch()
+     * with the same terms in the same order, the same options and the exception's idempotencyKey before its
+     * retryBefore to get it without paying twice.
      *
-     * @param list<string>|string               $terms    the terms, in order; a string is one term
+     * ```php
+     * use AlsoAsked\Api\SearchOptions;
+     *
+     * $key = $client->newIdempotencyKey();
+     * $search = $client->startSearch(['how to make cold brew'], new SearchOptions(idempotencyKey: $key));
+     * echo $search->id, "\n";
+     * ```
+     *
+     * @param list<string>|string               $terms    the terms, in order; a string is one term. Send trimmed
+     *                                                    terms: the API trims and merges equal ones
      * @param null|SearchOptions                $options  the other search inputs, including the idempotency key
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
      *
@@ -277,7 +350,12 @@ final class AlsoAskedClient
     }
 
     /**
-     * Wait until an existing search is complete, polling it.
+     * Wait until an existing search is complete, polling it. Blocks up to waitTimeout, 20 minutes by default.
+     *
+     * ```php
+     * $search = $client->waitForSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba', waitTimeout: 300);
+     * echo count($search->queries), " terms\n";
+     * ```
      *
      * @param string                            $searchId    the search ID, ASCII letters and digits
      * @param null|float|int                    $waitTimeout seconds for the whole call; default 1200
@@ -299,7 +377,13 @@ final class AlsoAskedClient
      * Iterate over the whole search history, newest first, deleted searches included.
      *
      * A RateLimitException carries the page to resume from. To pace a long walk, use listSearches() and its
-     * meta->rateLimit.
+     * meta->rateLimit. Each page request blocks up to about 2.5 minutes under the defaults.
+     *
+     * ```php
+     * foreach ($client->iterateSearches(count: 100) as $summary) {
+     *     echo $summary->id, "\n";
+     * }
+     * ```
      *
      * @param null|int                          $page     the page to start from; default 1
      * @param null|int                          $count    searches per request, 1 to 100; default 100
@@ -320,6 +404,11 @@ final class AlsoAskedClient
 
     /**
      * Create an idempotency key (a UUID v4) to store before calling performSearch() or startSearch().
+     *
+     * ```php
+     * $key = $client->newIdempotencyKey();
+     * // Store $key with the job, then pass it as SearchOptions::$idempotencyKey.
+     * ```
      *
      * @throws InvalidArgumentException
      */

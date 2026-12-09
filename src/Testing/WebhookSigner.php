@@ -16,6 +16,15 @@ final class WebhookSigner
     /**
      * Return the headers AlsoAsked would send with a body: the timestamp and the signature.
      *
+     * ```php
+     * use AlsoAsked\Api\Testing\WebhookSigner;
+     * use AlsoAsked\Api\Webhooks;
+     *
+     * $body = WebhookSigner::sampleBody();
+     * $headers = WebhookSigner::sign($body, 'a-test-signing-key');
+     * $event = Webhooks::verify($body, $headers, 'a-test-signing-key');
+     * ```
+     *
      * @param string   $rawBody    the body to sign, for example sampleBody()
      * @param string   $signingKey a test signing key
      * @param null|int $timestamp  Unix seconds; default now. Use an old one to test the tolerance
@@ -35,6 +44,10 @@ final class WebhookSigner
 
     /**
      * A sample v1.1 webhook body for a complete search, to sign in tests.
+     *
+     * ```php
+     * $body = \AlsoAsked\Api\Testing\WebhookSigner::sampleBody();
+     * ```
      */
     public static function sampleBody(): string
     {
