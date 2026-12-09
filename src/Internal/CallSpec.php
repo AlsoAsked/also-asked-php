@@ -26,7 +26,7 @@ final readonly class CallSpec
         public ?array $body = null,
         public ?string $idempotencyKey = null,
         public bool $poll = false,
-        public ?SearchState $searchState = null,
+        public ?SearchContext $search = null,
         public ?string $searchId = null,
         public ?\Closure $asyncDecider = null,
         public ?Deadline $conflictDeadline = null,
@@ -58,8 +58,7 @@ final readonly class CallSpec
     public static function post(
         Limits $limits,
         array $body,
-        string $key,
-        SearchState $state,
+        SearchContext $search,
         \Closure $asyncDecider,
         ?Deadline $conflictDeadline,
         Deadline $waitDeadline,
@@ -72,8 +71,8 @@ final readonly class CallSpec
             $limits,
             $deadline,
             $body,
-            $key,
-            searchState: $state,
+            $search->idempotencyKey,
+            search: $search,
             asyncDecider: $asyncDecider,
             conflictDeadline: $conflictDeadline,
             waitDeadline: $waitDeadline,
@@ -83,7 +82,7 @@ final readonly class CallSpec
     /**
      * One poll of a search that is being waited for.
      */
-    public static function poll(string $searchId, Limits $limits, SearchState $state, ?string $key, Deadline $waitDeadline, Deadline $deadline): self
+    public static function poll(string $searchId, Limits $limits, SearchContext $search, Deadline $waitDeadline, Deadline $deadline): self
     {
         return new self(
             'GET',
@@ -91,9 +90,9 @@ final readonly class CallSpec
             "/search/{$searchId}",
             $limits,
             $deadline,
-            idempotencyKey: $key,
+            idempotencyKey: $search->idempotencyKey,
             poll: true,
-            searchState: $state,
+            search: $search,
             searchId: $searchId,
             waitDeadline: $waitDeadline,
         );

@@ -9,17 +9,17 @@ use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\SearchInputs;
 
 /**
- * The state of one search call: its POST and the wait that follows.
+ * The state of one search call, from its POST to the complete search.
+ *
+ * Only `SearchLifecycle` writes it, from what each call returns; the calls themselves read a `SearchContext` snapshot.
  *
  * @internal
  */
 final class SearchState
 {
-    private ?string $searchId = null;
     private bool $ambiguous = false;
     private bool $conflictBudgetExhausted = false;
     private bool $replayed = false;
-    private bool $asyncRetry = false;
     private ?Search $lastSearch = null;
     private ?ResponseMeta $lastMeta = null;
     private ?RequestIdentity $lastIdentity = null;
@@ -29,8 +29,8 @@ final class SearchState
      */
     private function __construct(
         public readonly ?string $idempotencyKey,
-        public readonly SearchInputs $inputs,
-        public readonly \DateTimeImmutable $firstSentAt,
+        private readonly SearchInputs $inputs,
+        private readonly \DateTimeImmutable $firstSentAt,
         private readonly bool $asyncFirst,
     ) {}
 
@@ -45,50 +45,48 @@ final class SearchState
     /**
      * The state of a call that waits for an existing search.
      */
-    public static function waiting(string $searchId, \DateTimeImmutable $now): self
+    public static function waiting(\DateTimeImmutable $now): self
     {
-        $state = new self(null, new SearchInputs([], null), $now, false);
-        $state->searchId = $searchId;
-
-        return $state;
-    }
-
-    public function searchId(): ?string
-    {
-        return $this->searchId;
+        return new self(null, new SearchInputs([], null), $now, false);
     }
 
     /**
-     * The key of a search that may exist, or null while the POST is known not to have been sent through.
+     * The snapshot the next call starts from.
      */
-    public function ambiguousKey(): ?string
+    public function context(): SearchContext
     {
-        return $this->ambiguous ? $this->idempotencyKey : null;
+        return new SearchContext(
+            $this->idempotencyKey,
+            $this->inputs,
+            $this->firstSentAt,
+            $this->asyncFirst,
+            $this->ambiguous,
+            $this->conflictBudgetExhausted,
+            $this->lastSearch,
+            $this->lastMeta,
+        );
     }
 
-    public function markAmbiguous(): void
+    /**
+     * Keep what a finished call left behind.
+     */
+    public function record(Completed $done): void
     {
-        $this->ambiguous = true;
+        $this->ambiguous = $done->ambiguous;
+        $this->conflictBudgetExhausted = $done->conflictBudgetExhausted;
+        $this->lastIdentity = $done->identity;
     }
 
-    public function markAsyncRetry(): void
+    public function started(Search $search, bool $replayed): void
     {
-        $this->asyncRetry = true;
+        $this->lastSearch = $search;
+        $this->replayed = $replayed;
     }
 
-    public function sendsAsync(): bool
+    public function polled(Search $search, ResponseMeta $meta): void
     {
-        return $this->asyncRetry || $this->asyncFirst;
-    }
-
-    public function conflictBudgetExhausted(): bool
-    {
-        return $this->conflictBudgetExhausted;
-    }
-
-    public function exhaustConflictBudget(): void
-    {
-        $this->conflictBudgetExhausted = true;
+        $this->lastSearch = $search;
+        $this->lastMeta = $meta;
     }
 
     public function replayed(): bool
@@ -109,32 +107,5 @@ final class SearchState
     public function lastIdentity(): ?RequestIdentity
     {
         return $this->lastIdentity;
-    }
-
-    public function rememberIdentity(RequestIdentity $identity): void
-    {
-        $this->lastIdentity = $identity;
-    }
-
-    /**
-     * Keep what an error response told, for the wait timeout that may follow it.
-     */
-    public function rememberError(ResponseMeta $meta, RequestIdentity $identity): void
-    {
-        $this->lastMeta = $meta;
-        $this->lastIdentity = $identity;
-    }
-
-    public function started(Search $search, bool $replayed): void
-    {
-        $this->searchId = $search->id;
-        $this->lastSearch = $search;
-        $this->replayed = $replayed;
-    }
-
-    public function polled(Search $search, ResponseMeta $meta): void
-    {
-        $this->lastSearch = $search;
-        $this->lastMeta = $meta;
     }
 }
