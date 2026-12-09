@@ -28,6 +28,11 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   each served with `php -S` and get the mock server's six deliveries (valid, tampered, stale, empty, other
   environment and a body above PHP's default `post_max_size`), and each has an in-process test with
   `Testing\WebhookSigner`. The Messenger handler runs against its mock session like the Laravel job.
+- The README and `llms.txt` carry the example regions of plan section 2.17 (retrying yourself, queue jobs, rate
+  limits, blocking times, the HTTP client, the quick start, the safe resend, the Laravel handler and the error
+  classes), and the snippet check in `mise run lint:shared` now runs in full, so an operation or helper without a
+  region fails it. `get_search.php` shows `isDeleted()` and `isComplete()`, and `safe_resend.php` checks
+  `retryBefore`.
 - The conformance results gate: `mise run results` runs the in-process pass and the socket pass through Guzzle's curl
   handler, merges them with `tools/merge-results.php` and checks every scenario with `check_results.py` against the
   committed, empty `conformance-skips.json`. CI runs it, so a silently dropped scenario fails the build.

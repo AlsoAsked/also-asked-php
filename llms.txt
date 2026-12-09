@@ -13,6 +13,7 @@ Package `alsoasked/also-asked-php` on Packagist. The lookalike names `also-asked
 
 Create a sandbox key at <https://alsoasked.com/developer/keys> and set `ALSOASKED_API_KEY`.
 
+<!-- snippet: quickstart -->
 ```php
 use AlsoAsked\Api\AlsoAskedClient;
 
@@ -40,11 +41,92 @@ Call `performSearch()` again with the same terms in the same order, the same opt
 `new SearchOptions(idempotencyKey: $e->idempotencyKey)` before `$e->retryBefore`: it returns the search without
 charging again. Never call it again with a new key.
 
+<!-- snippet: safe_resend -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\SearchOptions;
+
+$client = AlsoAskedClient::fromEnv(maxRetries: 0);
+
+try {
+    $search = $client->performSearch(['When to plant out broad beans?']);
+} catch (SearchOutcomeUnknownException $e) {
+    // The key replays the search for 24 hours; after that a resend would start, and charge, a new one.
+    if (new DateTimeImmutable() >= $e->retryBefore) {
+        throw $e;
+    }
+    echo "Outcome unknown; resending with the same key\n";
+    $sent = $e->searchInputs->options;
+    $search = $client->performSearch(
+        $e->searchInputs->terms,
+        new SearchOptions(
+            language: $sent?->language,
+            region: $sent?->region,
+            depth: $sent?->depth,
+            fresh: $sent?->fresh,
+            notifyWebhooks: $sent?->notifyWebhooks,
+            coordinates: $sent?->coordinates,
+            idempotencyKey: $e->idempotencyKey,
+        ),
+    );
+}
+echo "Search {$search->id}: {$search->status?->value}\n";
+```
+
 ### Webhook handler
 
 `Webhooks::verify($request->getContent(), $request->headers->all(), $signingKey)` checks the signature and the
 timestamp and returns a `WebhookEvent`. Answer 401 on `WebhookVerificationException`, 2xx on
-`WebhookMalformedBodyException`, and queue `$event->search->id`, never the raw request. See `examples/webhooks/`.
+`WebhookMalformedBodyException`, and queue `$event->search->id`, never the raw request. This is the Laravel route;
+the other frameworks are in `examples/webhooks/`:
+
+<!-- snippet: webhook_laravel -->
+```php
+use AlsoAsked\Api\Enum\Environment;
+use AlsoAsked\Api\Exception as AlsoAsked;
+use AlsoAsked\Api\Webhooks;
+use App\Jobs\ProcessFinishedSearch;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
+
+// routes/api.php has no CSRF check. A body over PHP's post_max_size gets a 413 from Laravel's ValidatePostSize, so
+// raise post_max_size (php.ini or the FPM pool) above your largest searches.
+Route::post('/alsoasked/webhook', static function (Request $request): Response {
+    try {
+        $event = Webhooks::verify(
+            $request->getContent(),
+            $request->headers->all(),
+            config()->string('services.alsoasked.webhook_signing_key'),
+        );
+    } catch (AlsoAsked\WebhookVerificationException $e) {
+        return response()->noContent(401);
+    } catch (AlsoAsked\WebhookMalformedBodyException $e) {
+        // Authentic but unusable: a retry would send the same body, so answer 2xx.
+        Log::warning('AlsoAsked webhook body could not be read', ['error' => $e->getMessage()]);
+
+        return response()->noContent();
+    }
+
+    // One signing key signs live and sandbox events: ignore the other environment's.
+    $expected = app()->isProduction() ? Environment::Live : Environment::Sandbox;
+    if ($event->environment !== null && !$event->environment->is($expected)) {
+        return response()->noContent();
+    }
+    // A v1 body has no environment: accept it only for a search this app made.
+    if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
+        return response()->noContent();
+    }
+
+    // Queue the search ID, never the raw request; the job branches on the search's status.
+    ProcessFinishedSearch::dispatch($event->search->id, $event->eventId);
+
+    return response()->noContent();
+});
+```
 
 ### Error classes
 
@@ -56,7 +138,81 @@ Every exception extends `AlsoAsked\Api\Exception\AlsoAskedException`; alias the 
 `ValidationException`, `IdempotencyKeyMismatchException`, `RateLimitException`, `ServerException`, `ApiException`,
 `UnexpectedResponseException`, `ApiConnectionException`, `ApiTimeoutException`, `SearchOutcomeUnknownException`,
 `SearchWaitTimeoutException`, `SearchDeletedException`, `WebhookVerificationException`,
-`WebhookMalformedBodyException` and `WebhookBodyTooLargeException`.
+`WebhookMalformedBodyException` and `WebhookBodyTooLargeException`. Each class in one `catch`:
+
+<!-- snippet: handle_errors -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception as AlsoAsked;
+
+$report = static function (AlsoAsked\AlsoAskedException $e): void {
+    printf(
+        "%s: %s\n  request ID %s, Ray ID %s, retryable %s\n",
+        $e::class,
+        $e->getMessage(),
+        $e->requestId ?? 'none',
+        $e->rayId ?? 'none',
+        $e->retryable ? 'yes' : 'no',
+    );
+};
+
+try {
+    $client = AlsoAskedClient::fromEnv();
+    $search = $client->performSearch(['how to make cold brew']);
+    echo "Search {$search->id} is complete\n";
+} catch (AlsoAsked\SearchOutcomeUnknownException $e) {
+    $report($e);
+    echo "Resend the same terms and options with the key {$e->idempotencyKey}, not a new search\n";
+} catch (AlsoAsked\SearchWaitTimeoutException $e) {
+    $report($e);
+    echo "Still running: call waitForSearch() with {$e->searchId}\n";
+} catch (AlsoAsked\SearchDeletedException $e) {
+    $report($e);
+} catch (AlsoAsked\ValidationException $e) {
+    $report($e);
+    foreach ($e->fieldErrors as $fieldError) {
+        echo "  {$fieldError->field}: {$fieldError->message}\n";
+    }
+} catch (AlsoAsked\IdempotencyKeyMismatchException $e) {
+    $report($e);
+} catch (AlsoAsked\AuthenticationException $e) {
+    $report($e);
+} catch (AlsoAsked\InsufficientPlanException $e) {
+    $report($e);
+} catch (AlsoAsked\InsufficientCreditsException $e) {
+    $report($e);
+} catch (AlsoAsked\BadRequestException $e) {
+    $report($e);
+} catch (AlsoAsked\NotFoundException $e) {
+    $report($e);
+} catch (AlsoAsked\UnknownEndpointException $e) {
+    $report($e);
+} catch (AlsoAsked\MethodNotAllowedException $e) {
+    $report($e);
+} catch (AlsoAsked\RateLimitException $e) {
+    $report($e);
+    echo 'Retry after ', $e->retryAfter ?? 'a few', " seconds\n";
+} catch (AlsoAsked\ServerException $e) {
+    $report($e);
+} catch (AlsoAsked\ApiException $e) {
+    $report($e);
+    echo "HTTP {$e->statusCode}\n";
+} catch (AlsoAsked\UnexpectedResponseException $e) {
+    $report($e);
+} catch (AlsoAsked\ApiTimeoutException $e) {
+    $report($e);
+} catch (AlsoAsked\ApiConnectionException $e) {
+    $report($e);
+} catch (AlsoAsked\ConfigurationException $e) {
+    $report($e);
+} catch (AlsoAsked\InvalidArgumentException $e) {
+    $report($e);
+    echo "Check the argument {$e->argument}\n";
+} catch (AlsoAsked\AlsoAskedException $e) {
+    // A class a newer version of the SDK adds.
+    $report($e);
+}
+```
 
 ## Docs
 

@@ -158,11 +158,142 @@ The SDK already retries connection failures, 5xx responses and short 429 waits. 
 idempotency key once, outside the loop, and pass it in `SearchOptions(idempotencyKey: ...)` on every attempt with the
 same terms in the same order. A repeat within 24 hours returns the search the key created, without charging again.
 
+<!-- snippet: retry_loop -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\ApiException;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\SearchOptions;
+
+$terms = ['When to plant out broad beans?'];
+$client = AlsoAskedClient::fromEnv(maxRetries: 0);
+$options = new SearchOptions(idempotencyKey: $client->newIdempotencyKey());
+$search = null;
+
+for ($attempt = 0; $attempt < 3; ++$attempt) {
+    try {
+        $search = $client->performSearch($terms, $options);
+
+        break;
+    } catch (SearchOutcomeUnknownException $e) {
+        if ($attempt === 2) {
+            throw $e;
+        }
+        echo 'Attempt ', $attempt + 1, " had an unknown outcome; resending with the same key\n";
+        sleep(2 ** $attempt);
+    } catch (ApiException $e) {
+        if (!$e->retryable || $attempt === 2) {
+            throw $e;
+        }
+        echo 'Attempt ', $attempt + 1, " failed; retryable\n";
+        sleep(2 ** $attempt);
+    }
+}
+
+if ($search !== null) {
+    echo "Search {$search->id}: {$search->status?->value}\n";
+}
+```
+
+After a `SearchOutcomeUnknownException`, the search may exist. Resend the same terms and options with the exception's
+key before `retryBefore`:
+
+<!-- snippet: safe_resend -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\SearchOptions;
+
+$client = AlsoAskedClient::fromEnv(maxRetries: 0);
+
+try {
+    $search = $client->performSearch(['When to plant out broad beans?']);
+} catch (SearchOutcomeUnknownException $e) {
+    // The key replays the search for 24 hours; after that a resend would start, and charge, a new one.
+    if (new DateTimeImmutable() >= $e->retryBefore) {
+        throw $e;
+    }
+    echo "Outcome unknown; resending with the same key\n";
+    $sent = $e->searchInputs->options;
+    $search = $client->performSearch(
+        $e->searchInputs->terms,
+        new SearchOptions(
+            language: $sent?->language,
+            region: $sent?->region,
+            depth: $sent?->depth,
+            fresh: $sent?->fresh,
+            notifyWebhooks: $sent?->notifyWebhooks,
+            coordinates: $sent?->coordinates,
+            idempotencyKey: $e->idempotencyKey,
+        ),
+    );
+}
+echo "Search {$search->id}: {$search->status?->value}\n";
+```
+
 ## Queue jobs
 
-Store the idempotency key with the job, so a redelivered job or a re-run gets the search it already paid for. See the
-Laravel job in [`examples/jobs/laravel_job.php`](examples/jobs/laravel_job.php) and the Symfony Messenger handler in
-[`examples/jobs/symfony_messenger.php`](examples/jobs/symfony_messenger.php).
+Store the idempotency key with the job, so a redelivered job or a re-run gets the search it already paid for. This is
+the Laravel job; the Symfony Messenger handler is in
+[`examples/jobs/symfony_messenger.php`](examples/jobs/symfony_messenger.php):
+
+<!-- snippet: queue_job_laravel -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Exception\InvalidArgumentException;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\SearchOptions;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Psr\Log\LoggerInterface;
+
+final class RunSearch implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    /**
+     * Keep the idempotency key with the job, so a retry or a redelivery can't charge twice.
+     *
+     * @param list<string> $terms
+     */
+    public function __construct(
+        public readonly array $terms,
+        public readonly string $key,
+    ) {}
+
+    /**
+     * Create the key when the job is dispatched, not when it runs.
+     *
+     * @param list<string> $terms
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function enqueue(AlsoAskedClient $client, array $terms): void
+    {
+        self::dispatch($terms, $client->newIdempotencyKey());
+    }
+
+    /**
+     * Run the search; an unknown outcome is thrown so the queue retries the job with the same key.
+     *
+     * @throws AlsoAskedException
+     */
+    public function handle(AlsoAskedClient $client, LoggerInterface $logger): void
+    {
+        try {
+            $search = $client->performSearch($this->terms, new SearchOptions(idempotencyKey: $this->key));
+        } catch (SearchOutcomeUnknownException $e) {
+            $logger->warning('AlsoAsked search outcome unknown; retrying with the same key', ['key' => $this->key]);
+
+            throw $e;
+        }
+        $logger->info("{$search->id}: {$search->status?->value}");
+    }
+}
+```
 
 ## Webhooks
 
@@ -242,6 +373,29 @@ and polls included. `meta->rateLimit` on each response says what is left. A `Rat
 in seconds. In serverless or other short-lived handlers, set `maxRetryWait: 0`, bound each call with the `deadline`
 argument, and prefer `startSearch()` plus a webhook to `performSearch()`.
 
+<!-- snippet: rate_limits -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\RateLimitException;
+
+// The client waits out a 429 that asks for 60 seconds or less, then reads the budget from the response headers.
+$client = AlsoAskedClient::fromEnv(maxRetryWait: 60);
+
+try {
+    $account = $client->getAccount();
+} catch (RateLimitException $e) {
+    echo "Rate limited; retry after {$e->retryAfter} seconds\n";
+
+    throw $e;
+}
+
+if ($account->meta->rateLimit !== null) {
+    $rate = $account->meta->rateLimit;
+    echo "{$rate->remaining} of {$rate->limit} requests left\n";
+}
+echo "Credits: {$account->credits}\n";
+```
+
 ## Large bodies
 
 A search of 1,000 terms is about 67 MB at depth 2 and about 250 MB at depth 3. Decoding needs several times the body
@@ -261,7 +415,63 @@ The worst case under the defaults, to the last response headers:
 | `performSearch()` and `waitForSearch()`, the whole call | 20 minutes (`waitTimeout`) |
 
 Reading a large body adds time that only the body inactivity limit bounds, per gap. The `deadline` argument (seconds
-from now, or a point in time) is the only total bound of a call.
+from now, or a point in time) is the only total bound of a call:
+
+<!-- snippet: timeouts_and_cancellation -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\SearchOptions;
+
+$terms = ['When to plant out broad beans?'];
+$client = AlsoAskedClient::fromEnv();
+
+// Created before the call, so it survives a timeout.
+$key = $client->newIdempotencyKey();
+$options = new SearchOptions(idempotencyKey: $key);
+
+// Production: leave requestTimeout at its default; 0.001 exercises the timeout path here.
+$impatient = AlsoAskedClient::fromEnv(requestTimeout: 0.001, maxRetries: 0);
+
+try {
+    $impatient->performSearch($terms, $options, deadline: 30);
+} catch (SearchOutcomeUnknownException $e) {
+    echo 'Outcome unknown; the error carries the key: ', $e->idempotencyKey === $key ? 'true' : 'false', "\n";
+}
+
+$search = $client->performSearch($terms, $options);
+echo "Search {$search->id}: {$search->status?->value}\n";
+```
+
+In a serverless function, set `maxRetryWait: 0`, bound each call with `deadline` and let a webhook carry the result:
+
+<!-- snippet: serverless -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Exception\RateLimitException;
+use AlsoAsked\Api\SearchOptions;
+
+// No retry wait inside a function, and a deadline on each call; the webhook carries the result.
+$client = AlsoAskedClient::fromEnv(maxRetryWait: 0);
+
+return static function (array $event) use ($client): array {
+    $body = json_decode(is_string($event['body'] ?? null) ? $event['body'] : '{}', true, 512, JSON_THROW_ON_ERROR);
+    $terms = is_array($body) && is_array($body['terms'] ?? null)
+        ? array_values(array_filter($body['terms'], is_string(...)))
+        : ['When to plant out broad beans?'];
+
+    try {
+        $search = $client->startSearch($terms, new SearchOptions(notifyWebhooks: true), deadline: 10);
+    } catch (RateLimitException $e) {
+        return ['statusCode' => 429, 'body' => (string) $e->retryAfter];
+    } catch (AlsoAskedException $e) {
+        return ['statusCode' => 500, 'body' => $e->getMessage()];
+    }
+
+    return ['statusCode' => 202, 'body' => $search->id];
+};
+```
 
 ## Network
 
@@ -278,6 +488,24 @@ Not every HTTP client PHP uses can limit the wait for response headers on its ow
 wait for the next bytes from the API until the headers arrive, and the body inactivity limit is the longest gap after
 them. An injected Guzzle 7 client, on the curl or the stream handler, has no limit on the wait for the headers except
 `deadline`; an injected Guzzle 8 client gets the SDK's.
+
+To inject a client, turn redirects off in it:
+
+<!-- snippet: custom_http_client -->
+```php
+use AlsoAsked\Api\AlsoAskedClient;
+use GuzzleHttp\Client;
+use Symfony\Component\HttpClient\HttpClient;
+
+// The SDK still sets the URL and the timeouts; turn redirects off in the client you inject.
+$guzzle = new Client(['allow_redirects' => false]);
+$client = AlsoAskedClient::fromEnv(httpClient: $guzzle);
+echo "Credits: {$client->getAccount()->credits}\n";
+
+$symfony = HttpClient::create(['max_redirects' => 0]);
+$client = AlsoAskedClient::fromEnv(httpClient: $symfony);
+echo "Credits: {$client->getAccount()->credits}\n";
+```
 
 ## Verifying a release
 
