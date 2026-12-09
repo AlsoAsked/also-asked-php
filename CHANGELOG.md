@@ -20,7 +20,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   - the exceptions in `Exception`, which all extend `AlsoAskedException`, with messages that name the request ID or
     Ray ID, and a serialised form that keeps every error field and drops `getPrevious()` and the trace, which can hold
     the request with its `X-Api-Key`;
-  - `Webhooks::verify()` and `Testing\WebhookSigner`;
+  - `Webhooks::verify()` and `Testing\WebhookSigner`, with the tolerance checked against the clock's fraction;
   - transports for Guzzle 7 and 8 (curl and stream handlers), Symfony HttpClient and any PSR-18 client, with no
     redirects, per-request timeouts and the limits the README's Network section lists.
 - Input checks before anything is sent: a term, language or region that isn't valid UTF-8 raises

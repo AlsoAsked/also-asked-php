@@ -48,7 +48,7 @@ final class WebhookVerifier
         array $headers,
         #[\SensitiveParameter]
         string $signingKey,
-        int $now,
+        float $now,
     ): WebhookEvent {
         if ($signingKey === '' || \trim($signingKey) !== $signingKey) {
             throw new ConfigurationException('The webhook signing key is empty or has leading or trailing whitespace.');
@@ -72,7 +72,7 @@ final class WebhookVerifier
                 WebhookVerificationReason::SignatureMismatch,
             );
         }
-        if (\abs($now - (int) $timestamp) > Defaults::WEBHOOK_TOLERANCE) {
+        if (\abs($now - (float) $timestamp) > Defaults::WEBHOOK_TOLERANCE) {
             throw new WebhookVerificationException(
                 'The webhook is authentic but its timestamp is more than 300 seconds old or ahead.',
                 WebhookVerificationReason::TimestampOutsideTolerance,

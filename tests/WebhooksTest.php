@@ -61,6 +61,22 @@ final class WebhooksTest extends TestCase
         }
     }
 
+    public function testTheToleranceKeepsTheClocksFraction(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $headers = WebhookSigner::sign($body, self::KEY, 1_800_000_000 - 300);
+
+        self::assertSame('success', WebhookVerifier::verify($body, $headers, self::KEY, 1_800_000_000.0)->search->status?->value);
+        self::assertSame('success', WebhookVerifier::verify($body, $headers, self::KEY, 1_799_999_999.5)->search->status?->value);
+
+        try {
+            WebhookVerifier::verify($body, $headers, self::KEY, 1_800_000_000.5);
+            self::fail('An event 300.5 s old is outside the tolerance');
+        } catch (WebhookVerificationException $error) {
+            self::assertSame(WebhookVerificationReason::TimestampOutsideTolerance, $error->reason);
+        }
+    }
+
     public function testTheToleranceIsInclusiveAndSymmetric(): void
     {
         $body = WebhookSigner::sampleBody();

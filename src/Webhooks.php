@@ -7,6 +7,7 @@ namespace AlsoAsked\Api;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\WebhookMalformedBodyException;
 use AlsoAsked\Api\Exception\WebhookVerificationException;
+use AlsoAsked\Api\Internal\SystemClock;
 use AlsoAsked\Api\Internal\WebhookVerifier;
 use AlsoAsked\Api\Model\WebhookEvent;
 
@@ -39,6 +40,6 @@ final class Webhooks
         #[\SensitiveParameter]
         string $signingKey,
     ): WebhookEvent {
-        return WebhookVerifier::verify($rawBody, $headers, $signingKey, \time());
+        return WebhookVerifier::verify($rawBody, $headers, $signingKey, (new SystemClock())->now());
     }
 }
