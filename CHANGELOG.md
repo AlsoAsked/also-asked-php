@@ -32,7 +32,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   keeps the options without the idempotency key, which the exception carries on its own. A failed keyed `POST /search`
   counts as proof that no search exists only for a typed
   400 `invalid_body`, 402 `insufficient_credits` or 422 response; a typed body on another status ends in
-  `SearchOutcomeUnknownException` after an ambiguous attempt.
+  `SearchOutcomeUnknownException` after an ambiguous attempt. A model's `serialize()` form leaves out `meta`, which
+  describes one call; PHP's `==` and `json_encode()` can't skip a property or a public name, so two reads of one search
+  differ under `==` by their `meta`, and `json_encode()` writes it.
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
   connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
   except `deadline`, and the README says so.

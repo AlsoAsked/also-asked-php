@@ -7,14 +7,19 @@ namespace AlsoAsked\Api\Model;
 use AlsoAsked\Api\Enum\LanguageValue;
 use AlsoAsked\Api\Enum\RegionValue;
 use AlsoAsked\Api\Enum\SearchStatusValue;
+use AlsoAsked\Api\Internal\ExcludesMeta;
 
 /**
  * A search with its terms and results, as getSearch(), performSearch(), startSearch() and webhook events return it.
  *
- * A deleted search has `deleted` true, its ID and timestamps, empty queries and null for the rest.
+ * A deleted search has `deleted` true, its ID and timestamps, empty queries and null for the rest. Its serialised and
+ * Its serialised form leaves out `meta`; PHP's `==` compares every property, so two reads of one search are not `==`
+ * while their `meta` differs: compare `id` and `updatedAt`.
  */
 final readonly class Search
 {
+    use ExcludesMeta;
+
     /** Whether the wire `queries` was non-null, which decides isComplete() for a status this SDK doesn't know. */
     private bool $queriesPresent;
 
