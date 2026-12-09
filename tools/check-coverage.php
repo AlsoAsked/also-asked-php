@@ -29,6 +29,13 @@ const CRITICAL = [
     'Internal/ResponseReader.php',
     'Internal/BodyReader.php',
     'Internal/Response.php',
+    'Internal/AttemptLog.php',
+    'Internal/SearchState.php',
+    'Internal/SearchLifecycle.php',
+    'Internal/Limits.php',
+    'Internal/Deadlines.php',
+    'Internal/History.php',
+    'Internal/CallSpec.php',
 ];
 
 /** Files outside the library's behaviour: generated constants. */

@@ -13,6 +13,7 @@ use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\UnexpectedResponseException;
 use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Deadlines;
 use AlsoAsked\Api\Internal\ErrorFactory;
 use AlsoAsked\Api\Internal\Messages;
 use AlsoAsked\Api\Internal\Policy;
@@ -35,6 +36,7 @@ use PHPUnit\Framework\TestCase;
  *
  * @internal
  */
+#[CoversClass(Deadlines::class)]
 #[CoversClass(ErrorFactory::class)]
 #[CoversClass(Messages::class)]
 #[CoversClass(Policy::class)]
