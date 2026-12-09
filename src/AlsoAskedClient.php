@@ -59,8 +59,10 @@ final class AlsoAskedClient
      *                                                                  retry, in seconds; 0 raises at once. Under the
      *                                                                  defaults a call blocks up to about 2.5 minutes
      *                                                                  (4.2 for a one-term performSearch() POST); each
-     *                                                                  method's doc gives its own, and every retry adds
-     *                                                                  at most this wait plus 1 second
+     *                                                                  method's doc gives its own. Each earlier attempt
+     *                                                                  costs up to the larger of its requestTimeout plus
+     *                                                                  the backoff cap and this wait plus 1 second, so 0
+     *                                                                  leaves those times unchanged
      * @param null|ClientInterface|HttpClientInterface $httpClient      the transport: a PSR-18 client, or a Symfony
      *                                                                  HttpClientInterface. The SDK sets the URL,
      *                                                                  headers, timeouts and no-redirect for Guzzle and

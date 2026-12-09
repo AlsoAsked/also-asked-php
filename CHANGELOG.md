@@ -19,8 +19,10 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
     value objects for the statuses, so a value this SDK version doesn't know still reads;
   - the exceptions in `Exception`, which all extend `AlsoAskedException`, with messages that name the request ID or
     Ray ID, and a serialised form that keeps every error field and drops `getPrevious()` and the trace, which can hold
-    the request with its `X-Api-Key`; a connection error's cause is a copy that keeps the failure's message and class
-    name and holds no request, and the client holds its key in a `SensitiveParameterValue`, so `print_r`, `var_dump`,
+    the request with its `X-Api-Key`; a connection error's cause is a copy whose message starts with the failure's class
+    name (`GuzzleHttp\Exception\ConnectException: cURL error 7`) and keeps its message and code, so `instanceof` on the
+    client's exception class no longer works on `getPrevious()`; the copy holds no request. The client holds its key in a
+    `SensitiveParameterValue`, so `print_r`, `var_dump`,
     `var_export` and `json_encode` of the client and of every error show no key;
   - `Webhooks::verify()` and `Testing\WebhookSigner`, with the tolerance checked against the clock's fraction;
   - transports for Guzzle 7 and 8 (curl and stream handlers), Symfony HttpClient and any PSR-18 client, with no
@@ -32,9 +34,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   keeps the options without the idempotency key, which the exception carries on its own. A failed keyed `POST /search`
   counts as proof that no search exists only for a typed
   400 `invalid_body`, 402 `insufficient_credits` or 422 response; a typed body on another status ends in
-  `SearchOutcomeUnknownException` after an ambiguous attempt. A model's `serialize()` form leaves out `meta`, which
-  describes one call; PHP's `==` and `json_encode()` can't skip a property or a public name, so two reads of one search
-  differ under `==` by their `meta`, and `json_encode()` writes it.
+  `SearchOutcomeUnknownException` after an ambiguous attempt. A model's `serialize()` and `json_encode()` forms leave
+  out `meta`, which describes one call; PHP's `==` can't skip a property, so two reads of one search differ under `==`
+  by their `meta`.
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
   connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
   except `deadline`, and the README says so.
@@ -88,7 +90,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The API version moves from v1 to v1.1: the default `depth` is 2, where API v1 defaulted to 3, so pass `depth: 3` in
   `SearchOptions` to keep the old results (a depth of 3 costs four credits per term without stored results). Searches
   made through API v1 still deliver webhook events in the version 1 format, which `Webhooks::verify()` reads.
-- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.5`, with its shared
+- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.8`, with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
 
