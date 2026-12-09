@@ -61,8 +61,9 @@ final class Policy
     }
 
     /**
-     * Wait for the request that holds the idempotency key: the Retry-After, doubling at each wait up to a cap, with
-     * jitter.
+     * Wait for the request that holds the idempotency key.
+     *
+     * The wait is the Retry-After, doubling at each wait up to a cap, with jitter.
      *
      * @param \Closure():float $draw
      */
@@ -74,8 +75,10 @@ final class Policy
     }
 
     /**
-     * Wait out a 429: the Retry-After with jitter, or the backoff when there is none; a call that isn't a poll refuses
-     * a wait longer than its `maxRetryWait`.
+     * Wait out a 429.
+     *
+     * The wait is the Retry-After with jitter, or the backoff when there is none; a call that isn't a poll refuses a
+     * wait longer than its `maxRetryWait`.
      *
      * @param \Closure():float $draw
      */

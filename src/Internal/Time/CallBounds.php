@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Time;
 
 /**
- * The bounds a call answers to: the caller's deadline, the wait timeout and, for a conflict wait, the conflict budget.
- * Any of them that is set limits the call; the nearest one counts.
+ * The bounds a call answers to.
+ *
+ * They are the caller's deadline, the wait timeout and, for a conflict wait, the conflict budget. Any of them that is
+ * set limits the call; the nearest one counts.
  *
  * @internal
  */

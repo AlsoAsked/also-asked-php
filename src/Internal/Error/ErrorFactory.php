@@ -34,8 +34,10 @@ final class ErrorFactory
     public function __construct(private readonly Clock $clock) {}
 
     /**
-     * What an error response tells about its call, to keep for the wait timeout that may follow: its metadata, with the
-     * Ray ID of the body when no header had one, and the request identity that goes with it.
+     * What an error response tells about its call, to keep for the wait timeout that may follow.
+     *
+     * That is its metadata, with the Ray ID of the body when no header had one, and the request identity that goes with
+     * it.
      */
     public function observe(Response $response, CallFacts $facts): Observation
     {

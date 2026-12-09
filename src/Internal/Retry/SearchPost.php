@@ -9,8 +9,10 @@ use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadline;
 
 /**
- * The `POST /search` of a search call: the only call that creates a search, so it carries the idempotency key and
- * asks to be sent asynchronously after an attempt whose outcome is unknown.
+ * The `POST /search` of a search call.
+ *
+ * It is the only call that creates a search, so it carries the idempotency key and asks to be sent asynchronously after
+ * an attempt whose outcome is unknown.
  *
  * @internal
  */
@@ -78,8 +80,10 @@ final readonly class SearchPost extends BaseCall
     }
 
     /**
-     * Whether an attempt must ask for the search asynchronously: the API answers a synchronous POST within its own
-     * wait and a margin, so an attempt, the wait timeout or the deadline that leaves less than that can't hold it.
+     * Whether an attempt must ask for the search asynchronously.
+     *
+     * The API answers a synchronous POST within its own wait and a margin, so an attempt, the wait timeout or the
+     * deadline that leaves less than that can't hold it.
      */
     private function mustBeAsync(float $timeout): bool
     {

@@ -10,8 +10,10 @@ use AlsoAsked\Api\Enum\SearchStatusValue;
 use AlsoAsked\Api\Model\Coordinates;
 
 /**
- * The lenient reading of wire values: a missing or mistyped value becomes the type's empty value, and unknown JSON
- * numbers are accepted, as the contract's "Decoding" section states.
+ * The lenient reading of wire values.
+ *
+ * A missing or mistyped value becomes the type's empty value, and unknown JSON numbers are accepted, as the contract's
+ * "Decoding" section states.
  *
  * @internal
  */
@@ -63,8 +65,10 @@ final class Coerce
     }
 
     /**
-     * A JSON number as an int: a float with a whole value (`110.0`, `1.1e2`) is that int, a fraction is cut, and a
-     * value outside the int range stops at its limit; a missing or non-numeric value is 0 as "Decoding" states.
+     * A JSON number as an int.
+     *
+     * A float with a whole value (`110.0`, `1.1e2`) is that int, a fraction is cut, and a value outside the int range
+     * stops at its limit; a missing or non-numeric value is 0 as "Decoding" states.
      */
     public static function int(mixed $value): int
     {

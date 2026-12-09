@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Decode;
 
 /**
- * Rebuilds a version 1 webhook body as version 1.1: query statuses from their results, positions from the tree, and
- * the top-level copies of child results removed by comparing subtrees.
+ * Rebuilds a version 1 webhook body as version 1.1.
+ *
+ * It derives query statuses from their results and positions from the tree, and removes the top-level copies of child
+ * results by comparing subtrees.
  *
  * @internal
  */

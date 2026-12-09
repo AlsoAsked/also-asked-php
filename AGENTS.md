@@ -17,13 +17,14 @@
   sniffs (`phpcs.xml.dist`) holds `src/` and `tools/src/` to cognitive complexity 10, 40 lines a method, 300 a class,
   nesting 3 and 120 columns (the generated `Language` and `Region` enums are left out, and `WebhookSigner::sampleBody()`
   is one JSON line). PHPStan (`phpstan.neon.dist`) adds the phpat layering rules in `tools/src/Architecture/Layering.php`,
-  spaze's disallowed calls (the clock and every date or time-parsing function that reads it, `createFromFormat()` outside the
-  two files whose formats name every field, the environment and debug output each have one home), ShipMonk's dead-code and
-  strict rules, and three rules of ours in `tools/src/PHPStan/`: `DocSummaryRule` (a summary on every method
-  of `src/Internal`, private ones too, and on a public type's public members), `InternalMethodShapeRule` (at most
-  five parameters, waived only for the constructor of a readonly value object that has no method but returns, so a service
-  with injected collaborators stays at five; and no boolean that selects what a method does) and `WallClockConstructorRule` (`new DateTime` and
-  `new DateTimeImmutable` in `src/` need text to parse that isn't empty or `now`, by position or by the name `datetime`).
+  spaze's disallowed calls (the clock and every date or time-parsing function that reads it, `createFromFormat()` outside
+  the two files whose formats name every field, the environment and debug output each have one home), ShipMonk's
+  dead-code and strict rules, and three rules of ours in `tools/src/PHPStan/`: `DocSummaryRule` (a one-line summary,
+  one sentence on one line before any blank line or tag, on every method of `src/Internal`, private ones too, and on a
+  public type's public members), `InternalMethodShapeRule` (at most five parameters, waived only for the constructor of
+  a readonly value object that has no method but returns, so a service with injected collaborators stays at five; and
+  no boolean that selects what a method does) and `WallClockConstructorRule` (`new DateTime` and `new DateTimeImmutable`
+  in `src/` need text to parse that isn't empty or `now`, by position or by the name `datetime`).
   A variable that holds `now` isn't caught. Don't add a baseline or an ignore: change the code.
   The only ignores in `phpstan.neon.dist` (an unmatched one fails the run) are, by path: `tests/Conformance/*` (the
   runner reads untyped scenario JSON: the shipmonk `arithmeticOnNonNumber`, `comparingNonComparableTypes`,

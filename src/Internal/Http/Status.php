@@ -30,8 +30,9 @@ final class Status
     }
 
     /**
-     * Whether a 5xx may pass on a retry: any but 525 and 526, which Cloudflare sends when its TLS connection to the
-     * origin fails.
+     * Whether a 5xx may pass on a retry.
+     *
+     * Any 5xx may but 525 and 526, which Cloudflare sends when its TLS connection to the origin fails.
      */
     public static function isTransientServerError(int $status): bool
     {

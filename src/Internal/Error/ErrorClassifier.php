@@ -21,8 +21,10 @@ use AlsoAsked\Api\Internal\Http\ErrorBody;
 use AlsoAsked\Api\Internal\Http\Status;
 
 /**
- * Decides what an error response is: the exception class its body's type names, whether sending the request again may
- * help, and what the body adds. It reads the response and nothing else.
+ * Decides what an error response is.
+ *
+ * It names the exception class of the body's type, whether sending the request again may help, and what the body adds.
+ * It reads the response and nothing else.
  *
  * @internal
  */
@@ -80,8 +82,9 @@ final class ErrorClassifier
     }
 
     /**
-     * Whether a typed error response proves that no search exists under the call's key, so that the call's outcome is
-     * known: a refusal of the request itself.
+     * Whether a typed error response proves that no search exists under the call's key.
+     *
+     * The call's outcome is then known: it is a refusal of the request itself.
      */
     public static function provesNoSearch(int $status, ?string $type): bool
     {
@@ -89,8 +92,9 @@ final class ErrorClassifier
     }
 
     /**
-     * The classification of a response whose body names no type: a 429 is a rate limit, any other is a plain
-     * ApiException.
+     * The classification of a response whose body names no type.
+     *
+     * A 429 is a rate limit, any other is a plain ApiException.
      */
     private static function untyped(int $status): Classification
     {
@@ -106,8 +110,9 @@ final class ErrorClassifier
     }
 
     /**
-     * Whether a typed error may pass on a retry: a transient 5xx, or a type that always may, unless its class is a
-     * definite refusal.
+     * Whether a typed error may pass on a retry.
+     *
+     * A transient 5xx may, and so may a type that always does, unless its class is a definite refusal.
      *
      * @param class-string<ApiException> $class
      */

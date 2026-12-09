@@ -27,8 +27,9 @@ trait ExcludesMeta
     }
 
     /**
-     * Restore what serialize() kept; the restored model has no response metadata: null where the property allows it,
-     * and otherwise an empty one.
+     * Restore what serialize() kept.
+     *
+     * The restored model has no response metadata: null where the property allows it, and otherwise an empty one.
      *
      * @param array<mixed> $data
      */

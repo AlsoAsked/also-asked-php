@@ -90,8 +90,9 @@ final class GuzzleTransport implements Transport
     }
 
     /**
-     * The Guzzle options of one request: the ones every handler accepts, then the limits this client's handler can
-     * hold.
+     * The Guzzle options of one request.
+     *
+     * The ones every handler accepts, then the limits this client's handler can hold.
      *
      * @return array{
      *     allow_redirects: false,
@@ -153,8 +154,9 @@ final class GuzzleTransport implements Transport
     }
 
     /**
-     * The curl options that stop a transfer outliving its limits: a low-speed cutoff, and on Guzzle 7 a progress
-     * function.
+     * The curl options that stop a transfer outliving its limits.
+     *
+     * They are a low-speed cutoff, and on Guzzle 7 a progress function.
      *
      * @return array<int, mixed>
      */

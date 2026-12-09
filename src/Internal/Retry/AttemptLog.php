@@ -201,8 +201,9 @@ final class AttemptLog
     }
 
     /**
-     * Whether the next POST is sent with `async: true`, because the call asks for it or a retry follows an unknown
-     * outcome.
+     * Whether the next POST is sent with `async: true`.
+     *
+     * That is so when the call asks for it or a retry follows an unknown outcome.
      */
     public function sendsAsync(): bool
     {

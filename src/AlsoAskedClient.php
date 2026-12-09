@@ -188,8 +188,10 @@ final class AlsoAskedClient
     }
 
     /**
-     * Release the client. Optional, and today a no-op: the SDK holds no connection of its own, so the HTTP client it
-     * built is freed with the client, and an injected client is never touched.
+     * Release the client.
+     *
+     * Optional, and today a no-op: the SDK holds no connection of its own, so the HTTP client it built is freed with
+     * the client, and an injected client is never touched.
      *
      * ```php
      * $client->close();
@@ -216,8 +218,9 @@ final class AlsoAskedClient
     }
 
     /**
-     * Get one page of the search history, newest first. Use iterateSearches() for all of it. Blocks up to about 2.5
-     * minutes under the defaults.
+     * Get one page of the search history, newest first.
+     *
+     * Use iterateSearches() for all of it. Blocks up to about 2.5 minutes under the defaults.
      *
      * ```php
      * $page = $client->listSearches(page: 1, count: 20);
@@ -260,8 +263,9 @@ final class AlsoAskedClient
     }
 
     /**
-     * Delete a search from the search history. Returns the response metadata. Blocks up to about 2.5 minutes under the
-     * defaults.
+     * Delete a search from the search history.
+     *
+     * Returns the response metadata. Blocks up to about 2.5 minutes under the defaults.
      *
      * ```php
      * $meta = $client->deleteSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
@@ -279,8 +283,10 @@ final class AlsoAskedClient
     }
 
     /**
-     * Perform a search and wait until it is complete: one credit per unique term without stored results at depth 1 or
-     * 2, four at depth 3, and fresh charges every term.
+     * Perform a search and wait until it is complete.
+     *
+     * It costs one credit per unique term without stored results at depth 1 or 2, four at depth 3, and fresh charges
+     * every term.
      *
      * On the sandbox every term costs sandbox credits whatever fresh is, and terms that are equal after the API's
      * trimming count once. Unlike the API's operation, this waits: typically 15 to 30 seconds, and up to waitTimeout
@@ -321,8 +327,10 @@ final class AlsoAskedClient
     }
 
     /**
-     * Start a search and return at once, before it is complete: one credit per unique term without stored results at
-     * depth 1 or 2, four at depth 3, and fresh charges every term.
+     * Start a search and return at once, before it is complete.
+     *
+     * It costs one credit per unique term without stored results at depth 1 or 2, four at depth 3, and fresh charges
+     * every term.
      *
      * On the sandbox every term costs sandbox credits whatever fresh is, and terms that are equal after the API's
      * trimming count once. Get the outcome from a webhook event or waitForSearch(). Blocks up to about 2.8 minutes

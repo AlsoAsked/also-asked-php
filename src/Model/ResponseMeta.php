@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Model;
 
 /**
- * What the response headers of a call said: request ID, Ray ID, credits, rate limit and, for searches, the idempotency
- * key.
+ * What the response headers of a call said.
+ *
+ * They hold the request ID, Ray ID, credits, rate limit and, for searches, the idempotency key.
  *
  * Each value is null when the response didn't carry it; none is ever filled with zero.
  */
@@ -25,8 +26,9 @@ final readonly class ResponseMeta
         /** The rate limit, set only when every `X-RateLimit-*` header is present. */
         public ?RateLimit $rateLimit,
         /**
-         * The idempotency key the search was sent with; null outside performSearch(), startSearch() and
-         * waitForSearch().
+         * The idempotency key the search was sent with.
+         *
+         * Null outside performSearch(), startSearch() and waitForSearch().
          */
         public ?string $idempotencyKey = null,
         /** Whether the API returned an existing search for the idempotency key instead of creating one. */

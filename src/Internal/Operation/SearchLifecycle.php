@@ -244,8 +244,9 @@ final readonly class SearchLifecycle
     }
 
     /**
-     * The gaps before the polls of a search that is waited for from the start: no gap before the first poll, then those
-     * that follow a POST.
+     * The gaps before the polls of a search that is waited for from the start.
+     *
+     * There is no gap before the first poll, then those that follow a POST.
      *
      * @return \Generator<int, float>
      */

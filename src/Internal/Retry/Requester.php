@@ -23,8 +23,10 @@ use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
- * Sends one logical request through the retry policy: attempts, backoff, 429 and 409 waits, deadlines and the DELETE
- * confirmation. It raises the contract's error when the request fails.
+ * Sends one logical request through the retry policy.
+ *
+ * That covers attempts, backoff, 429 and 409 waits, deadlines and the DELETE confirmation. It raises the contract's
+ * error when the request fails.
  *
  * @internal
  */
@@ -140,8 +142,9 @@ final class Requester
     }
 
     /**
-     * Spend the retry that a response asks for, wait out its delay, and raise the error when the budget or the bounds
-     * run out.
+     * Spend the retry that a response asks for.
+     *
+     * It waits out the response's delay, and raises the error when the budget or the bounds run out.
      *
      * @throws AlsoAskedException
      */
@@ -296,8 +299,9 @@ final class Requester
     }
 
     /**
-     * Whether a 404 on a retried DELETE only means that an earlier attempt already deleted the search, as a read
-     * confirms.
+     * Whether a 404 on a retried DELETE only means that an earlier attempt already deleted the search.
+     *
+     * A read of the search confirms it.
      */
     private function confirmsDeletion(AttemptLog $log, Response $response, float $timeout): bool
     {
@@ -338,8 +342,10 @@ final class Requester
     }
 
     /**
-     * The error for a bound that ran out: the unknown outcome of a search that may exist, the wait timeout of a search
-     * being polled, a rate limit, or a plain deadline timeout.
+     * The error for a bound that ran out.
+     *
+     * It is the unknown outcome of a search that may exist, the wait timeout of a search being polled, a rate limit, or
+     * a plain deadline timeout.
      */
     private function deadlineExpired(AttemptLog $log, ?Response $response): AlsoAskedException
     {
@@ -376,8 +382,9 @@ final class Requester
     }
 
     /**
-     * The error for an attempt that got no usable response after the retries: the unknown outcome of a search that may
-     * exist, or a connection or timeout error.
+     * The error for an attempt that got no usable response after the retries.
+     *
+     * It is the unknown outcome of a search that may exist, or a connection or timeout error.
      */
     private function connectionError(AttemptLog $log, Sent $sent): AlsoAskedException
     {

@@ -7,8 +7,9 @@ namespace AlsoAsked\Api\Internal\Http;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
- * Copies of response metadata with one thing set from elsewhere than the headers: the Ray ID of the body, or the
- * idempotency key and whether the API replayed the search.
+ * Copies of response metadata with one thing set from elsewhere than the headers.
+ *
+ * That is the Ray ID of the body, or the idempotency key and whether the API replayed the search.
  *
  * @internal
  */

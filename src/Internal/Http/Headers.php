@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Http;
 
 /**
- * Header lookups, over name and value pairs and over a caller's loose header array, and the digits test of numeric
- * header values.
+ * Header lookups over name and value pairs and over a caller's loose header array.
+ *
+ * It also holds the digits test of numeric header values.
  *
  * @internal
  */
@@ -31,8 +32,10 @@ final class Headers
     }
 
     /**
-     * The first value of a header in a header map as web frameworks give it: a string or a list of strings under
-     * each name. The name is matched without regard to case and the value trimmed of spaces and tabs.
+     * The first value of a header in a header map as web frameworks give it.
+     *
+     * Each name holds a string or a list of strings. The name is matched without regard to case and the value trimmed
+     * of spaces and tabs.
      *
      * @param array<array-key, mixed> $headers
      */

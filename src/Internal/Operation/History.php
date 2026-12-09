@@ -63,8 +63,10 @@ final readonly class History
     }
 
     /**
-     * Walk the history, page by page. A number of seconds bounds each page request; a point in time bounds them all.
-     * A RateLimitException carries the page to resume from. The deadline is checked now, not at the first step.
+     * Walk the history, page by page.
+     *
+     * A number of seconds bounds each page request; a point in time bounds them all. A RateLimitException carries the
+     * page to resume from. The deadline is checked now, not at the first step.
      *
      * @return \Generator<int, SearchSummary>
      *
