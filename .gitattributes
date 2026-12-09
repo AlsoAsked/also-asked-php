@@ -27,6 +27,7 @@
 /ci/ export-ignore
 /composer-dependency-analyser.php export-ignore
 /conformance export-ignore
+/conformance-skips.json export-ignore
 /AGENTS.md export-ignore
 /CONTRIBUTING.md export-ignore
 /examples/ export-ignore
