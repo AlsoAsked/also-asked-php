@@ -7,7 +7,8 @@ namespace AlsoAsked\Api\Enum;
 /**
  * A search status from a response, kept as sent, so a value this SDK version doesn't know still reads.
  *
- * Compare with `is(SearchStatus::...)` or `->case`, never with `===` against a SearchStatus case. A match on `->case` needs a
+ * Compare with `is(SearchStatus::...)` or `->case`, never with `===` against a SearchStatus case. A match on `->case`
+ * needs a
  * default arm, because the API can add values.
  */
 final readonly class SearchStatusValue

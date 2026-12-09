@@ -14,9 +14,12 @@ use AlsoAsked\Api\Internal\Time\CallBounds;
 final readonly class GetCall extends BaseCall
 {
     /**
+     * A read of a path.
+     *
      * @param string $path names the request in messages
      * @param string $target the path with its query, which the URL is built from
-     * @param null|int $resumePage the history page a rate-limit error of the call carries, for iterateSearches() to resume from
+     * @param null|int $resumePage the history page a rate-limit error of the call carries, for iterateSearches() to
+     *                             resume from
      */
     public function __construct(
         string $path,

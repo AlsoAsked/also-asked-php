@@ -13,6 +13,9 @@ use AlsoAsked\Api\Internal\Time\CallBounds;
  */
 final readonly class SearchPoll extends BaseCall
 {
+    /**
+     * A poll of the search with this ID, which belongs to the call that holds the context.
+     */
     public function __construct(
         private string $pollId,
         Limits $limits,

@@ -18,7 +18,9 @@ final class SearchPageHydrator
     private function __construct() {}
 
     /**
-     * @throws DecodeFailure
+     * The page of a decoded body, with a summary of each search.
+     *
+     * @throws DecodeFailure when the body isn't an object or a search has no ID
      */
     public static function hydrate(mixed $wire, ResponseMeta $meta): SearchPage
     {
@@ -32,6 +34,8 @@ final class SearchPageHydrator
     }
 
     /**
+     * One search of a page, which has no queries.
+     *
      * @throws DecodeFailure
      */
     private static function summary(mixed $wire): SearchSummary

@@ -12,6 +12,8 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 final class Wire
 {
     /**
+     * A header map of a PSR-7 or Symfony response as name and value pairs, one for each value.
+     *
      * @param iterable<array-key, array<array-key, string>|string> $headers a PSR-7 or Symfony header map
      *
      * @return list<array{string, string}>

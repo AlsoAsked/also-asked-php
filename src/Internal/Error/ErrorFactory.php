@@ -24,15 +24,23 @@ use AlsoAsked\Api\Model\ResponseMeta;
 /**
  * Builds the SDK's errors from responses and failed attempts.
  *
- * It classifies nothing and words nothing: ErrorClassifier decides what a response is, Messages words it, and this class
+ * It classifies nothing and words nothing: ErrorClassifier decides what a response is, Messages words it, and this
+ * class
  * puts the two with the call's IDs into the exception.
  *
  * @internal
  */
 final class ErrorFactory
 {
-    /** Only these typed responses prove that no search exists under the key: the status, then the types of that status. */
-    private const PROVES_NO_SEARCH = [400 => ['invalid_body'], 402 => ['insufficient_credits'], 422 => ['validation', 'idempotency_key_mismatch']];
+    /**
+     * The statuses and types of the typed responses that prove no search exists under the key: the status, then the
+     * types of that status.
+     */
+    private const PROVES_NO_SEARCH = [
+        400 => ['invalid_body'],
+        402 => ['insufficient_credits'],
+        422 => ['validation', 'idempotency_key_mismatch'],
+    ];
 
     public function __construct(private readonly Clock $clock) {}
 
@@ -104,10 +112,16 @@ final class ErrorFactory
     /**
      * A 2xx body that doesn't decode.
      *
-     * @param null|string $resendKey the key of a search that may exist, which the message asks the caller to resend with
+     * @param null|string $resendKey the key of a search that may exist, which the message asks the caller to resend
+     *                               with
      */
-    public function decodeFailure(Response $response, CallFacts $facts, ResponseMeta $meta, ?string $resendKey, \Throwable $cause): UnexpectedResponseException
-    {
+    public function decodeFailure(
+        Response $response,
+        CallFacts $facts,
+        ResponseMeta $meta,
+        ?string $resendKey,
+        \Throwable $cause,
+    ): UnexpectedResponseException {
         return new UnexpectedResponseException(
             Messages::decodeFailure($response->status, $facts->identity, $resendKey, $response->unsupportedEncoding),
             $response->status,
@@ -203,8 +217,13 @@ final class ErrorFactory
     /**
      * The exception of a classified error response, of the class the classification names.
      */
-    private function make(Classification $classified, string $message, Response $response, ErrorContext $context, ?int $resumePage): ApiException
-    {
+    private function make(
+        Classification $classified,
+        string $message,
+        Response $response,
+        ErrorContext $context,
+        ?int $resumePage,
+    ): ApiException {
         $type = $response->errorBody()->type();
 
         return match ($classified->class) {

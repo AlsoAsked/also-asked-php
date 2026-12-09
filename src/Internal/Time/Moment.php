@@ -30,7 +30,9 @@ final class Moment
      */
     public static function rfc3339(\DateTimeInterface $moment): string
     {
-        return \DateTimeImmutable::createFromInterface($moment)->setTimezone(new \DateTimeZone('UTC'))->format(self::FORMAT);
+        $utc = \DateTimeImmutable::createFromInterface($moment)->setTimezone(new \DateTimeZone('UTC'));
+
+        return $utc->format(self::FORMAT);
     }
 
     /**

@@ -28,6 +28,8 @@ final class TransportFactory
     private function __construct() {}
 
     /**
+     * The transport for an injected client, or a default one when there is none.
+     *
      * @throws ConfigurationException when no client is given and neither Guzzle nor Symfony HttpClient is installed, or
      *                                a PSR-18 client comes with no PSR-17 factory installed
      */
@@ -48,10 +50,14 @@ final class TransportFactory
             return new PsrTransport($client, $factory, $factory);
         }
 
-        throw new ConfigurationException('httpClient must be a PSR-18 client, a Guzzle client or a Symfony HttpClientInterface.');
+        throw new ConfigurationException(
+            'httpClient must be a PSR-18 client, a Guzzle client or a Symfony HttpClientInterface.',
+        );
     }
 
     /**
+     * The default transport: Guzzle with the handler that fits the runtime, or else Symfony HttpClient.
+     *
      * @throws ConfigurationException
      */
     private static function build(): Transport
@@ -69,11 +75,14 @@ final class TransportFactory
         }
 
         throw new ConfigurationException(
-            'No HTTP client is installed. Run `composer require guzzlehttp/guzzle` (or `composer require symfony/http-client`), or pass httpClient.',
+            'No HTTP client is installed. Run `composer require guzzlehttp/guzzle` '
+            .'(or `composer require symfony/http-client`), or pass httpClient.',
         );
     }
 
     /**
+     * The PSR-17 factories for a PSR-18 client: Guzzle's, or else Nyholm's.
+     *
      * @throws ConfigurationException
      */
     private static function factory(): RequestFactoryInterface&StreamFactoryInterface
@@ -86,7 +95,8 @@ final class TransportFactory
         }
 
         throw new ConfigurationException(
-            'No PSR-17 factory is installed for this PSR-18 client. Run `composer require guzzlehttp/psr7` or `composer require nyholm/psr7`.',
+            'No PSR-17 factory is installed for this PSR-18 client. '
+            .'Run `composer require guzzlehttp/psr7` or `composer require nyholm/psr7`.',
         );
     }
 }

@@ -7,7 +7,8 @@ namespace AlsoAsked\Api\Enum;
 /**
  * The body format of a webhook event, kept as sent, so a value this SDK version doesn't know still reads.
  *
- * Compare with `is(WebhookFormat::...)` or `->case`, never with `===` against a WebhookFormat case. A match on `->case` needs a
+ * Compare with `is(WebhookFormat::...)` or `->case`, never with `===` against a WebhookFormat case. A match on `->case`
+ * needs a
  * default arm, because the API can add values.
  */
 final readonly class WebhookFormatValue

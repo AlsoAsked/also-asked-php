@@ -11,6 +11,11 @@ namespace AlsoAsked\Api\Internal\Http;
  */
 final class BodyFailure extends \RuntimeException
 {
+    /**
+     * A transfer failure with its reason.
+     *
+     * @param bool $timedOut whether the failure was a timeout
+     */
     public function __construct(string $message, public readonly bool $timedOut = false, ?\Throwable $previous = null)
     {
         parent::__construct($message, 0, $previous);

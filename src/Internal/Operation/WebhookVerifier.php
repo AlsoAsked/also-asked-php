@@ -75,7 +75,10 @@ final class WebhookVerifier
         try {
             return WebhookEventHydrator::hydrate($rawBody);
         } catch (DecodeFailure $failure) {
-            throw new WebhookMalformedBodyException('The webhook body is authentic but empty, not a JSON object or can\'t be decoded.', $failure);
+            throw new WebhookMalformedBodyException(
+                'The webhook body is authentic but empty, not a JSON object or can\'t be decoded.',
+                $failure,
+            );
         }
     }
 
@@ -93,13 +96,22 @@ final class WebhookVerifier
         $timestamp = Headers::lookup($headers, 'X-AlsoAsked-Timestamp');
         $signature = Headers::lookup($headers, 'X-AlsoAsked-Signature');
         if ($timestamp === null || $signature === null) {
-            throw new WebhookVerificationException('The webhook signature or timestamp header is missing.', WebhookVerificationReason::MissingHeader);
+            throw new WebhookVerificationException(
+                'The webhook signature or timestamp header is missing.',
+                WebhookVerificationReason::MissingHeader,
+            );
         }
         if (\preg_match('/^[0-9]{1,12}$/D', $timestamp) !== 1) {
-            throw new WebhookVerificationException("The webhook timestamp header isn't 1 to 12 ASCII digits.", WebhookVerificationReason::InvalidTimestamp);
+            throw new WebhookVerificationException(
+                "The webhook timestamp header isn't 1 to 12 ASCII digits.",
+                WebhookVerificationReason::InvalidTimestamp,
+            );
         }
         if (\preg_match(self::HEX96, $signature) !== 1) {
-            throw new WebhookVerificationException("The webhook signature header isn't 96 hexadecimal characters.", WebhookVerificationReason::InvalidSignatureFormat);
+            throw new WebhookVerificationException(
+                "The webhook signature header isn't 96 hexadecimal characters.",
+                WebhookVerificationReason::InvalidSignatureFormat,
+            );
         }
 
         return [$timestamp, $signature];
@@ -123,8 +135,10 @@ final class WebhookVerifier
 
         throw new WebhookVerificationException(
             \preg_match(self::HEX96, $signingKey) === 1
-                ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and serialised again: verify the raw request body."
-                : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook signing key (96 hex characters); this looks like an API key.",
+                ? "The webhook signature doesn't match the body. The usual cause is a body that was parsed and "
+                    .'serialised again: verify the raw request body.'
+                : "The webhook signature doesn't match the body, and the signing key doesn't look like a webhook "
+                    .'signing key (96 hex characters); this looks like an API key.',
             WebhookVerificationReason::SignatureMismatch,
         );
     }

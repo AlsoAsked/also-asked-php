@@ -18,13 +18,13 @@
     <!-- Both thresholds are the limit plus one: the sniff reports a complexity at or above them. -->
     <rule ref="SlevomatCodingStandard.Complexity.Cognitive">
         <properties>
-            <property name="warningThreshold" value="31"/>
-            <property name="errorThreshold" value="31"/>
+            <property name="warningThreshold" value="11"/>
+            <property name="errorThreshold" value="11"/>
         </properties>
     </rule>
     <rule ref="SlevomatCodingStandard.Functions.FunctionLength">
         <properties>
-            <property name="maxLinesLength" value="44"/>
+            <property name="maxLinesLength" value="40"/>
             <property name="includeComments" value="false"/>
             <property name="includeWhitespace" value="false"/>
         </properties>
@@ -44,8 +44,8 @@
     </rule>
     <rule ref="Generic.Files.LineLength">
         <properties>
-            <property name="lineLimit" value="175"/>
-            <property name="absoluteLineLimit" value="175"/>
+            <property name="lineLimit" value="120"/>
+            <property name="absoluteLineLimit" value="120"/>
             <property name="ignoreComments" value="false"/>
         </properties>
     </rule>

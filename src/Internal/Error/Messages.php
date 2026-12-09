@@ -57,7 +57,8 @@ final class Messages
         $detail = '. The search may have been created and charged.';
         $lead = 'To get it without paying twice, call';
         if ($unknown->conflictBudgetExhausted) {
-            $detail = ': another request is still using the idempotency key. The search may have been created and charged. '
+            $detail = ': another request is still using the idempotency key. '
+                .'The search may have been created and charged. '
                 .'The key becomes usable again within 6 minutes.';
             $lead = 'To get the search without paying twice, call';
         }
@@ -73,8 +74,8 @@ final class Messages
      */
     public static function waitTimeout(string $searchId, ?RequestIdentity $identity): string
     {
-        return "Search {$searchId} is still running. Call waitForSearch(\"{$searchId}\") to keep waiting; don't perform it again."
-            .($identity?->suffix() ?? '');
+        return "Search {$searchId} is still running. Call waitForSearch(\"{$searchId}\") to keep waiting; "
+            ."don't perform it again.".($identity?->suffix() ?? '');
     }
 
     /**
@@ -90,7 +91,8 @@ final class Messages
      */
     public static function deletedWhileWaiting(string $searchId, RequestIdentity $identity): string
     {
-        return "Search {$searchId} was deleted while waiting for it. Perform a new search to get results.".$identity->suffix();
+        return "Search {$searchId} was deleted while waiting for it. Perform a new search to get results."
+            .$identity->suffix();
     }
 
     /**
@@ -99,14 +101,20 @@ final class Messages
      * @param null|string $resendKey the key of a search that may exist, or null when none can
      * @param null|string $encoding the `Content-Encoding` the SDK can't decode, which explains the failure
      */
-    public static function decodeFailure(int $status, RequestIdentity $identity, ?string $resendKey, ?string $encoding): string
-    {
+    public static function decodeFailure(
+        int $status,
+        RequestIdentity $identity,
+        ?string $resendKey,
+        ?string $encoding,
+    ): string {
         $reason = $encoding === null ? '' : " This runtime can't decode its content encoding '{$encoding}'.";
         if ($resendKey === null) {
-            return "The AlsoAsked API returned HTTP {$status} with a body that doesn't decode.".$reason.$identity->suffix();
+            return "The AlsoAsked API returned HTTP {$status} with a body that doesn't decode."
+                .$reason.$identity->suffix();
         }
 
-        return "POST /search returned {$status} with a body that doesn't decode, after an attempt whose outcome was unknown. "
+        return "POST /search returned {$status} with a body that doesn't decode, "
+            .'after an attempt whose outcome was unknown. '
             .'The search may have been created and charged. To get it without paying twice, call '
             .self::performWithKey($resendKey)
             .' again within 24 hours of the first attempt, with the same terms in the same order and the same options.'
@@ -155,8 +163,13 @@ final class Messages
      * @param class-string $class the exception class the response maps to
      * @param null|string $typedMessage the `message` of a typed error body, which replaces the SDK's own wording
      */
-    public static function forResponse(string $class, ?string $typedMessage, Response $response, ?float $retryAfter, RequestIdentity $identity): string
-    {
+    public static function forResponse(
+        string $class,
+        ?string $typedMessage,
+        Response $response,
+        ?float $retryAfter,
+        RequestIdentity $identity,
+    ): string {
         return ($typedMessage ?? self::untyped($response, $retryAfter))
             .self::waitSentence($class, $typedMessage, $response, $retryAfter)
             .$identity->suffix();
@@ -168,7 +181,8 @@ final class Messages
     public static function untyped(Response $response, ?float $retryAfter): string
     {
         if ($response->unsupportedEncoding !== null) {
-            return "The response used the Content-Encoding '{$response->unsupportedEncoding}', which this SDK can't decode.";
+            return "The response used the Content-Encoding '{$response->unsupportedEncoding}', "
+                ."which this SDK can't decode.";
         }
         $body = $response->errorBody();
         if ($body->hasNumericStatus()) {
@@ -183,12 +197,19 @@ final class Messages
      *
      * @param class-string $class
      */
-    private static function waitSentence(string $class, ?string $typedMessage, Response $response, ?float $retryAfter): string
-    {
+    private static function waitSentence(
+        string $class,
+        ?string $typedMessage,
+        Response $response,
+        ?float $retryAfter,
+    ): string {
         if ($class === UnknownEndpointException::class) {
             return ' Check that the base URL includes the API version, for example https://alsoaskedapi.com/v1.1.';
         }
-        if ($class !== RateLimitException::class || ($typedMessage === null && self::statesWait($response, $retryAfter))) {
+        if ($class !== RateLimitException::class) {
+            return '';
+        }
+        if ($typedMessage === null && self::statesWait($response, $retryAfter)) {
             return '';
         }
         if ($retryAfter === null) {
@@ -233,7 +254,8 @@ final class Messages
             return "The AlsoAsked API didn't send this {$status} response. Check the base URL and the HTTP method.";
         }
         if ($status === 403) {
-            return "The request was blocked before it reached the AlsoAsked API ({$status}, ".($contentType ?? 'no content type').').';
+            return "The request was blocked before it reached the AlsoAsked API ({$status}, "
+                .($contentType ?? 'no content type').').';
         }
         if ($contentType === null) {
             return "The AlsoAsked API returned {$status} with an empty body.";

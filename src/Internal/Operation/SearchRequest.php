@@ -22,7 +22,8 @@ final readonly class SearchRequest
 {
     /**
      * @param list<string> $terms the terms, in order
-     * @param null|SearchOptions $options the options of the call without the idempotency key, which the exception carries on its own
+     * @param null|SearchOptions $options the options of the call without the idempotency key, which the exception
+     *                                    carries on its own
      * @param string $key the idempotency key of the call
      */
     private function __construct(public array $terms, public ?SearchOptions $options, public string $key) {}
@@ -85,6 +86,8 @@ final readonly class SearchRequest
     }
 
     /**
+     * The terms of a call as a list of valid UTF-8 strings.
+     *
      * @param array<array-key, mixed>|string $terms
      *
      * @return list<string>
@@ -112,6 +115,8 @@ final readonly class SearchRequest
     }
 
     /**
+     * Refuse coordinates that aren't two finite numbers.
+     *
      * @throws InvalidArgumentException
      */
     private static function checkCoordinates(?Coordinates $coordinates): void
@@ -122,6 +127,8 @@ final readonly class SearchRequest
     }
 
     /**
+     * Refuse a language or region given as text that isn't valid UTF-8.
+     *
      * @throws InvalidArgumentException
      */
     private static function checkText(?SearchOptions $options): void

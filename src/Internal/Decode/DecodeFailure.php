@@ -11,6 +11,9 @@ namespace AlsoAsked\Api\Internal\Decode;
  */
 final class DecodeFailure extends \RuntimeException
 {
+    /**
+     * A decode failure with its reason and, when the JSON parser gave one, its cause.
+     */
     public function __construct(string $message, ?\Throwable $previous = null)
     {
         parent::__construct($message, 0, $previous);

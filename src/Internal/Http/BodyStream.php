@@ -12,9 +12,14 @@ namespace AlsoAsked\Api\Internal\Http;
 interface BodyStream
 {
     /**
+     * The next chunk of the body, or null at its end.
+     *
      * @throws BodyFailure
      */
     public function read(): ?string;
 
+    /**
+     * Release the transfer, whether or not the body was read to its end.
+     */
     public function close(): void;
 }

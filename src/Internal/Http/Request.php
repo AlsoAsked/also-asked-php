@@ -12,7 +12,8 @@ namespace AlsoAsked\Api\Internal\Http;
 final readonly class Request
 {
     /**
-     * @param array<string, string> $headers
+     * @param array<string, string> $headers the request headers
+     * @param null|string $body the JSON body, or null for a request without one
      */
     public function __construct(
         public string $method,

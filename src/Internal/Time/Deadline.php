@@ -14,6 +14,8 @@ final class Deadline
     private readonly ?float $end;
 
     /**
+     * A bound on a clock that starts now.
+     *
      * @param null|float $seconds how long the bound lasts from now, or null for no bound
      */
     public function __construct(private readonly Clock $clock, ?float $seconds)

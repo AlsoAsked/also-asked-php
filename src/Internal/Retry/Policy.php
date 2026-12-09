@@ -33,8 +33,13 @@ final class Policy
      * @param null|float $retryAfter seconds from the response's `Retry-After`, or null
      * @param \Closure():float $draw a jitter in [0, 1), asked once for each delay that has one
      */
-    public static function classify(Response $response, Call $call, Tries $tries, ?float $retryAfter, \Closure $draw): Action
-    {
+    public static function classify(
+        Response $response,
+        Call $call,
+        Tries $tries,
+        ?float $retryAfter,
+        \Closure $draw,
+    ): Action {
         $status = $response->status;
         if (Status::isSuccess($status)) {
             return Action::done();
@@ -56,7 +61,8 @@ final class Policy
     }
 
     /**
-     * Wait for the request that holds the idempotency key: the Retry-After, doubling at each wait up to a cap, with jitter.
+     * Wait for the request that holds the idempotency key: the Retry-After, doubling at each wait up to a cap, with
+     * jitter.
      *
      * @param \Closure():float $draw
      */

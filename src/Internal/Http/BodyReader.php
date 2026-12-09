@@ -23,6 +23,8 @@ final class BodyReader
     public function __construct(private readonly Clock $clock, private readonly float $inactivityLimit) {}
 
     /**
+     * Read a reply's whole body, or fail with the response so far when the transfer breaks.
+     *
      * @throws BodyReadFailure
      */
     public function read(Reply $reply, CallBounds $bounds): Response

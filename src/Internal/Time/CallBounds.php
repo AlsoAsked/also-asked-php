@@ -22,7 +22,9 @@ final readonly class CallBounds
      */
     public static function of(?Deadline ...$deadlines): self
     {
-        return new self(\array_values(\array_filter($deadlines, static fn (?Deadline $deadline): bool => $deadline !== null)));
+        return new self(
+            \array_values(\array_filter($deadlines, static fn (?Deadline $deadline): bool => $deadline !== null)),
+        );
     }
 
     /**

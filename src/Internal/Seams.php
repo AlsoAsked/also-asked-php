@@ -15,8 +15,9 @@ use AlsoAsked\Api\Internal\Time\SystemClock;
 final readonly class Seams
 {
     /**
-     * @param null|\Closure():float $random a value in [0, 1) for jitter
-     * @param null|\Closure():string $keyMaker makes an idempotency key
+     * @param null|\Closure():float $random a value in [0, 1) for jitter, or null for the system's random numbers
+     * @param null|\Closure():string $keyMaker makes an idempotency key, or null for a random version 4 UUID
+     * @param float $bodyInactivityLimit seconds a response body may go without a byte
      */
     public function __construct(
         public Clock $clock = new SystemClock(),
@@ -48,8 +49,7 @@ final readonly class Seams
         $bytes = \random_bytes(16);
         $bytes[6] = \chr(\ord($bytes[6]) & 0x0F | 0x40);
         $bytes[8] = \chr(\ord($bytes[8]) & 0x3F | 0x80);
-        $hex = \bin2hex($bytes);
 
-        return \substr($hex, 0, 8).'-'.\substr($hex, 8, 4).'-'.\substr($hex, 12, 4).'-'.\substr($hex, 16, 4).'-'.\substr($hex, 20);
+        return \vsprintf('%s%s-%s-%s-%s-%s%s%s', \str_split(\bin2hex($bytes), 4));
     }
 }

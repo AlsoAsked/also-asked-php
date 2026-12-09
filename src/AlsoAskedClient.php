@@ -101,7 +101,10 @@ final class AlsoAskedClient
      */
     public function __debugInfo(): array
     {
-        return ['environment' => $this->engine->config->environment?->value, 'baseUrl' => $this->engine->config->baseUrl];
+        return [
+            'environment' => $this->engine->config->environment?->value,
+            'baseUrl' => $this->engine->config->baseUrl,
+        ];
     }
 
     /**
@@ -123,7 +126,9 @@ final class AlsoAskedClient
      */
     public function __unserialize(array $data): void
     {
-        throw new \LogicException("An AlsoAskedClient can't be unserialized: it never serialises its API key. Create a new client.");
+        throw new \LogicException(
+            "An AlsoAskedClient can't be unserialized: it never serialises its API key. Create a new client.",
+        );
     }
 
     /**

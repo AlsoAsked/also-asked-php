@@ -14,7 +14,8 @@ use AlsoAsked\Api\Internal\Http\Response;
 final readonly class Sent
 {
     /**
-     * @param null|Response $response the response, or null when no complete response arrived; a partial one when the body broke
+     * @param null|Response $response the response, or null when no complete response arrived; a partial one when the
+     *                                body broke
      * @param bool $timedOut whether the failure was a timeout
      * @param null|\Throwable $error the failure that cut the attempt short, or null when it completed
      * @param float $sentAt the clock's Unix seconds when the attempt was sent

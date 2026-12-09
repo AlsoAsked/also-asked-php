@@ -26,9 +26,15 @@ final readonly class Query
         public string $term,
         /** The term's status: compare with `is(QueryStatus::Success)` or use isSuccess(). */
         public QueryStatusValue $status,
-        /** True if there were no results in the search's language and the region's default language was searched instead; null without stored results. */
+        /**
+         * True if there were no results in the search's language and the region's default language was searched
+         * instead; null without stored results.
+         */
         public ?bool $languageFallback,
-        /** True if there were no results in the search's region and the language's default region was searched instead; null without stored results. */
+        /**
+         * True if there were no results in the search's region and the language's default region was searched
+         * instead; null without stored results.
+         */
         public ?bool $regionFallback,
         /**
          * The term's top-level results. The status, not this list, says why it is empty: a term with the status success

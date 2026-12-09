@@ -43,7 +43,9 @@ final readonly class Search implements \JsonSerializable
         public bool $deleted,
         /** The depth of the search (1, 2 or 3), or null for a deleted search. */
         public ?int $depth,
-        /** Whether at least one term used results stored for an earlier search; false on the sandbox, null if deleted. */
+        /**
+         * Whether at least one term used results stored for an earlier search; false on the sandbox, null if deleted.
+         */
         public ?bool $cached,
         /** When the search was created. */
         public \DateTimeImmutable $createdAt,

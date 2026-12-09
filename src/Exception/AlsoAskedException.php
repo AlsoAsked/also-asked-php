@@ -93,7 +93,9 @@ abstract class AlsoAskedException extends \Exception
         $file = $data['file'] ?? null;
         $line = $data['line'] ?? null;
         if (!\is_string($message) || !\is_int($code) || !\is_string($file) || !\is_int($line)) {
-            throw new \UnexpectedValueException('The serialised '.static::class.' has no valid message, code, file or line');
+            throw new \UnexpectedValueException(
+                'The serialised '.static::class.' has no valid message, code, file or line',
+            );
         }
         $this->message = $message;
         $this->code = $code;

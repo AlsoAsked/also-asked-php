@@ -31,31 +31,51 @@ final readonly class Resources
     ) {}
 
     /**
+     * Get the account the API key belongs to.
+     *
      * @throws AlsoAskedException
      */
     public function account(\DateTimeInterface|float|int|null $deadline): Account
     {
-        $call = new GetCall('/account', '/account', Limits::from($this->config), CallBounds::of($this->deadlines->bound($deadline)));
+        $call = new GetCall(
+            '/account',
+            '/account',
+            Limits::from($this->config),
+            CallBounds::of($this->deadlines->bound($deadline)),
+        );
 
         return $this->reader->account($this->requester->execute($call));
     }
 
     /**
+     * Get one search by its ID.
+     *
      * @throws AlsoAskedException
      */
     public function search(string $searchId, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $call = new GetCall("/search/{$searchId}", "/search/{$searchId}", Limits::from($this->config), CallBounds::of($this->deadlines->bound($deadline)));
+        $call = new GetCall(
+            "/search/{$searchId}",
+            "/search/{$searchId}",
+            Limits::from($this->config),
+            CallBounds::of($this->deadlines->bound($deadline)),
+        );
 
         return $this->reader->search($this->requester->execute($call));
     }
 
     /**
+     * Delete a search, and return the metadata of the response.
+     *
      * @throws AlsoAskedException
      */
     public function delete(string $searchId, \DateTimeInterface|float|int|null $deadline): ResponseMeta
     {
-        $call = new DeleteCall($searchId, Limits::from($this->config), CallBounds::of($this->deadlines->bound($deadline)));
+        $call = new DeleteCall(
+            $searchId,
+            Limits::from($this->config),
+            CallBounds::of($this->deadlines->bound($deadline)),
+        );
 
         return $this->requester->execute($call)->meta;
     }

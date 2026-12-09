@@ -1,4 +1,4 @@
-# PHPStan for src/, tests/ and tools/ (plan section 3). The examples have their own config, examples/phpstan.neon.dist.
+# PHPStan for src/, tests/ and tools/. The examples have their own config, examples/phpstan.neon.dist.
 includes:
     - tools/phpstan-common.neon
     - tools/vendor/spaze/phpstan-disallowed-calls/extension.neon
@@ -171,4 +171,5 @@ parameters:
             path: tests/run-conformance.php
 
 rules:
-    - AlsoAsked\Tooling\PHPStan\PublicDocSummaryRule
+    - AlsoAsked\Tooling\PHPStan\DocSummaryRule
+    - AlsoAsked\Tooling\PHPStan\InternalMethodShapeRule

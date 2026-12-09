@@ -14,9 +14,16 @@ use AlsoAsked\Api\Model\RateLimit;
 final readonly class ErrorContext
 {
     /**
+     * @param null|string $requestId the `X-Request-Id` of the response that raised the error, or null
+     * @param null|string $rayId the `CF-Ray` of that response, or null
+     * @param null|int $credits the credits left, from `X-AlsoAsked-Credits`, or null
+     * @param null|RateLimit $rateLimit the rate limit of that response, or null
+     * @param null|float|int $retryAfter seconds the response said to wait, or null
+     * @param null|string $searchId the search the call is about, or null
      * @param list<string> $requestIds every request ID seen, in order
      * @param list<string> $rayIds every Ray ID seen, in order
-     * @param null|float|int $retryAfter seconds
+     * @param int $attempts how many attempts the call sent
+     * @param null|string $idempotencyKey the key the call carried, or null
      */
     public function __construct(
         public ?string $requestId = null,
