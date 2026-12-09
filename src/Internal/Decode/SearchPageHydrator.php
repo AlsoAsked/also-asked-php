@@ -47,18 +47,9 @@ final class SearchPageHydrator
         }
 
         return new SearchSummary(
-            $id,
-            Coerce::language($data['language'] ?? null),
-            Coerce::region($data['region'] ?? null),
-            Coerce::coordinates($data),
-            Coerce::searchStatus($data['status'] ?? null),
-            ($data['deleted'] ?? null) === true,
-            Coerce::nullableInt($data['depth'] ?? null),
-            Coerce::nullableBool($data['cached'] ?? null),
-            Coerce::dateOrEpoch($data['created_at'] ?? null),
-            Coerce::dateOrEpoch($data['updated_at'] ?? null),
-            Coerce::date($data['cached_at'] ?? null),
-            Coerce::texts($data['terms'] ?? null),
+            ...SearchHydrator::commonFields($data),
+            id: $id,
+            terms: Coerce::texts($data['terms'] ?? null),
         );
     }
 }
