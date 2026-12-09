@@ -69,13 +69,21 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           for _ in $(seq 40); do
-            if curl -fsS --proto '=https' -m 30 -o "$RUNNER_TEMP/p2.json" "https://repo.packagist.org/p2/alsoasked/also-asked-php.json" \
-              && python3 ci/check-packagist.py "$RUNNER_TEMP/p2.json" --tag "$TAG" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"; then
-              exit 0
+            if curl -fsS --proto '=https' -m 30 -o "$RUNNER_TEMP/p2.json" "https://repo.packagist.org/p2/alsoasked/also-asked-php.json"; then
+              status=0
+              python3 ci/check-packagist.py "$RUNNER_TEMP/p2.json" --tag "$TAG" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" || status=$?
+              if [ "$status" -eq 0 ]; then
+                exit 0
+              fi
+              # Exit 3 means Packagist serves another commit for the tag, which waiting won't fix.
+              if [ "$status" -eq 3 ]; then
+                echo "Packagist serves $TAG at another commit than $GITHUB_SHA" >&2
+                exit 1
+              fi
             fi
             sleep 15
           done
-          echo "Packagist doesn't serve $TAG at $GITHUB_SHA after 10 minutes" >&2
+          echo "Packagist doesn't list $TAG after 10 minutes" >&2
           exit 1
       - name: Create the draft release with the source archive
         env:
