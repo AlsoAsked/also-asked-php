@@ -81,7 +81,11 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 - The conformance submodule moves to 234d219, the commit the contract-v1.0.0 tag will name.
 - `composer.json` requires PHP 8.3, ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7 interfaces only, suggests
-  Guzzle or Symfony HttpClient, and has no `version` field.
+  Guzzle or Symfony HttpClient, and has no `version` field. `nyholm/psr7` is suggested only for a Symfony client
+  wrapped as `Psr18Client`.
+- The README's Network section says how each client picks up a proxy and a CA store (every client uses
+  `HTTPS_PROXY`), which limits each client enforces, and that Symfony's curl client can send up to 9 requests for one
+  call.
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
   connection and never answers ends a call after `requestTimeout`; an injected Guzzle 7 client is bounded by
   `deadline` alone, as the README now says.

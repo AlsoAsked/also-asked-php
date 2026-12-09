@@ -12,7 +12,8 @@ for the AlsoAsked API v1.1. Version 1 targets API v1, is no longer maintained, a
 composer require alsoasked/also-asked-php guzzlehttp/guzzle
 ```
 
-Needs PHP 8.3 or later and an HTTP client: Guzzle, or `symfony/http-client` with `nyholm/psr7`.
+Needs PHP 8.3 or later and an HTTP client: Guzzle or `symfony/http-client`. A Symfony client you wrap as `Psr18Client`
+also needs `nyholm/psr7` (or `guzzlehttp/psr7`).
 
 Create a sandbox key at <https://alsoasked.com/developer/keys> (any plan) and set `ALSOASKED_API_KEY`:
 
@@ -476,13 +477,29 @@ return static function (array $event) use ($client): array {
 ## Network
 
 The SDK never follows redirects. With no `httpClient`, it builds Guzzle when installed, otherwise Symfony
-HttpClient, and sets timeouts and no-redirect on each request. Proxy settings and the CA store come from the HTTP
-client; to change them, pass your own `httpClient`. Any other PSR-18 client owns its timeouts and redirects, and a
-client that follows redirects would send your API key to the new host.
+HttpClient, and sets timeouts and no-redirect on each request. Any other PSR-18 client owns its timeouts and
+redirects, and a client that follows redirects would send your API key to the new host.
+
+Proxy settings and the CA store come from the HTTP client; to change them, pass your own `httpClient`. The conformance
+proxy case showed that every client the SDK builds or takes sends `CONNECT` to the proxy named by `HTTPS_PROXY`: Guzzle
+reads it when its client is created, and Symfony reads `HTTPS_PROXY` or `https_proxy` from `$_SERVER`. Guzzle on curl
+and Symfony's curl client trust libcurl's CA store; Guzzle's stream handler and Symfony's native client use PHP's
+`openssl.cafile` and `openssl.capath`.
+
+The SDK limits the wait for the response headers and the gap between body bytes, per request, as the client allows:
+
+| Client | Connect | Wait for headers | Gap in the body | Total (`deadline`) |
+|---|---|---|---|---|
+| Guzzle on curl | `connect_timeout` | curl's low-speed limit, and on Guzzle 8 the `progress` option | the same low-speed limit | `timeout` |
+| Guzzle 7 on its stream handler | `timeout` | `timeout`, an inactivity limit | `read_timeout` | none |
+| Guzzle 8 on its stream handler | `read_timeout` | `read_timeout` | `read_timeout` | `timeout` |
+| Symfony, curl or native | `timeout` | `timeout`, an inactivity limit | `timeout` | `max_duration` |
 
 Symfony's curl client resends a `GET` itself, up to twice, when the connection resets before any response bytes
 arrive. The SDK doesn't see those resends, so a call's `attempts` counts only its own, and the API sees extra
-requests. Keyed `POST` requests are never resent that way. Guzzle and Symfony's native client don't do it.
+requests. With only Symfony installed, this is the client the SDK builds, so one call can send up to 9 requests
+(3 attempts, 3 sends each) against the limit of 200 requests per 5 minutes. Keyed `POST` requests are never resent that
+way. Guzzle and Symfony's native client don't do it.
 
 Not every HTTP client PHP uses can limit the wait for response headers on its own, so `requestTimeout` is the longest
 wait for the next bytes from the API until the headers arrive, and the body inactivity limit is the longest gap after

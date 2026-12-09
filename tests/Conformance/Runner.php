@@ -27,7 +27,7 @@ final class Runner
     private function __construct() {}
 
     /**
-     * @return array{status: string, pass: list<string>, reason?: string}
+     * @return array{status: string, pass: list<string>, reason?: string, note?: string}
      */
     public static function run(string $id, ?string $case, bool $socket = false, ?MockServer $server = null, string $http = 'guzzle-curl'): array
     {
@@ -78,7 +78,11 @@ final class Runner
         $limit = (float) ($scenario['client']['seams']['bodyInactivityLimit']['seconds'] ?? 30.0);
         $seams = new Seams($clock, $random, $keys->maker(), $limit);
         $scripted = null;
+        $proxyEnv = [];
         if ($socket) {
+            $proxyEnv = self::setProxyEnv($scenario['client']['env'] ?? []);
+            \assert($server !== null);
+            $server->request('DELETE', '/_mock/connects');
             $transport = HttpClients::transport($http, (string) ($scenario['client']['options']['httpClient'] ?? 'sdk'));
         } else {
             $baseUrl = self::baseUrl($scenario);
@@ -111,6 +115,13 @@ final class Runner
             }
         }
         $elapsed = $clock->monotonic() - $startedAt;
+        self::restoreEnv($proxyEnv);
+        $note = null;
+        if ($socket && ($scenario['expect']['proxySawConnect'] ?? null) === 'record') {
+            \assert($server !== null);
+            $connects = $server->request('GET', '/_mock/connects')['connects'] ?? [];
+            $note = 'HTTPS_PROXY '.($connects === [] ? 'was not used' : 'was used').' by '.$http;
+        }
         $failures = $constructFailures;
         \array_push($failures, ...$keys->failures());
         $ceiling = $expected['realTime']['max'] ?? null;
@@ -171,7 +182,46 @@ final class Runner
         }
         $client->close();
 
-        return Support::result($failures, $pass);
+        return $note === null ? Support::result($failures, $pass) : [...Support::result($failures, $pass), 'note' => $note];
+    }
+
+    /**
+     * Set the proxy variables of a scenario's client, which the HTTP stacks read when they are built: Guzzle from the
+     * process environment, Symfony from `$_SERVER`. It returns what to restore.
+     *
+     * @param array<string, mixed> $env
+     *
+     * @return array<string, null|string>
+     */
+    private static function setProxyEnv(array $env): array
+    {
+        $previous = [];
+        foreach ($env as $name => $value) {
+            if (!\is_string($value) || !\str_contains($name, 'PROXY')) {
+                continue;
+            }
+            $current = \getenv($name);
+            $previous[$name] = $current === false ? null : $current;
+            \putenv("{$name}={$value}");
+            $_SERVER[$name] = $value;
+        }
+
+        return $previous;
+    }
+
+    /**
+     * @param array<string, null|string> $previous
+     */
+    private static function restoreEnv(array $previous): void
+    {
+        foreach ($previous as $name => $value) {
+            \putenv($value === null ? $name : "{$name}={$value}");
+            if ($value === null) {
+                unset($_SERVER[$name]);
+            } else {
+                $_SERVER[$name] = $value;
+            }
+        }
     }
 
     /**

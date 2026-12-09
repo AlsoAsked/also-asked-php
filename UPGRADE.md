@@ -24,7 +24,7 @@ Version 1 of this package called API v1. Version 2 calls API v1.1, which differs
 | Generated models and the Jane normalisers | `AlsoAsked\Api\Model\*`, read-only objects with typed properties. |
 | A search object passed to the client | `performSearch($terms, new SearchOptions(depth: 3))`, which waits until the search is complete. `startSearch()` returns at once. |
 | Polling for a search yourself | `waitForSearch($searchId)`. |
-| Status strings compared by hand | `$search->isComplete()`, `$query->isSuccess()` and `$search->status->is(SearchStatus::Success)`. |
+| Status strings compared by hand | `$search->isComplete()`, `$query->isSuccess()` and `$search->status?->is(SearchStatus::Success)`. |
 | Exceptions from the HTTP client | `AlsoAsked\Api\Exception\*`, all extending `AlsoAskedException`. |
 
 A response property that holds a status, language or region is a small object with the raw `->value`, so a value this
@@ -44,5 +44,5 @@ try {
 
 ## Requirements
 
-PHP 8.3 or later, and an HTTP client: Guzzle, or `symfony/http-client` with `nyholm/psr7`. Version 1's README said
-PHP 7.4, which version 2 no longer supports.
+PHP 8.3 or later, and an HTTP client: Guzzle or `symfony/http-client`. A Symfony client you wrap as `Psr18Client` also
+needs `nyholm/psr7` or `guzzlehttp/psr7`. Version 1's README said PHP 7.4, which version 2 no longer supports.
