@@ -57,12 +57,14 @@ final class Messages
         $detail = '. The search may have been created and charged.';
         $lead = 'To get it without paying twice, call';
         if ($unknown->conflictBudgetExhausted) {
+            $minutes = Defaults::IDEMPOTENCY_KEY_CLAIM_TIMEOUT / 60;
             $detail = ': another request is still using the idempotency key. '
                 .'The search may have been created and charged. '
-                .'The key becomes usable again within 6 minutes.';
+                ."The key becomes usable again within {$minutes} minutes.";
             $lead = 'To get the search without paying twice, call';
         }
-        $retryBefore = $unknown->firstSentAt->add(new \DateInterval('PT24H'));
+        $retention = new \DateInterval('PT'.Defaults::IDEMPOTENCY_KEY_RETENTION.'S');
+        $retryBefore = $unknown->firstSentAt->add($retention);
 
         return 'No usable response from POST /search after '.self::attempts($attempts).$detail.' '.$lead.' '
             .self::performWithKey($unknown->key).' again before '.Moment::rfc3339($retryBefore)
@@ -113,11 +115,14 @@ final class Messages
                 .$reason.$identity->suffix();
         }
 
+        $hours = Defaults::IDEMPOTENCY_KEY_RETENTION / 3600;
+
         return "POST /search returned {$status} with a body that doesn't decode, "
             .'after an attempt whose outcome was unknown. '
             .'The search may have been created and charged. To get it without paying twice, call '
             .self::performWithKey($resendKey)
-            .' again within 24 hours of the first attempt, with the same terms in the same order and the same options.'
+            .' again within '.$hours.' hours of the first attempt, '
+            .'with the same terms in the same order and the same options.'
             .$reason.$identity->suffix();
     }
 

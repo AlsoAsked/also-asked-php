@@ -75,7 +75,8 @@ final class WebhookVerifier
         self::checkSignature($rawBody, $signingKey, $timestamp, $signature);
         if (\abs($now - (float) $timestamp) > Defaults::WEBHOOK_TOLERANCE) {
             throw new WebhookVerificationException(
-                'The webhook is authentic but its timestamp is more than 300 seconds old or ahead.',
+                'The webhook is authentic but its timestamp is more than '.Defaults::WEBHOOK_TOLERANCE
+                .' seconds old or ahead.',
                 WebhookVerificationReason::TimestampOutsideTolerance,
             );
         }
