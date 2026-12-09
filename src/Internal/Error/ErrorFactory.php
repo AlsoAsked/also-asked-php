@@ -31,16 +31,6 @@ use AlsoAsked\Api\Model\ResponseMeta;
  */
 final class ErrorFactory
 {
-    /**
-     * The statuses and types of the typed responses that prove no search exists under the key: the status, then the
-     * types of that status.
-     */
-    private const PROVES_NO_SEARCH = [
-        400 => ['invalid_body'],
-        402 => ['insufficient_credits'],
-        422 => ['validation', 'idempotency_key_mismatch'],
-    ];
-
     public function __construct(private readonly Clock $clock) {}
 
     /**
@@ -80,7 +70,7 @@ final class ErrorFactory
             $facts->resumePage,
         );
         $unknown = $facts->unknownOutcome;
-        if ($unknown !== null && !\in_array($type, self::PROVES_NO_SEARCH[$response->status] ?? [], true)) {
+        if ($unknown !== null && !ErrorClassifier::provesNoSearch($response->status, $type)) {
             return $this->outcomeUnknown($facts, $unknown, $seen->meta, $retryAfter, $error);
         }
 

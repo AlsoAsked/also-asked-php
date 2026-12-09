@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Model;
 
 use AlsoAsked\Api\Enum\PlanTypeValue;
-use AlsoAsked\Api\Internal\Decode\ExcludesMeta;
+use AlsoAsked\Api\Internal\ExcludesMeta;
 
 /**
  * The account the API key belongs to, as getAccount() returns it.

@@ -186,7 +186,7 @@ final class Layering
             ->classes(self::within('Model'), self::within('Enum'))
             ->shouldNot()->dependOn()
             ->classes(Selector::inNamespace(self::INTERNAL))
-            ->excluding(Selector::classname(self::INTERNAL.'Decode\ExcludesMeta'))
+            ->excluding(Selector::classname(self::INTERNAL.'ExcludesMeta'))
             ->because('the models are the public data and carry no behaviour of the internals')
         ;
     }

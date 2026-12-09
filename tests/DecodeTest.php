@@ -13,6 +13,7 @@ use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Decode\SearchPageHydrator;
 use AlsoAsked\Api\Internal\Decode\WebhookEventHydrator;
 use AlsoAsked\Api\Internal\Decode\WebhookV1Normaliser;
+use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Model\ResponseMeta;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -34,15 +35,23 @@ final class DecodeTest extends TestCase
 {
     public function testJsonRefusesWhatTheSdkNeverDecodes(): void
     {
-        foreach ([['', null, 'empty body'], ['  [1]', null, 'JSON array'], ['{"a":', null, 'not JSON'], ['{}', 'br', "Content-Encoding 'br'"]] as [$body, $encoding, $reason]) {
+        $bodies = [['', 'empty body'], ['  [1]', 'JSON array'], ['{"a":', 'not JSON']];
+        foreach ($bodies as [$body, $reason]) {
             try {
-                Json::parse($body, $encoding);
+                Json::parse($body);
                 self::fail("{$body} should not parse");
             } catch (DecodeFailure $failure) {
                 self::assertStringContainsString($reason, $failure->getMessage());
             }
         }
         self::assertSame(['a' => 1], Json::parse('{"a":1}'));
+    }
+
+    public function testAResponseRefusesToParseAnEncodingTheSdkCantDecode(): void
+    {
+        self::assertSame(['a' => 1], (new Response(200, [], '{"a":1}'))->json());
+        $this->expectException(DecodeFailure::class);
+        (new Response(200, [], '{}', 0.0, 'br'))->json();
     }
 
     public function testObjectsAndListsAreToldApart(): void

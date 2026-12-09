@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Model;
 
-use AlsoAsked\Api\Internal\Decode\ExcludesMeta;
+use AlsoAsked\Api\Internal\ExcludesMeta;
 
 /**
  * One page of the search history, newest first, as listSearches() returns it.
