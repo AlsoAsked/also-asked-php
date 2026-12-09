@@ -17,13 +17,13 @@ final readonly class RequestIdentity
      * @param list<string> $requestIds every `X-Request-Id` seen, in order
      * @param list<string> $rayIds every `CF-Ray` seen, in order
      * @param float $lastAttemptAt Unix seconds when the last attempt was sent
+     * @param string $endpoint the HTTP method and path, such as `GET /account`
      * @param null|float $lastResponseAt Unix seconds when the last response arrived, or null when none did
      */
     public function __construct(
         public array $requestIds,
         public array $rayIds,
-        public string $method,
-        public string $path,
+        public string $endpoint,
         public ?float $lastResponseAt,
         public float $lastAttemptAt,
     ) {}
@@ -33,7 +33,7 @@ final readonly class RequestIdentity
      */
     public function suffix(): string
     {
-        $where = "{$this->method} {$this->path}.";
+        $where = "{$this->endpoint}.";
         if ($this->requestIds !== []) {
             return ' Request IDs: '.\implode(', ', $this->requestIds).'.';
         }
@@ -61,8 +61,7 @@ final readonly class RequestIdentity
         return new self(
             $this->requestIds,
             $rayIds,
-            $this->method,
-            $this->path,
+            $this->endpoint,
             $this->lastResponseAt,
             $this->lastAttemptAt,
         );

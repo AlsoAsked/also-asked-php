@@ -21,7 +21,8 @@
   two files whose formats name every field, the environment and debug output each have one home), ShipMonk's dead-code and
   strict rules, and three rules of ours in `tools/src/PHPStan/`: `DocSummaryRule` (a summary on every method
   of `src/Internal`, private ones too, and on a public type's public members), `InternalMethodShapeRule` (at most
-  five parameters, and no boolean that selects what a method does) and `WallClockConstructorRule` (`new DateTime` and
+  five parameters, waived only for the constructor of a readonly value object that has no method but returns, so a service
+  with injected collaborators stays at five; and no boolean that selects what a method does) and `WallClockConstructorRule` (`new DateTime` and
   `new DateTimeImmutable` in `src/` need text to parse that isn't empty or `now`, by position or by the name `datetime`).
   A variable that holds `now` isn't caught. Don't add a baseline or an ignore: change the code.
   The only ignores in `phpstan.neon.dist` (an unmatched one fails the run) are, by path: `tests/Conformance/*` (the

@@ -39,6 +39,14 @@ final readonly class Deadlines
     }
 
     /**
+     * The client's clock, which the bounds and the sleeps of a call share.
+     */
+    public function clock(): Clock
+    {
+        return $this->clock;
+    }
+
+    /**
      * The bound that a deadline argument sets on the client's clock.
      *
      * @throws InvalidArgumentException

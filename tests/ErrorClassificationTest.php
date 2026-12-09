@@ -130,7 +130,7 @@ final class ErrorClassificationTest extends TestCase
 
     public function testTheSentenceAboutWaitingFollowsARateLimitMessage(): void
     {
-        $identity = new RequestIdentity(['r-1'], [], 'GET', '/account', 1.0, 1.0);
+        $identity = new RequestIdentity(['r-1'], [], 'GET /account', 1.0, 1.0);
         $limited = static fn (?string $typed, ?float $retryAfter, string $body = '') => Messages::forResponse(RateLimitException::class, $typed, new Response(429, [], $body), $retryAfter, $identity);
 
         self::assertSame('Slow down. Retry after 3 seconds. Request IDs: r-1.', $limited('Slow down.', 2.5));
@@ -141,7 +141,7 @@ final class ErrorClassificationTest extends TestCase
 
     public function testTheMessagesOfTheSdksOwnErrors(): void
     {
-        $identity = new RequestIdentity([], [], 'POST', '/search', null, 1_796_126_400.0);
+        $identity = new RequestIdentity([], [], 'POST /search', null, 1_796_126_400.0);
 
         self::assertStringContainsString('1 attempt', Messages::attempts(1));
         self::assertSame('3 attempts', Messages::attempts(3));
@@ -158,9 +158,9 @@ final class ErrorClassificationTest extends TestCase
 
     public function testARequestIdentityNamesWhatIsKnownOfTheRequest(): void
     {
-        $ids = new RequestIdentity(['a', 'b'], [], 'GET', '/account', 1.0, 1.0);
-        $ray = new RequestIdentity([], ['r1', 'r2'], 'GET', '/account', 1_796_126_400.0, 1.0);
-        $answered = new RequestIdentity([], [], 'GET', '/account', 1_796_126_400.0, 1.0);
+        $ids = new RequestIdentity(['a', 'b'], [], 'GET /account', 1.0, 1.0);
+        $ray = new RequestIdentity([], ['r1', 'r2'], 'GET /account', 1_796_126_400.0, 1.0);
+        $answered = new RequestIdentity([], [], 'GET /account', 1_796_126_400.0, 1.0);
 
         self::assertSame(' Request IDs: a, b.', $ids->suffix());
         self::assertSame(' No request ID; Ray ID r2, last response at 2026-12-01T12:00:00Z, GET /account.', $ray->suffix());
@@ -170,7 +170,7 @@ final class ErrorClassificationTest extends TestCase
 
     public function testFactsBecomeTheContextOfAnError(): void
     {
-        $identity = new RequestIdentity(['a'], ['r'], 'GET', '/account', null, 1.0);
+        $identity = new RequestIdentity(['a'], ['r'], 'GET /account', null, 1.0);
         $facts = new CallFacts($identity, 2, 'k', 's-1', 3, null);
         $context = $facts->context(new ResponseMeta('req', 'ray', 7, null), 1.5);
 

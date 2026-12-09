@@ -217,8 +217,7 @@ final class AttemptLog
         return new RequestIdentity(
             $this->requestIds,
             $this->rayIds,
-            $this->call->method(),
-            $this->call->path(),
+            $this->call->method().' '.$this->call->path(),
             $this->lastResponseAt,
             $this->lastAttemptAt ?? $this->startedAt,
         );

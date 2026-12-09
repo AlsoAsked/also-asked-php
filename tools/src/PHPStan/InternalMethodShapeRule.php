@@ -24,11 +24,12 @@ use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\ElseIf_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\Return_;
 use PhpParser\Node\Stmt\Switch_;
 use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use PHPStan\Analyser\Scope;
-use PHPStan\Node\InClassMethodNode;
+use PHPStan\Node\InClassNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -37,12 +38,13 @@ use PHPStan\Rules\RuleErrorBuilder;
  * Keeps the methods of src/Internal small and honest: at most five parameters, and no boolean that selects what the
  * method does.
  *
- * The constructor of a readonly class that only promotes its properties is a value object's and may take as many
- * parameters as it holds; any other method or constructor is held to the limit. A boolean that a method only stores or
- * passes on is data, not a flag, so only one that a condition of the method (an `if`, a loop, a `switch`, a `match`, a
- * ternary or a boolean operator) reads is reported, constructors included.
+ * The constructor of a value object may take as many parameters as it holds. A value object is a readonly class that
+ * promotes every parameter of that constructor and has no other method whose body is more than one `return`, so a
+ * service with injected collaborators is held to the limit. A boolean that a method only stores or passes on is data,
+ * not a flag, so only one that a condition of the method (an `if`, a loop, a `switch`, a `match`, a ternary or a
+ * boolean operator) reads is reported, constructors included.
  *
- * @implements Rule<InClassMethodNode>
+ * @implements Rule<InClassNode>
  */
 final class InternalMethodShapeRule implements Rule
 {
@@ -53,7 +55,7 @@ final class InternalMethodShapeRule implements Rule
     #[\Override]
     public function getNodeType(): string
     {
-        return InClassMethodNode::class;
+        return InClassNode::class;
     }
 
     #[\Override]
@@ -63,15 +65,48 @@ final class InternalMethodShapeRule implements Rule
         if (!\str_starts_with($class->getName(), self::NAMESPACE)) {
             return [];
         }
-        $method = $node->getOriginalNode();
-        $name = $class->getName().'::'.$method->name->toString().'()';
-        $isValueConstructor = $method->name->toString() === '__construct' && $class->isReadOnly()
-            && self::promotesEveryParameter($method);
+        $methods = $node->getOriginalNode()->getMethods();
+        $isValueObject = $class->isReadOnly() && self::isValueObject($methods);
+        $errors = [];
+        foreach ($methods as $method) {
+            $name = $class->getName().'::'.$method->name->toString().'()';
+            $isValueConstructor = $isValueObject && $method->name->toString() === '__construct'
+                && self::promotesEveryParameter($method);
+            $errors = [
+                ...$errors,
+                ...($isValueConstructor ? [] : $this->parameterCountErrors($method, $name)),
+                ...$this->flagErrors($method, $name),
+            ];
+        }
 
-        return [
-            ...($isValueConstructor ? [] : $this->parameterCountErrors($method, $name)),
-            ...$this->flagErrors($method, $name),
-        ];
+        return $errors;
+    }
+
+    /**
+     * Whether no method but the constructor does more than return a value.
+     *
+     * @param list<ClassMethod> $methods
+     */
+    private static function isValueObject(array $methods): bool
+    {
+        foreach ($methods as $method) {
+            $body = $method->stmts ?? [];
+            if ($method->name->toString() !== '__construct' && $body !== [] && !self::isTrivial($body)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a body is one `return`.
+     *
+     * @param array<Node\Stmt> $body
+     */
+    private static function isTrivial(array $body): bool
+    {
+        return \count($body) === 1 && \current($body) instanceof Return_;
     }
 
     /**
