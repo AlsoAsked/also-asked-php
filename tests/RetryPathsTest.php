@@ -97,7 +97,7 @@ final class RetryPathsTest extends TestCase
     {
         $clock = new VirtualClock(1_796_126_400.0);
         $pages = 0;
-        $client = $this->client(static function (Request $request) use ($clock, &$pages): Reply {
+        $client = $this->client(static function () use ($clock, &$pages): Reply {
             $clock->sleep(0.6);
             ++$pages;
             $items = $pages < 3 ? '[{"id":"a'.$pages.'"}]' : '[]';

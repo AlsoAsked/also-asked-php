@@ -9,8 +9,6 @@ namespace AlsoAsked\Api\Tests\Conformance;
  */
 final class Support
 {
-    public const CLOCK_START = 1796126400.0;
-
     private function __construct() {}
 
     public static function root(): string
