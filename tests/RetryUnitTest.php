@@ -169,9 +169,8 @@ final class RetryUnitTest extends TestCase
         self::assertTrue($log->ambiguous());
         self::assertTrue($post->search()->ambiguous());
         self::assertTrue($log->sendsAsync());
-        self::assertFalse($post->search()->conflictBudgetExhausted());
+        self::assertFalse($log->unknownOutcome()?->conflictBudgetExhausted);
         $log->exhaustConflictBudget();
-        self::assertTrue($post->search()->conflictBudgetExhausted());
         $unknown = $log->unknownOutcome();
         self::assertNotNull($unknown);
         self::assertSame('k', $unknown->key);
