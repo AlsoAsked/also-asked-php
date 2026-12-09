@@ -28,9 +28,11 @@ final class BodyReader
         $unsupported = $encoding !== null && $encoding !== 'gzip' && $encoding !== 'identity' ? $encoding : null;
         $inflater = null;
         $chunks = [];
-        $first = true;
         $received = 0;
-        $gzip = $encoding === 'gzip';
+        // Under `Content-Encoding: gzip`, the first two bytes say whether the body is still gzip or a client already
+        // decoded it; they are held until both are in.
+        $deciding = $encoding === 'gzip';
+        $held = '';
 
         try {
             while (true) {
@@ -48,10 +50,16 @@ final class BodyReader
                     continue;
                 }
                 $received += \strlen($chunk);
-                if ($first && $gzip) {
-                    $first = false;
-                    $gzip = \str_starts_with($chunk, "\x1f\x8b") || \strlen($chunk) < 2;
-                    if ($gzip) {
+                if ($deciding) {
+                    $chunk = $held.$chunk;
+                    if (\strlen($chunk) < 2) {
+                        $held = $chunk;
+
+                        continue;
+                    }
+                    $held = '';
+                    $deciding = false;
+                    if (\str_starts_with($chunk, "\x1f\x8b")) {
                         $inflater = $this->inflater();
                     }
                 }
@@ -65,7 +73,10 @@ final class BodyReader
                     $chunks[] = $chunk;
                 }
             }
-            if ($encoding === null && $reply->header('Transfer-Encoding') === null) {
+            if ($held !== '') {
+                $chunks[] = $held;
+            }
+            if (($encoding === null || $encoding === 'identity') && $reply->header('Transfer-Encoding') === null) {
                 $length = $reply->header('Content-Length');
                 if ($length !== null && \preg_match('/^[0-9]+$/D', $length) === 1 && $received < (int) $length) {
                     throw new BodyFailure("The body ended after {$received} of {$length} bytes");
@@ -79,8 +90,6 @@ final class BodyReader
                 $chunks[] = $tail;
             }
         } catch (BodyFailure $failure) {
-            $this->close($reply);
-
             throw new BodyReadFailure($empty, $failure->timedOut, $failure);
         } finally {
             $this->close($reply);

@@ -62,6 +62,25 @@ final class BodyReaderTest extends TestCase
         self::assertStringContainsString('gzip body is corrupt', $failure->getMessage());
     }
 
+    public function testASingleByteBodyUnderAGzipLabelIsAPlainBody(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(['{', '}'])), []);
+
+        self::assertSame('{}', $response->body);
+        self::assertSame('x', (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'gzip']], new ScriptedBody(['x'])), [])->body);
+    }
+
+    public function testAnIdentityBodyShorterThanItsLengthIsCut(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $reply = new Reply(200, [['Content-Encoding', 'identity'], ['Content-Length', '10']], new ScriptedBody(['short']));
+
+        $failure = $this->failureOf(new BodyReader($clock, 30.0), $reply, []);
+
+        self::assertStringContainsString('ended after 5 of 10 bytes', $failure->getMessage());
+    }
+
     public function testTheCallsBoundEndsTheRead(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
