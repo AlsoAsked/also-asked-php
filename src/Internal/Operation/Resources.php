@@ -6,9 +6,11 @@ namespace AlsoAsked\Api\Internal\Operation;
 
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Internal\Config;
-use AlsoAsked\Api\Internal\Retry\CallSpec;
+use AlsoAsked\Api\Internal\Retry\DeleteCall;
+use AlsoAsked\Api\Internal\Retry\GetCall;
 use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
+use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadlines;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
@@ -33,7 +35,7 @@ final readonly class Resources
      */
     public function account(\DateTimeInterface|float|int|null $deadline): Account
     {
-        $call = CallSpec::get('/account', '/account', Limits::from($this->config), $this->deadlines->bound($deadline));
+        $call = new GetCall('/account', '/account', Limits::from($this->config), CallBounds::of($this->deadlines->bound($deadline)));
 
         return $this->reader->account($this->requester->execute($call));
     }
@@ -43,7 +45,7 @@ final readonly class Resources
      */
     public function search(string $searchId, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $call = CallSpec::get("/search/{$searchId}", "/search/{$searchId}", Limits::from($this->config), $this->deadlines->bound($deadline));
+        $call = new GetCall("/search/{$searchId}", "/search/{$searchId}", Limits::from($this->config), CallBounds::of($this->deadlines->bound($deadline)));
 
         return $this->reader->search($this->requester->execute($call));
     }
@@ -53,7 +55,7 @@ final readonly class Resources
      */
     public function delete(string $searchId, \DateTimeInterface|float|int|null $deadline): ResponseMeta
     {
-        $call = CallSpec::delete($searchId, Limits::from($this->config), $this->deadlines->bound($deadline));
+        $call = new DeleteCall($searchId, Limits::from($this->config), CallBounds::of($this->deadlines->bound($deadline)));
 
         return $this->requester->execute($call)->meta;
     }

@@ -18,34 +18,34 @@
     <!-- Both thresholds are the limit plus one: the sniff reports a complexity at or above them. -->
     <rule ref="SlevomatCodingStandard.Complexity.Cognitive">
         <properties>
-            <property name="warningThreshold" value="38"/>
-            <property name="errorThreshold" value="38"/>
+            <property name="warningThreshold" value="31"/>
+            <property name="errorThreshold" value="31"/>
         </properties>
     </rule>
     <rule ref="SlevomatCodingStandard.Functions.FunctionLength">
         <properties>
-            <property name="maxLinesLength" value="74"/>
+            <property name="maxLinesLength" value="44"/>
             <property name="includeComments" value="false"/>
             <property name="includeWhitespace" value="false"/>
         </properties>
     </rule>
     <rule ref="SlevomatCodingStandard.Classes.ClassLength">
         <properties>
-            <property name="maxLinesLength" value="354"/>
+            <property name="maxLinesLength" value="300"/>
             <property name="includeComments" value="false"/>
             <property name="includeWhitespace" value="false"/>
         </properties>
     </rule>
     <rule ref="Generic.Metrics.NestingLevel">
         <properties>
-            <property name="nestingLevel" value="4"/>
-            <property name="absoluteNestingLevel" value="4"/>
+            <property name="nestingLevel" value="3"/>
+            <property name="absoluteNestingLevel" value="3"/>
         </properties>
     </rule>
     <rule ref="Generic.Files.LineLength">
         <properties>
-            <property name="lineLimit" value="179"/>
-            <property name="absoluteLineLimit" value="179"/>
+            <property name="lineLimit" value="175"/>
+            <property name="absoluteLineLimit" value="175"/>
             <property name="ignoreComments" value="false"/>
         </properties>
     </rule>

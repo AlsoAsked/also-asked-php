@@ -1,0 +1,263 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Tests;
+
+use AlsoAsked\Api\Enum\Environment;
+use AlsoAsked\Api\Enum\Language;
+use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Exception\InvalidArgumentException;
+use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Http\BodyFailure;
+use AlsoAsked\Api\Internal\Http\GzipBody;
+use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransfer;
+use AlsoAsked\Api\Internal\Operation\Arguments;
+use AlsoAsked\Api\Internal\Operation\SearchRequest;
+use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Model\Coordinates;
+use AlsoAsked\Api\SearchOptions;
+use AlsoAsked\Api\Tests\Conformance\VirtualClock;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The checked arguments and options, the gzip decoder and the Guzzle transfer state, each on its own.
+ *
+ * @internal
+ */
+#[CoversClass(Arguments::class)]
+#[CoversClass(Config::class)]
+#[CoversClass(GuzzleTransfer::class)]
+#[CoversClass(GzipBody::class)]
+#[CoversClass(SearchRequest::class)]
+final class InputUnitTest extends TestCase
+{
+    public function testASearchIdMustBeSafeInAPath(): void
+    {
+        self::assertSame('9J1VrsN0', Arguments::searchId('9J1VrsN0'));
+        foreach (['', 'a/b', 'a b', 'é'] as $bad) {
+            try {
+                Arguments::searchId($bad);
+                self::fail("{$bad} should be refused");
+            } catch (InvalidArgumentException $error) {
+                self::assertSame('searchId', $error->argument);
+            }
+        }
+    }
+
+    public function testAnIdempotencyKeyIsVisibleAscii(): void
+    {
+        self::assertSame('my-key_1', Arguments::idempotencyKey('my-key_1'));
+        foreach (['', 'a b', 'a"b', 'a,b', 'a\b', "a\nb", \str_repeat('k', 256)] as $bad) {
+            $this->expectKeyRefused($bad);
+        }
+    }
+
+    public function testASearchRequestIsCheckedWhenItIsMade(): void
+    {
+        $seams = new Seams(new VirtualClock(1.0), null, static fn (): string => 'made-key');
+
+        $request = SearchRequest::create('beans', null, $seams);
+        self::assertSame(['beans'], $request->terms);
+        self::assertSame('made-key', $request->key);
+        self::assertSame(1, $request->termCount());
+        self::assertSame(['terms' => ['beans']], $request->body());
+        self::assertSame('own', SearchRequest::create(['a', 'b'], new SearchOptions(idempotencyKey: 'own'), $seams)->key);
+
+        foreach ([[], ['a' => 'x'], [1], "\xFF", ["a\xFF"]] as $terms) {
+            $this->expectRefused(static fn () => SearchRequest::create($terms, null, $seams), 'terms');
+        }
+        $this->expectRefused(static fn () => SearchRequest::create('a', new SearchOptions(idempotencyKey: 'a b'), $seams), 'idempotencyKey');
+        $this->expectRefused(static fn () => SearchRequest::create('a', new SearchOptions(coordinates: new Coordinates(NAN, 1.0)), $seams), 'coordinates');
+        $this->expectRefused(static fn () => SearchRequest::create('a', new SearchOptions(language: "e\xFF"), $seams), 'language');
+        $this->expectRefused(static fn () => SearchRequest::create('a', new SearchOptions(region: "u\xFF"), $seams), 'region');
+    }
+
+    public function testTheBodyHoldsOnlyTheOptionsThatWereSetInTheApisOrder(): void
+    {
+        $seams = new Seams(new VirtualClock(1.0));
+        $options = new SearchOptions(Language::En, 'gb', 2, false, true, new Coordinates(51.5, 0.0));
+
+        $body = SearchRequest::create(['a'], $options, $seams)->body();
+
+        self::assertSame(['terms', 'language', 'region', 'depth', 'fresh', 'notify_webhooks', 'latitude', 'longitude'], \array_keys($body));
+        self::assertSame(['terms' => ['a'], 'language' => 'en', 'region' => 'gb', 'depth' => 2, 'fresh' => false, 'notify_webhooks' => true, 'latitude' => 51.5, 'longitude' => 0.0], $body);
+        self::assertSame(['terms' => ['a'], 'depth' => 1], SearchRequest::create(['a'], new SearchOptions(depth: 1), $seams)->body());
+    }
+
+    public function testTheOptionsOfARequestKeepEveryOptionButTheKey(): void
+    {
+        $seams = new Seams(new VirtualClock(1.0));
+        $constructor = (new \ReflectionClass(SearchOptions::class))->getConstructor();
+        self::assertNotNull($constructor);
+        $values = [
+            'language' => 'xx',
+            'region' => 'yy',
+            'depth' => 3,
+            'fresh' => true,
+            'notifyWebhooks' => false,
+            'coordinates' => new Coordinates(1.5, 2.5),
+            'idempotencyKey' => 'the-key',
+        ];
+        $names = \array_map(static fn (\ReflectionParameter $parameter): string => $parameter->getName(), $constructor->getParameters());
+        self::assertEqualsCanonicalizing($names, \array_keys($values), 'A new SearchOptions parameter needs a value here, and a place in SearchRequest::withoutKey()');
+
+        $kept = SearchRequest::create('a', new SearchOptions(...$values), $seams)->options;
+
+        self::assertNotNull($kept);
+        foreach ($values as $name => $value) {
+            self::assertSame($name === 'idempotencyKey' ? null : $value, $kept->{$name}, $name);
+        }
+        self::assertNull(SearchRequest::create('a', null, $seams)->options);
+    }
+
+    public function testTheOptionsOfAClientAreChecked(): void
+    {
+        $make = static fn (string $key = 'aa-sandbox-k', ?Environment $environment = null, ?string $baseUrl = null, float|int|null $timeout = null, int $retries = 2, float|int $wait = 60, ?string $suffix = null): Config => new Config($key, $environment, $baseUrl, $timeout, $retries, $wait, $suffix);
+
+        self::assertSame(Environment::Sandbox, $make()->environment);
+        self::assertSame('https://sandbox.alsoaskedapi.com/v1.1', $make()->baseUrl);
+        self::assertSame('https://alsoaskedapi.com/v1.1', $make('aa-live-k')->baseUrl);
+        self::assertSame('http://localhost:8080/v1.1', $make('custom', null, ' http://localhost:8080/v1.1/ ')->baseUrl);
+        self::assertSame(Environment::Sandbox, $make('custom', Environment::Sandbox, 'http://[::1]/v1.1')->environment);
+        self::assertSame(5.0, $make(timeout: 5)->requestTimeout);
+        self::assertStringEndsWith(' (PHP/'.PHP_VERSION.') extra', $make(suffix: 'extra')->userAgent);
+        self::assertSame('aa-sandbox-k', $make()->apiKey());
+
+        $refused = 0;
+        $cases = [
+            static fn () => $make(''),
+            static fn () => $make("aa-sandbox-k\n"),
+            static fn () => $make(timeout: -1),
+            static fn () => $make(retries: -1),
+            static fn () => $make(wait: INF),
+            static fn () => $make(suffix: "a\nb"),
+            static fn () => $make('aa-live-k', Environment::Sandbox),
+            static fn () => $make('custom'),
+            static fn () => $make('custom', Environment::Sandbox),
+            static fn () => $make(baseUrl: ' '),
+            static fn () => $make(baseUrl: 'http://:80/x'),
+            static fn () => $make(baseUrl: 'ftp://example.test/v1.1'),
+            static fn () => $make(baseUrl: 'https://example.test'),
+            static fn () => $make(baseUrl: 'http://example.test/v1.1'),
+            static fn () => $make(baseUrl: 'http://10.0.0.1/v1.1'),
+            static fn () => $make(baseUrl: 'http://[fe80::1]/v1.1'),
+            static fn () => $make(baseUrl: 'http://nonsense host/v1.1'),
+        ];
+        foreach ($cases as $case) {
+            try {
+                $case();
+                self::fail('The options should be refused');
+            } catch (ConfigurationException) {
+                ++$refused;
+            }
+        }
+        self::assertSame(\count($cases), $refused);
+    }
+
+    public function testTheEnvironmentIsReadFromTheProcessAndTheSuperglobals(): void
+    {
+        \putenv('ALSOASKED_UNIT_TEST_VAR=from-getenv');
+        $_SERVER['ALSOASKED_UNIT_TEST_SERVER'] = 'from-server';
+        $_SERVER['ALSOASKED_UNIT_TEST_NUMBER'] = 5;
+
+        try {
+            self::assertSame('from-getenv', Config::environmentVariable('ALSOASKED_UNIT_TEST_VAR'));
+            self::assertSame('from-server', Config::environmentVariable('ALSOASKED_UNIT_TEST_SERVER'));
+            self::assertNull(Config::environmentVariable('ALSOASKED_UNIT_TEST_NUMBER'));
+            self::assertNull(Config::environmentVariable('ALSOASKED_UNIT_TEST_MISSING'));
+        } finally {
+            \putenv('ALSOASKED_UNIT_TEST_VAR');
+            unset($_SERVER['ALSOASKED_UNIT_TEST_SERVER'], $_SERVER['ALSOASKED_UNIT_TEST_NUMBER']);
+        }
+    }
+
+    public function testGzipIsDecodedOnlyWhenTheBodyIsGzip(): void
+    {
+        $gzip = \gzencode('{"a":1}');
+        self::assertIsString($gzip);
+        $decoder = new GzipBody(true);
+
+        $out = $decoder->feed(\substr($gzip, 0, 1)).$decoder->feed(\substr($gzip, 1, 9)).$decoder->feed(\substr($gzip, 10)).$decoder->finish();
+
+        self::assertSame('{"a":1}', $out);
+        $plain = new GzipBody(true);
+        self::assertSame('', $plain->feed('{'));
+        self::assertSame('{}', $plain->feed('}'));
+        self::assertSame('', $plain->finish());
+        $short = new GzipBody(true);
+        self::assertSame('', $short->feed('x'));
+        self::assertSame('x', $short->finish());
+        $identity = new GzipBody(false);
+        self::assertSame("\x1f\x8bnot", $identity->feed("\x1f\x8bnot"));
+    }
+
+    public function testBrokenGzipIsAFailure(): void
+    {
+        $corrupt = new GzipBody(true);
+
+        try {
+            $corrupt->feed("\x1f\x8bnot a gzip stream");
+            self::fail('A corrupt body should fail');
+        } catch (BodyFailure $failure) {
+            self::assertSame('The gzip body is corrupt', $failure->getMessage());
+        }
+
+        $gzip = \gzencode(\str_repeat('x', 100));
+        self::assertIsString($gzip);
+        $cut = new GzipBody(true);
+        $cut->feed(\substr($gzip, 0, 20));
+
+        try {
+            $cut->finish();
+            self::fail('A cut stream should fail');
+        } catch (BodyFailure $failure) {
+            self::assertStringContainsString('before its end-of-stream marker', $failure->getMessage());
+        }
+    }
+
+    public function testAGuzzleTransferStopsWhenNoHeadersOrBytesComeInTime(): void
+    {
+        $clock = new VirtualClock(1.0);
+        $transfer = new GuzzleTransfer($clock, 10.0, 6.0);
+
+        self::assertFalse($transfer->shouldStop(0));
+        $clock->sleep(9.4);
+        self::assertFalse($transfer->shouldStop(0));
+        self::assertNull($transfer->captured());
+        $clock->sleep(0.2);
+        self::assertTrue($transfer->shouldStop(0));
+        self::assertTrue($transfer->timedOut(new \RuntimeException('boom')));
+
+        $second = new GuzzleTransfer($clock, 10.0, 6.0);
+        $second->headersArrived(new Response(200));
+        self::assertNotNull($second->captured());
+        self::assertFalse($second->shouldStop(100));
+        $clock->sleep(5.0);
+        self::assertFalse($second->shouldStop(100));
+        $clock->sleep(0.6);
+        self::assertTrue($second->shouldStop(100));
+        self::assertFalse((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('reset')));
+        self::assertTrue((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('Operation timed out')));
+    }
+
+    /**
+     * @param \Closure(): mixed $make
+     */
+    private function expectRefused(\Closure $make, string $argument): void
+    {
+        try {
+            $make();
+            self::fail("{$argument} should be refused");
+        } catch (InvalidArgumentException $error) {
+            self::assertSame($argument, $error->argument);
+        }
+    }
+
+    private function expectKeyRefused(string $key): void
+    {
+        $this->expectRefused(static fn () => Arguments::idempotencyKey($key), 'idempotencyKey');
+    }
+}

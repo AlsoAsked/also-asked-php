@@ -8,21 +8,22 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
-use AlsoAsked\Api\Internal\Retry\CallSpec;
+use AlsoAsked\Api\Internal\Error\WaitFacts;
+use AlsoAsked\Api\Internal\Http\MetaCopy;
 use AlsoAsked\Api\Internal\Retry\Completed;
 use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
+use AlsoAsked\Api\Internal\Retry\SearchPoll;
+use AlsoAsked\Api\Internal\Retry\SearchPost;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Internal\Time\Deadlines;
 use AlsoAsked\Api\Internal\Time\Moment;
-use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
-use AlsoAsked\Api\SearchInputs;
-use AlsoAsked\Api\SearchOptions;
 
 /**
- * Runs a search call from the first POST to the complete search: perform, start and the wait that follows.
+ * Runs a search call from the first POST to the complete search: perform and start send it, and the wait polls it.
  *
  * @internal
  */
@@ -38,129 +39,112 @@ final readonly class SearchLifecycle
     ) {}
 
     /**
-     * @param list<string>|string $terms
+     * Send the search and wait until it is complete: the body of performSearch().
+     *
+     * @param float|int $waitTimeout seconds for the whole call, polls included
      *
      * @throws AlsoAskedException
      */
-    public function run(
-        array|string $terms,
-        ?SearchOptions $options,
-        float|int $waitTimeout,
-        \DateTimeInterface|float|int|null $deadline,
-        bool $wait,
-    ): Search {
-        $values = Config::terms($terms);
-        $key = Config::idempotencyKey($options->idempotencyKey ?? $this->seams->newKey());
-        Config::coordinates($options?->coordinates);
-        Config::textOptions($options);
-        $state = SearchState::posting($key, new SearchInputs($values, self::withoutKey($options)), Moment::at($this->seams->clock->now()), !$wait || \count($values) > 1);
-        $clock = $this->seams->clock;
+    public function perform(SearchRequest $request, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
+    {
+        $state = SearchState::posting($request->key, $request->inputs(), $this->now(), $request->termCount() > 1);
         $bound = $this->deadlines->bound($deadline);
-        $waitBound = new Deadline($clock, (float) $waitTimeout);
-        $conflictBound = $wait ? null : new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET);
-        $threshold = Defaults::SERVER_SYNCHRONOUS_WAIT + Defaults::ASYNC_FIRST_MARGIN;
-        $decider = static function (float $effective) use ($waitBound, $bound, $threshold): bool {
-            foreach ([$effective, $waitBound->remaining(), $bound->remaining()] as $seconds) {
-                if ($seconds !== null && $seconds < $threshold) {
-                    return true;
-                }
-            }
-
-            return false;
-        };
-        $postDefault = $wait && \count($values) === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
-        $call = CallSpec::post(
-            Limits::from($this->config, $postDefault),
-            SearchBody::from($values, $options),
-            $state->context(),
-            $decider,
-            $conflictBound,
-            $waitBound,
-            $bound,
-        );
-        $done = $this->requester->execute($call);
-        $state->record($done);
-        $search = $this->reader->started($done, $key);
+        $waitBound = new Deadline($this->seams->clock, (float) $waitTimeout);
+        $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
+        $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, null);
+        $search = $this->reader->started($done, $request->key);
         if ($search->isDeleted()) {
-            if (!$wait) {
-                return $search;
-            }
-
-            throw $this->errors->deleted($search->id, $key, $done->identity, $done->meta, false, $done->attempts);
+            throw $this->errors->deletedOnStart($search->id, $done->facts($request->key, $search->id), $done->meta);
         }
         $state->started($search, $search->meta?->replayed === true);
-        if (!$wait || $search->isComplete()) {
+        if ($search->isComplete()) {
             return $search;
         }
 
-        return $this->wait($search->id, $state, $bound, $waitBound, false);
+        return $this->poll($search->id, $state, $bound, $waitBound, $this->gapsAfterPost());
+    }
+
+    /**
+     * Send the search and return it as the API answered, complete or not: the body of startSearch().
+     *
+     * The call waits at most for the default wait timeout, and for a conflict only for the start-search budget.
+     *
+     * @throws AlsoAskedException
+     */
+    public function start(SearchRequest $request, \DateTimeInterface|float|int|null $deadline): Search
+    {
+        $state = SearchState::posting($request->key, $request->inputs(), $this->now(), true);
+        $clock = $this->seams->clock;
+        $bounds = CallBounds::of($this->deadlines->bound($deadline), new Deadline($clock, Defaults::WAIT_TIMEOUT));
+        $done = $this->post($request, $state, $bounds, Defaults::REQUEST_TIMEOUT_OTHER, new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET));
+
+        return $this->reader->started($done, $request->key);
     }
 
     /**
      * Wait for an existing search, polling it at once.
      *
+     * @param float|int $waitTimeout seconds for the whole call
+     *
      * @throws AlsoAskedException
      */
     public function waitFor(string $searchId, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $state = SearchState::waiting(Moment::at($this->seams->clock->now()));
-        $clock = $this->seams->clock;
+        $state = SearchState::waiting($this->now());
 
-        return $this->wait($searchId, $state, $this->deadlines->bound($deadline), new Deadline($clock, (float) $waitTimeout), true);
-    }
-
-    /**
-     * The options of a call without its idempotency key: the exception carries the key on its own.
-     */
-    private static function withoutKey(?SearchOptions $options): ?SearchOptions
-    {
-        return $options === null ? null : new SearchOptions(
-            $options->language,
-            $options->region,
-            $options->depth,
-            $options->fresh,
-            $options->notifyWebhooks,
-            $options->coordinates,
+        return $this->poll(
+            $searchId,
+            $state,
+            $this->deadlines->bound($deadline),
+            new Deadline($this->seams->clock, (float) $waitTimeout),
+            $this->gapsFromNow(),
         );
     }
 
     /**
+     * The date of the clock's present moment.
+     */
+    private function now(): \DateTimeImmutable
+    {
+        return Moment::at($this->seams->clock->now());
+    }
+
+    /**
+     * Send the `POST /search` of a request and keep what it left in the state.
+     *
+     * @param float $timeout the request timeout when the client sets none
+     *
      * @throws AlsoAskedException
      */
-    private function wait(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound, bool $immediate): Search
+    private function post(SearchRequest $request, SearchState $state, CallBounds $bounds, float $timeout, ?Deadline $conflictBound): Completed
     {
-        $clock = $this->seams->clock;
-        $pollIndex = 0;
+        $call = new SearchPost(Limits::from($this->config, $timeout), $bounds, $request->body(), $state->context(), $conflictBound);
+        $done = $this->requester->execute($call);
+        $state->record($done);
+
+        return $done;
+    }
+
+    /**
+     * Poll a search, a gap apart, until it is complete.
+     *
+     * @param \Generator<int, float> $gaps seconds to sleep before each poll
+     *
+     * @throws AlsoAskedException
+     */
+    private function poll(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound, \Generator $gaps): Search
+    {
+        $bounds = CallBounds::of($bound, $waitBound);
         while (true) {
-            if ($immediate) {
-                $gap = 0.0;
-                $immediate = false;
-            } else {
-                $gap = Defaults::POLL_GAPS[$pollIndex] ?? Defaults::POLL_INTERVAL;
-                ++$pollIndex;
-            }
-            $remaining = Deadline::least([$bound, $waitBound]);
-            $clock->sleep($remaining === null ? $gap : \min($gap, $remaining));
-            if ($waitBound->expired() || $bound->expired()) {
+            $this->seams->clock->sleep($bounds->cut($gaps->current()));
+            $gaps->next();
+            if ($bounds->expired()) {
                 throw $this->errors->waitTimeout(
                     $searchId,
-                    $state->idempotencyKey,
-                    $state->lastSearch(),
-                    $state->lastIdentity(),
-                    $state->lastMeta(),
+                    new WaitFacts($state->idempotencyKey, $state->lastSearch(), $state->lastIdentity(), $state->lastMeta(), null, 0),
                 );
             }
-            $pollBound = Deadline::least([$bound, $waitBound]);
-            $call = CallSpec::poll(
-                $searchId,
-                Limits::from($this->config)->cappedAt($pollBound),
-                $state->context(),
-                $waitBound,
-                new Deadline($clock, $pollBound === null ? null : \max(0.0, $pollBound)),
-            );
-            $done = $this->requester->execute($call);
-            $state->record($done);
-            $search = $this->polled($done, $state);
+            $search = $this->pollOnce($searchId, $state, $bound, $waitBound);
             if ($search !== null) {
                 return $search;
             }
@@ -168,7 +152,27 @@ final readonly class SearchLifecycle
     }
 
     /**
-     * @return null|Search the complete search, or null while it is still running
+     * One poll, and the complete search it found, or null while the search is still running.
+     *
+     * @throws AlsoAskedException
+     */
+    private function pollOnce(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound): ?Search
+    {
+        $left = CallBounds::of($bound, $waitBound)->remaining();
+        $call = new SearchPoll(
+            $searchId,
+            Limits::from($this->config)->cappedAt($left),
+            CallBounds::of(new Deadline($this->seams->clock, $left === null ? null : \max(0.0, $left)), $waitBound),
+            $state->context(),
+        );
+        $done = $this->requester->execute($call);
+        $state->record($done);
+
+        return $this->polled($done, $state);
+    }
+
+    /**
+     * The complete search that a poll found, with the call's key; null while the search is still running.
      *
      * @throws AlsoAskedException
      */
@@ -178,23 +182,39 @@ final readonly class SearchLifecycle
         $state->polled($search, $done->meta);
         $key = $state->idempotencyKey;
         if ($search->isDeleted()) {
-            throw $this->errors->deleted($search->id, $key, $done->identity, $done->meta, true, $done->attempts);
+            throw $this->errors->deletedWhileWaiting($search->id, $done->facts($key, $search->id), $done->meta);
         }
         if (!$search->isComplete()) {
             return null;
         }
-        if ($key === null) {
-            return $search->withMeta($done->meta);
-        }
-        $meta = $done->meta;
 
-        return $search->withMeta(new ResponseMeta(
-            $meta->requestId,
-            $meta->rayId,
-            $meta->credits,
-            $meta->rateLimit,
-            $key,
-            $state->replayed(),
-        ));
+        return $search->withMeta($key === null ? $done->meta : MetaCopy::withKey($done->meta, $key, $state->replayed()));
+    }
+
+    /**
+     * The gaps before the polls that follow a POST: five, ten, 20 and 40 seconds, then one minute for ever.
+     *
+     * @return \Generator<int, float>
+     */
+    private function gapsAfterPost(): \Generator
+    {
+        yield from Defaults::POLL_GAPS;
+
+        while (true) {
+            yield Defaults::POLL_INTERVAL;
+        }
+    }
+
+    /**
+     * The gaps before the polls of a search that is waited for from the start: no gap before the first poll, then those
+     * that follow a POST.
+     *
+     * @return \Generator<int, float>
+     */
+    private function gapsFromNow(): \Generator
+    {
+        yield 0.0;
+
+        yield from $this->gapsAfterPost();
     }
 }

@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Operation;
 
 use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Internal\Decode\AccountHydrator;
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
-use AlsoAsked\Api\Internal\Decode\Decoder;
+use AlsoAsked\Api\Internal\Decode\Json;
+use AlsoAsked\Api\Internal\Decode\SearchHydrator;
+use AlsoAsked\Api\Internal\Decode\SearchPageHydrator;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
-use AlsoAsked\Api\Internal\Error\Messages;
+use AlsoAsked\Api\Internal\Http\MetaCopy;
 use AlsoAsked\Api\Internal\Retry\Completed;
 use AlsoAsked\Api\Model\Account;
-use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\Model\SearchPage;
 
@@ -31,11 +33,7 @@ final readonly class ResponseReader
      */
     public function account(Completed $done): Account
     {
-        try {
-            return Decoder::account(Decoder::json($done->response->body, $done->response->unsupportedEncoding), $done->meta);
-        } catch (DecodeFailure $failure) {
-            throw $this->unexpected($done, $done->meta, $failure);
-        }
+        return $this->decode($done, static fn (mixed $wire): Account => AccountHydrator::hydrate($wire, $done->meta));
     }
 
     /**
@@ -43,11 +41,7 @@ final readonly class ResponseReader
      */
     public function page(Completed $done): SearchPage
     {
-        try {
-            return Decoder::page(Decoder::json($done->response->body, $done->response->unsupportedEncoding), $done->meta);
-        } catch (DecodeFailure $failure) {
-            throw $this->unexpected($done, $done->meta, $failure);
-        }
+        return $this->decode($done, static fn (mixed $wire): SearchPage => SearchPageHydrator::hydrate($wire, $done->meta));
     }
 
     /**
@@ -55,11 +49,7 @@ final readonly class ResponseReader
      */
     public function search(Completed $done): Search
     {
-        try {
-            return Decoder::search(Decoder::json($done->response->body, $done->response->unsupportedEncoding), $done->meta);
-        } catch (DecodeFailure $failure) {
-            throw $this->unexpected($done, $done->meta, $failure);
-        }
+        return $this->decode($done, static fn (mixed $wire): Search => SearchHydrator::hydrate($wire, $done->meta));
     }
 
     /**
@@ -70,33 +60,35 @@ final readonly class ResponseReader
     public function started(Completed $done, string $key): Search
     {
         $replayed = $done->response->header('Idempotent-Replayed') === 'true';
-        $meta = $done->meta;
-        $searchMeta = new ResponseMeta($meta->requestId, $meta->rayId, $meta->credits, $meta->rateLimit, $key, $replayed);
+        $meta = MetaCopy::withKey($done->meta, $key, $replayed);
 
-        try {
-            return Decoder::search(Decoder::json($done->response->body, $done->response->unsupportedEncoding), $searchMeta);
-        } catch (DecodeFailure $failure) {
-            throw $this->unexpected($done, $meta, $failure, $key, $done->ambiguous ? $key : null);
-        }
+        return $this->decode(
+            $done,
+            static fn (mixed $wire): Search => SearchHydrator::hydrate($wire, $meta),
+            $key,
+            $done->ambiguous ? $key : null,
+        );
     }
 
-    private function unexpected(
-        Completed $done,
-        ResponseMeta $meta,
-        \Throwable $cause,
-        ?string $key = null,
-        ?string $resendKey = null,
-    ): AlsoAskedException {
-        $response = $done->response;
-
-        return $this->errors->unexpectedFrom(
-            Messages::decodeFailure($response->status, $done->identity, $resendKey, $response->unsupportedEncoding),
-            $response,
-            $done->identity,
-            $meta,
-            $done->attempts,
-            $key,
-            cause: $cause,
-        );
+    /**
+     * The result of hydrating a call's body, or the error of a body that doesn't decode.
+     *
+     * @template T
+     *
+     * @param \Closure(mixed): T $hydrate builds the model from the decoded JSON
+     * @param null|string $key the idempotency key the error carries
+     * @param null|string $resendKey the key of a search that may exist, which the error asks the caller to resend with
+     *
+     * @return T
+     *
+     * @throws AlsoAskedException
+     */
+    private function decode(Completed $done, \Closure $hydrate, ?string $key = null, ?string $resendKey = null): mixed
+    {
+        try {
+            return $hydrate(Json::parse($done->response->body, $done->response->unsupportedEncoding));
+        } catch (DecodeFailure $failure) {
+            throw $this->errors->decodeFailure($done->response, $done->facts($key, null), $done->meta, $resendKey, $failure);
+        }
     }
 }

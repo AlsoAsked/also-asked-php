@@ -13,6 +13,9 @@ final class Deadline
 {
     private readonly ?float $end;
 
+    /**
+     * @param null|float $seconds how long the bound lasts from now, or null for no bound
+     */
     public function __construct(private readonly Clock $clock, ?float $seconds)
     {
         $this->end = $seconds === null ? null : $clock->monotonic() + \max(0.0, $seconds);
@@ -30,28 +33,13 @@ final class Deadline
         return \max(0.0, $this->end - $this->clock->monotonic());
     }
 
+    /**
+     * Whether the bound is set and has run out.
+     */
     public function expired(): bool
     {
         $remaining = $this->remaining();
 
         return $remaining !== null && $remaining <= 0.0;
-    }
-
-    /**
-     * The least time left among the given bounds, or null when none is set.
-     *
-     * @param array<null|self> $bounds
-     */
-    public static function least(array $bounds): ?float
-    {
-        $least = null;
-        foreach ($bounds as $bound) {
-            $remaining = $bound?->remaining();
-            if ($remaining !== null && ($least === null || $remaining < $least)) {
-                $least = $remaining;
-            }
-        }
-
-        return $least;
     }
 }

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Http;
 
 /**
- * Header lookups over name and value pairs.
+ * Header lookups, over name and value pairs and over a caller's loose header array, and the digits test of numeric
+ * header values.
  *
  * @internal
  */
@@ -16,7 +17,7 @@ final class Headers
     /**
      * The first value of a header, matched without regard to case.
      *
-     * @param list<array{string, string}> $headers
+     * @param list<array{string, string}> $headers name and value pairs, in order
      */
     public static function first(array $headers, string $name): ?string
     {
@@ -27,5 +28,43 @@ final class Headers
         }
 
         return null;
+    }
+
+    /**
+     * The first value of a header in a header map as web frameworks give it: a string or a list of strings under
+     * each name. The name is matched without regard to case and the value trimmed of spaces and tabs.
+     *
+     * @param array<array-key, mixed> $headers
+     */
+    public static function lookup(array $headers, string $name): ?string
+    {
+        foreach ($headers as $key => $value) {
+            if (\is_string($key) && \strcasecmp($key, $name) === 0) {
+                return self::trimmedFirst($value);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a header value is a non-empty run of ASCII digits.
+     */
+    public static function isDigits(string $value): bool
+    {
+        return \preg_match('/^[0-9]+$/D', $value) === 1;
+    }
+
+    /**
+     * A header's value as one string: the first of a list, trimmed of spaces and tabs; null when it is none.
+     */
+    private static function trimmedFirst(mixed $value): ?string
+    {
+        if (\is_array($value)) {
+            $first = \array_key_first($value);
+            $value = $first === null ? null : $value[$first];
+        }
+
+        return \is_string($value) ? \trim($value, " \t") : null;
     }
 }

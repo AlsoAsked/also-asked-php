@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal\Error;
 
+use AlsoAsked\Api\Exception\RateLimitException;
+use AlsoAsked\Api\Exception\UnknownEndpointException;
 use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Internal\Time\Moment;
 
 /**
- * The message text of the SDK's own errors, in PHP's call forms.
+ * The message text of the SDK's own errors, in PHP's call forms, as the contract's "Messages" sections word them.
  *
  * @internal
  */
@@ -16,16 +19,25 @@ final class Messages
 {
     private function __construct() {}
 
+    /**
+     * The `performSearch()` call that fetches a search again by its idempotency key.
+     */
     public static function performWithKey(string $key): string
     {
         return 'performSearch($terms, new SearchOptions(idempotencyKey: "'.$key.'"))';
     }
 
+    /**
+     * A count of attempts, as `1 attempt` or `3 attempts`.
+     */
     public static function attempts(int $attempts): string
     {
         return $attempts === 1 ? '1 attempt' : "{$attempts} attempts";
     }
 
+    /**
+     * The first characters of a body, cut at a code point and with invalid bytes replaced.
+     */
     public static function excerpt(string $body): string
     {
         // Four bytes per code point is the most there is, and a cut inside a character becomes U+FFFD.
@@ -37,54 +49,196 @@ final class Messages
         return \preg_match('/^.{0,'.Defaults::BODY_EXCERPT_LENGTH.'}/su', $text, $match) === 1 ? $match[0] : '';
     }
 
-    public static function outcomeUnknown(
-        ?string $key,
-        \DateTimeImmutable $firstSentAt,
-        bool $conflict,
-        int $attempts,
-        RequestIdentity $identity,
-    ): string {
-        $retryBefore = $firstSentAt->add(new \DateInterval('PT24H'));
-        if ($conflict) {
+    /**
+     * What a search that may exist asks of the caller: resend the call with its key.
+     */
+    public static function outcomeUnknown(UnknownOutcome $unknown, int $attempts, RequestIdentity $identity): string
+    {
+        $detail = '. The search may have been created and charged.';
+        $lead = 'To get it without paying twice, call';
+        if ($unknown->conflictBudgetExhausted) {
             $detail = ': another request is still using the idempotency key. The search may have been created and charged. '
                 .'The key becomes usable again within 6 minutes.';
             $lead = 'To get the search without paying twice, call';
-        } else {
-            $detail = '. The search may have been created and charged.';
-            $lead = 'To get it without paying twice, call';
         }
+        $retryBefore = $unknown->firstSentAt->add(new \DateInterval('PT24H'));
 
         return 'No usable response from POST /search after '.self::attempts($attempts).$detail.' '.$lead.' '
-            .self::performWithKey($key ?? '').' again before '.Moment::rfc3339($retryBefore)
+            .self::performWithKey($unknown->key).' again before '.Moment::rfc3339($retryBefore)
             .', with the same terms in the same order and the same options.'.$identity->suffix();
     }
 
+    /**
+     * What a search that is still running asks of the caller: wait for it, don't perform it again.
+     */
     public static function waitTimeout(string $searchId, ?RequestIdentity $identity): string
     {
         return "Search {$searchId} is still running. Call waitForSearch(\"{$searchId}\") to keep waiting; don't perform it again."
             .($identity?->suffix() ?? '');
     }
 
-    public static function deleted(string $searchId, RequestIdentity $identity, bool $whileWaiting): string
+    /**
+     * A search that the API reports as deleted in the response to its own `POST /search`.
+     */
+    public static function deletedOnStart(string $searchId, RequestIdentity $identity): string
     {
-        $text = $whileWaiting
-            ? "Search {$searchId} was deleted while waiting for it. Perform a new search to get results."
-            : "Search {$searchId} was deleted. Perform a new search with a new idempotencyKey.";
+        return "Search {$searchId} was deleted. Perform a new search with a new idempotencyKey.".$identity->suffix();
+    }
+
+    /**
+     * A search that was deleted while the call polled it.
+     */
+    public static function deletedWhileWaiting(string $searchId, RequestIdentity $identity): string
+    {
+        return "Search {$searchId} was deleted while waiting for it. Perform a new search to get results.".$identity->suffix();
+    }
+
+    /**
+     * A 2xx body that doesn't decode; after an attempt of unknown outcome it also asks for the resend with the key.
+     *
+     * @param null|string $resendKey the key of a search that may exist, or null when none can
+     * @param null|string $encoding the `Content-Encoding` the SDK can't decode, which explains the failure
+     */
+    public static function decodeFailure(int $status, RequestIdentity $identity, ?string $resendKey, ?string $encoding): string
+    {
+        $reason = $encoding === null ? '' : " This runtime can't decode its content encoding '{$encoding}'.";
+        if ($resendKey === null) {
+            return "The AlsoAsked API returned HTTP {$status} with a body that doesn't decode.".$reason.$identity->suffix();
+        }
+
+        return "POST /search returned {$status} with a body that doesn't decode, after an attempt whose outcome was unknown. "
+            .'The search may have been created and charged. To get it without paying twice, call '
+            .self::performWithKey($resendKey)
+            .' again within 24 hours of the first attempt, with the same terms in the same order and the same options.'
+            .$reason.$identity->suffix();
+    }
+
+    /**
+     * A redirect, which the SDK never follows.
+     */
+    public static function redirect(?string $location, RequestIdentity $identity): string
+    {
+        $text = $location === null
+            ? 'The API redirected without a Location header; redirects are never followed.'
+            : "The API redirected to {$location}; redirects are never followed.";
 
         return $text.$identity->suffix();
     }
 
-    public static function decodeFailure(int $status, RequestIdentity $identity, ?string $resendKey, ?string $encoding): string
+    /**
+     * No response arrived, or its body broke, after the retries.
+     */
+    public static function noResponse(RequestIdentity $identity): string
     {
-        $reason = $encoding === null ? '' : " This runtime can't decode its content encoding '{$encoding}'.";
-        if ($resendKey !== null) {
-            return "POST /search returned {$status} with a body that doesn't decode, after an attempt whose outcome was unknown. "
-                .'The search may have been created and charged. To get it without paying twice, call '
-                .self::performWithKey($resendKey)
-                .' again within 24 hours of the first attempt, with the same terms in the same order and the same options.'
-                .$reason.$identity->suffix();
+        return 'No response from the AlsoAsked API.'.$identity->suffix();
+    }
+
+    /**
+     * An attempt that timed out, after the retries.
+     */
+    public static function timeout(RequestIdentity $identity): string
+    {
+        return 'The request timed out.'.$identity->suffix();
+    }
+
+    /**
+     * The caller's deadline passing before any response arrived.
+     */
+    public static function deadlineTimeout(RequestIdentity $identity): string
+    {
+        return "The call's deadline passed before a response arrived.".$identity->suffix();
+    }
+
+    /**
+     * The message of an error response, with the sentence about waiting and the request IDs.
+     *
+     * @param class-string $class the exception class the response maps to
+     * @param null|string $typedMessage the `message` of a typed error body, which replaces the SDK's own wording
+     */
+    public static function forResponse(string $class, ?string $typedMessage, Response $response, ?float $retryAfter, RequestIdentity $identity): string
+    {
+        return ($typedMessage ?? self::untyped($response, $retryAfter))
+            .self::waitSentence($class, $typedMessage, $response, $retryAfter)
+            .$identity->suffix();
+    }
+
+    /**
+     * The message of an error response that has no typed body: Cloudflare's, an HTML page, an empty body.
+     */
+    public static function untyped(Response $response, ?float $retryAfter): string
+    {
+        if ($response->unsupportedEncoding !== null) {
+            return "The response used the Content-Encoding '{$response->unsupportedEncoding}', which this SDK can't decode.";
+        }
+        $body = $response->errorBody();
+        if ($body->hasNumericStatus()) {
+            return self::cloudflare($response, $retryAfter);
         }
 
-        return "The AlsoAsked API returned HTTP {$status} with a body that doesn't decode.".$reason.$identity->suffix();
+        return $body->string('message') ?? self::bySituation($response);
+    }
+
+    /**
+     * The sentence about when to retry that follows a rate-limit message, and the base URL hint of an unknown endpoint.
+     *
+     * @param class-string $class
+     */
+    private static function waitSentence(string $class, ?string $typedMessage, Response $response, ?float $retryAfter): string
+    {
+        if ($class === UnknownEndpointException::class) {
+            return ' Check that the base URL includes the API version, for example https://alsoaskedapi.com/v1.1.';
+        }
+        if ($class !== RateLimitException::class || ($typedMessage === null && self::statesWait($response, $retryAfter))) {
+            return '';
+        }
+        if ($retryAfter === null) {
+            return ' The response had no Retry-After; wait before retrying.';
+        }
+
+        return ' Retry after '.(int) \ceil($retryAfter).' seconds.';
+    }
+
+    /**
+     * Whether the untyped message already says when to retry: a Cloudflare 429 with a Retry-After.
+     */
+    private static function statesWait(Response $response, ?float $retryAfter): bool
+    {
+        return $response->status === 429 && $retryAfter !== null && $response->errorBody()->hasNumericStatus();
+    }
+
+    /**
+     * Cloudflare's own error body: its error code and Ray ID, and the wait of a 429.
+     */
+    private static function cloudflare(Response $response, ?float $retryAfter): string
+    {
+        $body = $response->errorBody();
+        $code = $body->scalarText('error_code') ?? 'unknown';
+        $ray = $response->header('CF-Ray') ?? $body->scalarText('ray_id') ?? 'unknown';
+        $text = "Cloudflare returned error {$code} ({$response->status}). Ray ID {$ray}.";
+        if ($response->status !== 429 || $retryAfter === null) {
+            return $text;
+        }
+
+        return $text.' Retry after '.(int) \ceil($retryAfter).' seconds.';
+    }
+
+    /**
+     * The message for a response that names nothing: by its status and what its content type says.
+     */
+    private static function bySituation(Response $response): string
+    {
+        $status = $response->status;
+        $contentType = $response->contentType();
+        if ($status === 404 || $status === 405) {
+            return "The AlsoAsked API didn't send this {$status} response. Check the base URL and the HTTP method.";
+        }
+        if ($status === 403) {
+            return "The request was blocked before it reached the AlsoAsked API ({$status}, ".($contentType ?? 'no content type').').';
+        }
+        if ($contentType === null) {
+            return "The AlsoAsked API returned {$status} with an empty body.";
+        }
+
+        return "The AlsoAsked API returned {$status} with a {$contentType} body.";
     }
 }

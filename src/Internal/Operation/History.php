@@ -7,9 +7,10 @@ namespace AlsoAsked\Api\Internal\Operation;
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
-use AlsoAsked\Api\Internal\Retry\CallSpec;
+use AlsoAsked\Api\Internal\Retry\GetCall;
 use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
+use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadlines;
 use AlsoAsked\Api\Model\SearchPage;
 use AlsoAsked\Api\Model\SearchSummary;
@@ -29,6 +30,12 @@ final readonly class History
     ) {}
 
     /**
+     * One page of the history.
+     *
+     * @param null|int $page the page to read, or null for the API's default
+     * @param null|int $count the searches per page, or null for the API's default
+     * @param null|int $resumePage the page a rate-limit error of the call carries, for iterateSearches() to resume from
+     *
      * @throws AlsoAskedException
      */
     public function page(?int $page, ?int $count, \DateTimeInterface|float|int|null $deadline, ?int $resumePage = null): SearchPage
@@ -40,11 +47,11 @@ final readonly class History
         if ($count !== null) {
             $query[] = "count={$count}";
         }
-        $call = CallSpec::get(
+        $call = new GetCall(
             '/search',
             '/search'.($query === [] ? '' : '?'.\implode('&', $query)),
             Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER),
-            $this->deadlines->bound($deadline),
+            CallBounds::of($this->deadlines->bound($deadline)),
             $resumePage,
         );
 
@@ -67,6 +74,8 @@ final readonly class History
     }
 
     /**
+     * The searches of every page from `$page` on, each once, until a page comes back short.
+     *
      * @return \Generator<int, SearchSummary>
      *
      * @throws AlsoAskedException
