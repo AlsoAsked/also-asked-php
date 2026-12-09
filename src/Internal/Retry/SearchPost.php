@@ -17,7 +17,7 @@ use AlsoAsked\Api\Internal\Time\Deadline;
 final readonly class SearchPost extends BaseCall
 {
     /**
-     * The POST of a search of the call that holds the context.
+     * The POST of a search whose facts the ledger keeps.
      *
      * @param array<string, mixed> $body the request body, without `async`
      * @param null|Deadline $conflictBound the budget for waiting out another request that holds the key, or null for
@@ -27,7 +27,7 @@ final readonly class SearchPost extends BaseCall
         Limits $limits,
         CallBounds $bounds,
         private array $body,
-        private SearchContext $context,
+        private SearchLedger $ledger,
         private ?Deadline $conflictBound,
     ) {
         parent::__construct('POST', '/search', '/search', $limits, $bounds);
@@ -36,13 +36,13 @@ final readonly class SearchPost extends BaseCall
     #[\Override]
     public function idempotencyKey(): ?string
     {
-        return $this->context->idempotencyKey;
+        return $this->ledger->idempotencyKey();
     }
 
     #[\Override]
-    public function search(): SearchContext
+    public function search(): SearchLedger
     {
-        return $this->context;
+        return $this->ledger;
     }
 
     #[\Override]
@@ -65,8 +65,9 @@ final readonly class SearchPost extends BaseCall
             $timeout = \min($timeout, Defaults::REQUEST_TIMEOUT_OTHER);
         }
         $headers = ['Content-Type' => 'application/json'];
-        if ($this->context->idempotencyKey !== null) {
-            $headers['Idempotency-Key'] = $this->context->idempotencyKey;
+        $key = $this->ledger->idempotencyKey();
+        if ($key !== null) {
+            $headers['Idempotency-Key'] = $key;
         }
         $json = \json_encode(
             [...$this->body, 'async' => $async],

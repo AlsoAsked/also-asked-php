@@ -16,17 +16,11 @@ use AlsoAsked\Api\Model\ResponseMeta;
  */
 final readonly class Completed
 {
-    /**
-     * @param bool $ambiguous whether an attempt of the search may have created it, including those of earlier calls
-     * @param bool $conflictBudgetExhausted whether the call gave up waiting for another request to release its key
-     */
     public function __construct(
         public Response $response,
         public ResponseMeta $meta,
         public RequestIdentity $identity,
         public int $attempts,
-        public bool $ambiguous = false,
-        public bool $conflictBudgetExhausted = false,
     ) {}
 
     /**

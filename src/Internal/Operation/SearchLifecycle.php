@@ -55,7 +55,7 @@ final readonly class SearchLifecycle
         $waitBound = new Deadline($this->seams->clock, (float) $waitTimeout);
         $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
         $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, null);
-        $search = $this->reader->started($done, $request->key);
+        $search = $this->reader->started($done, $request->key, $state);
         if ($search->isDeleted()) {
             throw $this->errors->deletedOnStart($search->id, $done->facts($request->key, $search->id), $done->meta);
         }
@@ -87,7 +87,7 @@ final readonly class SearchLifecycle
             new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET),
         );
 
-        return $this->reader->started($done, $request->key);
+        return $this->reader->started($done, $request->key, $state);
     }
 
     /**
@@ -139,7 +139,7 @@ final readonly class SearchLifecycle
             Limits::from($this->config, $timeout),
             $bounds,
             $request->body(),
-            $state->context(),
+            $state,
             $conflictBound,
         );
         $done = $this->requester->execute($call);
@@ -170,7 +170,7 @@ final readonly class SearchLifecycle
                 throw $this->errors->waitTimeout(
                     $searchId,
                     new WaitFacts(
-                        $state->idempotencyKey,
+                        $state->idempotencyKey(),
                         $state->lastSearch(),
                         $state->lastIdentity(),
                         $state->lastMeta(),
@@ -198,7 +198,7 @@ final readonly class SearchLifecycle
             $searchId,
             Limits::from($this->config)->cappedAt($left),
             CallBounds::of(new Deadline($this->seams->clock, $left === null ? null : \max(0.0, $left)), $waitBound),
-            $state->context(),
+            $state,
         );
         $done = $this->requester->execute($call);
         $state->record($done);
@@ -215,7 +215,7 @@ final readonly class SearchLifecycle
     {
         $search = $this->reader->search($done);
         $state->polled($search, $done->meta);
-        $key = $state->idempotencyKey;
+        $key = $state->idempotencyKey();
         if ($search->isDeleted()) {
             throw $this->errors->deletedWhileWaiting($search->id, $done->facts($key, $search->id), $done->meta);
         }

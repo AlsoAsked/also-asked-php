@@ -31,10 +31,6 @@ final class AttemptLog
 
     private ?float $lastResponseAt = null;
 
-    private bool $ambiguous;
-
-    private bool $conflictBudgetExhausted;
-
     private ?ResponseMeta $lastMeta;
 
     private bool $asyncRetry = false;
@@ -48,13 +44,14 @@ final class AttemptLog
     /**
      * A log of no attempts yet, for a call.
      *
+     * What outlives the call, whether the search may exist and whether the key's wait ran out, goes to the call's
+     * ledger as it happens.
+     *
      * @param float $startedAt the clock's time when the call began, which stands for the last attempt until one is sent
      */
     public function __construct(private readonly Call $call, private readonly float $startedAt)
     {
-        $this->ambiguous = $call->search()->ambiguous ?? false;
-        $this->conflictBudgetExhausted = $call->search()->conflictBudgetExhausted ?? false;
-        $this->lastMeta = $call->search()?->lastMeta;
+        $this->lastMeta = $call->search()?->lastMeta();
     }
 
     /**
@@ -156,15 +153,7 @@ final class AttemptLog
      */
     public function exhaustConflictBudget(): void
     {
-        $this->conflictBudgetExhausted = true;
-    }
-
-    /**
-     * Whether the call gave up waiting for another request to release its key, in this call or an earlier one.
-     */
-    public function conflictBudgetExhausted(): bool
-    {
-        return $this->conflictBudgetExhausted;
+        $this->call->search()?->exhaustConflictBudget();
     }
 
     /**
@@ -172,7 +161,7 @@ final class AttemptLog
      */
     public function ambiguous(): bool
     {
-        return $this->ambiguous;
+        return $this->call->search()?->ambiguous() ?? false;
     }
 
     /**
@@ -197,7 +186,7 @@ final class AttemptLog
     public function markAmbiguous(): void
     {
         if ($this->call->createsSearch()) {
-            $this->ambiguous = true;
+            $this->call->search()?->markAmbiguous();
         }
     }
 
@@ -206,7 +195,7 @@ final class AttemptLog
      */
     public function markAsync(): void
     {
-        if ($this->ambiguous) {
+        if ($this->ambiguous()) {
             $this->asyncRetry = true;
         }
     }
@@ -217,7 +206,7 @@ final class AttemptLog
      */
     public function sendsAsync(): bool
     {
-        return $this->asyncRetry || ($this->call->search()->asyncFirst ?? false);
+        return $this->asyncRetry || ($this->call->search()?->asyncFirst() ?? false);
     }
 
     /**
@@ -255,17 +244,7 @@ final class AttemptLog
      */
     public function unknownOutcome(): ?UnknownOutcome
     {
-        $search = $this->call->search();
-        if (!$this->ambiguous || $search === null || $search->idempotencyKey === null) {
-            return null;
-        }
-
-        return new UnknownOutcome(
-            $search->idempotencyKey,
-            $search->inputs,
-            $search->firstSentAt,
-            $this->conflictBudgetExhausted,
-        );
+        return $this->call->search()?->unknownOutcome();
     }
 
     /**
