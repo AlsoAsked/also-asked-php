@@ -12,6 +12,7 @@ use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Operation\WebhookVerifier;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\SearchOptions;
@@ -289,10 +290,12 @@ final class Runner
             Support::apiKey($scenario),
             isset($options['environment']) ? Environment::from($options['environment']) : null,
             $baseUrl,
-            isset($options['requestTimeout']) ? (float) $options['requestTimeout']['seconds'] : null,
-            (int) ($options['maxRetries'] ?? 2),
-            (float) ($options['maxRetryWait']['seconds'] ?? 60.0),
-            $options['userAgentSuffix'] ?? null,
+            new Tuning(
+                isset($options['requestTimeout']) ? (float) $options['requestTimeout']['seconds'] : null,
+                (int) ($options['maxRetries'] ?? 2),
+                (float) ($options['maxRetryWait']['seconds'] ?? 60.0),
+                $options['userAgentSuffix'] ?? null,
+            ),
         );
 
         return ClientFactory::create($config, $transport, $seams);

@@ -16,6 +16,7 @@ use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Engine;
 use AlsoAsked\Api\Internal\Operation\Arguments;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
+use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
@@ -79,7 +80,12 @@ final class AlsoAskedClient
         ?string $userAgentSuffix = null,
     ) {
         $this->engine = ClientFactory::production(
-            new Config($apiKey, $environment, $baseUrl, $requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix),
+            new Config(
+                $apiKey,
+                $environment,
+                $baseUrl,
+                new Tuning($requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix),
+            ),
             $httpClient,
         );
     }

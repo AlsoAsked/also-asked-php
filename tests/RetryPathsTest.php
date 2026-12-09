@@ -24,6 +24,7 @@ use AlsoAsked\Api\Internal\Retry\Policy;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\Deadlines;
+use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
@@ -322,7 +323,7 @@ final class RetryPathsTest extends TestCase
                 return ($this->script)($request);
             }
         };
-        $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', null, $maxRetries, 60, null);
+        $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', new Tuning(null, $maxRetries, 60, null));
 
         return ClientFactory::create($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), static fn (): float => 0.0));
     }
