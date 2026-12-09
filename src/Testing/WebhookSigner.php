@@ -40,7 +40,10 @@ final class WebhookSigner
     ): array {
         $stamp = (string) ($timestamp ?? (int) (new SystemClock())->now());
 
-        return ['x-alsoasked-timestamp' => $stamp, 'x-alsoasked-signature' => WebhookVerifier::signature($rawBody, $signingKey, $stamp)];
+        return [
+            'x-alsoasked-timestamp' => $stamp,
+            'x-alsoasked-signature' => WebhookVerifier::signature($rawBody, $signingKey, $stamp),
+        ];
     }
 
     /**

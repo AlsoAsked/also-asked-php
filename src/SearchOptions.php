@@ -38,7 +38,8 @@ final readonly class SearchOptions
         /** The point to search from; both values must be finite. Left out, the search is sent without coordinates. */
         public ?Coordinates $coordinates = null,
         /**
-         * The idempotency key: pass a stored key for your own retries, a queue redelivery or a cron re-run, and keep the
+         * The idempotency key: pass a stored key for your own retries, a queue redelivery or a cron re-run, and keep
+         * the
          * same terms in the same order when you resend, because the API compares them in order. A key reused for a
          * different search gets IdempotencyKeyMismatchException. Without one, the SDK generates a key for the call.
          * 1 to 255 visible ASCII characters, without space, `"`, `,` or `\`.

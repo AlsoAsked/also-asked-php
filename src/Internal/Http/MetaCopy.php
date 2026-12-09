@@ -21,7 +21,14 @@ final class MetaCopy
      */
     public static function withRayId(ResponseMeta $meta, string $rayId): ResponseMeta
     {
-        return new ResponseMeta($meta->requestId, $rayId, $meta->credits, $meta->rateLimit, $meta->idempotencyKey, $meta->replayed);
+        return new ResponseMeta(
+            $meta->requestId,
+            $rayId,
+            $meta->credits,
+            $meta->rateLimit,
+            $meta->idempotencyKey,
+            $meta->replayed,
+        );
     }
 
     /**

@@ -25,8 +25,11 @@ final readonly class SearchContext
         public bool $asyncFirst,
         /** Whether an earlier attempt of the search may have created it. */
         public bool $ambiguous,
+        /** Whether an earlier call gave up waiting for another request to release the key. */
         public bool $conflictBudgetExhausted,
+        /** The search as the last call saw it, or null before any call did. */
         public ?Search $lastSearch,
+        /** The metadata of the last poll, or null before any poll. */
         public ?ResponseMeta $lastMeta,
     ) {}
 }

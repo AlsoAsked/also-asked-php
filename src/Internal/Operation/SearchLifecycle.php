@@ -45,8 +45,11 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    public function perform(SearchRequest $request, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
-    {
+    public function perform(
+        SearchRequest $request,
+        float|int $waitTimeout,
+        \DateTimeInterface|float|int|null $deadline,
+    ): Search {
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), $request->termCount() > 1);
         $bound = $this->deadlines->bound($deadline);
         $waitBound = new Deadline($this->seams->clock, (float) $waitTimeout);
@@ -76,7 +79,13 @@ final readonly class SearchLifecycle
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), true);
         $clock = $this->seams->clock;
         $bounds = CallBounds::of($this->deadlines->bound($deadline), new Deadline($clock, Defaults::WAIT_TIMEOUT));
-        $done = $this->post($request, $state, $bounds, Defaults::REQUEST_TIMEOUT_OTHER, new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET));
+        $done = $this->post(
+            $request,
+            $state,
+            $bounds,
+            Defaults::REQUEST_TIMEOUT_OTHER,
+            new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET),
+        );
 
         return $this->reader->started($done, $request->key);
     }
@@ -88,8 +97,11 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    public function waitFor(string $searchId, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
-    {
+    public function waitFor(
+        string $searchId,
+        float|int $waitTimeout,
+        \DateTimeInterface|float|int|null $deadline,
+    ): Search {
         $state = SearchState::waiting($this->now());
 
         return $this->poll(
@@ -116,9 +128,20 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    private function post(SearchRequest $request, SearchState $state, CallBounds $bounds, float $timeout, ?Deadline $conflictBound): Completed
-    {
-        $call = new SearchPost(Limits::from($this->config, $timeout), $bounds, $request->body(), $state->context(), $conflictBound);
+    private function post(
+        SearchRequest $request,
+        SearchState $state,
+        CallBounds $bounds,
+        float $timeout,
+        ?Deadline $conflictBound,
+    ): Completed {
+        $call = new SearchPost(
+            Limits::from($this->config, $timeout),
+            $bounds,
+            $request->body(),
+            $state->context(),
+            $conflictBound,
+        );
         $done = $this->requester->execute($call);
         $state->record($done);
 
@@ -132,8 +155,13 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    private function poll(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound, \Generator $gaps): Search
-    {
+    private function poll(
+        string $searchId,
+        SearchState $state,
+        Deadline $bound,
+        Deadline $waitBound,
+        \Generator $gaps,
+    ): Search {
         $bounds = CallBounds::of($bound, $waitBound);
         while (true) {
             $this->seams->clock->sleep($bounds->cut($gaps->current()));
@@ -141,7 +169,14 @@ final readonly class SearchLifecycle
             if ($bounds->expired()) {
                 throw $this->errors->waitTimeout(
                     $searchId,
-                    new WaitFacts($state->idempotencyKey, $state->lastSearch(), $state->lastIdentity(), $state->lastMeta(), null, 0),
+                    new WaitFacts(
+                        $state->idempotencyKey,
+                        $state->lastSearch(),
+                        $state->lastIdentity(),
+                        $state->lastMeta(),
+                        null,
+                        0,
+                    ),
                 );
             }
             $search = $this->pollOnce($searchId, $state, $bound, $waitBound);
@@ -188,7 +223,9 @@ final readonly class SearchLifecycle
             return null;
         }
 
-        return $search->withMeta($key === null ? $done->meta : MetaCopy::withKey($done->meta, $key, $state->replayed()));
+        return $search->withMeta(
+            $key === null ? $done->meta : MetaCopy::withKey($done->meta, $key, $state->replayed()),
+        );
     }
 
     /**

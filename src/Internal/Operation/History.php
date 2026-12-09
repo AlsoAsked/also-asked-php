@@ -38,8 +38,12 @@ final readonly class History
      *
      * @throws AlsoAskedException
      */
-    public function page(?int $page, ?int $count, \DateTimeInterface|float|int|null $deadline, ?int $resumePage = null): SearchPage
-    {
+    public function page(
+        ?int $page,
+        ?int $count,
+        \DateTimeInterface|float|int|null $deadline,
+        ?int $resumePage = null,
+    ): SearchPage {
         $query = [];
         if ($page !== null) {
             $query[] = "page={$page}";

@@ -36,7 +36,14 @@ final readonly class CallFacts
      */
     public function withIdentity(RequestIdentity $identity): self
     {
-        return new self($identity, $this->attempts, $this->idempotencyKey, $this->searchId, $this->resumePage, $this->unknownOutcome);
+        return new self(
+            $identity,
+            $this->attempts,
+            $this->idempotencyKey,
+            $this->searchId,
+            $this->resumePage,
+            $this->unknownOutcome,
+        );
     }
 
     /**

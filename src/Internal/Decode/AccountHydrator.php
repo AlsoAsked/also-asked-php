@@ -18,7 +18,9 @@ final class AccountHydrator
     private function __construct() {}
 
     /**
-     * @throws DecodeFailure
+     * The account of a decoded body.
+     *
+     * @throws DecodeFailure when the body isn't an object or has no ID
      */
     public static function hydrate(mixed $wire, ResponseMeta $meta): Account
     {

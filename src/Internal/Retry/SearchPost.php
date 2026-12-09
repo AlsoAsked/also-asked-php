@@ -17,8 +17,11 @@ use AlsoAsked\Api\Internal\Time\Deadline;
 final readonly class SearchPost extends BaseCall
 {
     /**
+     * The POST of a search of the call that holds the context.
+     *
      * @param array<string, mixed> $body the request body, without `async`
-     * @param null|Deadline $conflictBound the budget for waiting out another request that holds the key, or null for none
+     * @param null|Deadline $conflictBound the budget for waiting out another request that holds the key, or null for
+     *                                     none
      */
     public function __construct(
         Limits $limits,

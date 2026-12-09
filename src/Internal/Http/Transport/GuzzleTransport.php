@@ -32,6 +32,8 @@ final class GuzzleTransport implements Transport
     private readonly int $major;
 
     /**
+     * A transport over a Guzzle client.
+     *
      * @param null|bool $curl true for the curl handler and false for the stream handler, when the SDK built the client
      *                        or the caller said so; null for an injected client whose handler isn't known
      */
@@ -60,7 +62,11 @@ final class GuzzleTransport implements Transport
         return new Reply(
             $response->getStatusCode(),
             Wire::pairs($response->getHeaders()),
-            new PsrBody(self::withBodyTimeout($response, $request->bodyInactivityLimit), $request->bodyInactivityLimit, $this->clock),
+            new PsrBody(
+                self::withBodyTimeout($response, $request->bodyInactivityLimit),
+                $request->bodyInactivityLimit,
+                $this->clock,
+            ),
         );
     }
 
@@ -74,14 +80,19 @@ final class GuzzleTransport implements Transport
         $timedOut = $transfer->timedOut($failure);
         $captured = $transfer->captured();
         if ($captured !== null) {
-            return new Reply($captured->getStatusCode(), Wire::pairs($captured->getHeaders()), new BrokenBody($failure, $timedOut));
+            return new Reply(
+                $captured->getStatusCode(),
+                Wire::pairs($captured->getHeaders()),
+                new BrokenBody($failure, $timedOut),
+            );
         }
 
         throw new TransportFailure('No response arrived: '.$failure->getMessage(), $timedOut, $failure);
     }
 
     /**
-     * The Guzzle options of one request: the ones every handler accepts, then the limits this client's handler can hold.
+     * The Guzzle options of one request: the ones every handler accepts, then the limits this client's handler can
+     * hold.
      *
      * @return array{
      *     allow_redirects: false,
@@ -143,7 +154,8 @@ final class GuzzleTransport implements Transport
     }
 
     /**
-     * The curl options that stop a transfer outliving its limits: a low-speed cutoff, and on Guzzle 7 a progress function.
+     * The curl options that stop a transfer outliving its limits: a low-speed cutoff, and on Guzzle 7 a progress
+     * function.
      *
      * @return array<int, mixed>
      */
@@ -151,14 +163,27 @@ final class GuzzleTransport implements Transport
     {
         $options = [
             CURLOPT_LOW_SPEED_LIMIT => 1,
-            CURLOPT_LOW_SPEED_TIME => \max(1, (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit))),
+            CURLOPT_LOW_SPEED_TIME => \max(
+                1,
+                (int) \ceil(\max($request->timeToHeaders, $request->bodyInactivityLimit)),
+            ),
         ];
         if ($this->major < 8) {
             $options[CURLOPT_NOPROGRESS] = false;
-            $options[CURLOPT_PROGRESSFUNCTION] = static fn (mixed $handle, mixed $downloadTotal, mixed $downloaded): int => $transfer->shouldStop($downloaded) ? 1 : 0;
+            $options[CURLOPT_PROGRESSFUNCTION] = self::curlProgress($transfer);
         }
 
         return $options;
+    }
+
+    /**
+     * The progress function of Guzzle 7's curl handler, which curl stops the transfer on by returning 1.
+     *
+     * @return \Closure(mixed, mixed, mixed): int
+     */
+    private static function curlProgress(GuzzleTransfer $transfer): \Closure
+    {
+        return static fn (mixed $handle, mixed $total, mixed $bytes): int => $transfer->shouldStop($bytes) ? 1 : 0;
     }
 
     /**

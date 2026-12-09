@@ -16,6 +16,8 @@ final readonly class Deadlines
     public function __construct(private Clock $clock) {}
 
     /**
+     * The seconds a deadline argument stands for from now, or null when there is none.
+     *
      * @throws InvalidArgumentException
      */
     public function seconds(\DateTimeInterface|float|int|null $deadline): ?float
@@ -27,13 +29,18 @@ final readonly class Deadlines
             return \max(0.0, (float) $deadline->format('U.u') - $this->clock->now());
         }
         if (!\is_finite($deadline) || $deadline < 0) {
-            throw new InvalidArgumentException('deadline must be a finite number of seconds, at least zero, or a point in time.', 'deadline');
+            throw new InvalidArgumentException(
+                'deadline must be a finite number of seconds, at least zero, or a point in time.',
+                'deadline',
+            );
         }
 
         return (float) $deadline;
     }
 
     /**
+     * The bound that a deadline argument sets on the client's clock.
+     *
      * @throws InvalidArgumentException
      */
     public function bound(\DateTimeInterface|float|int|null $deadline): Deadline

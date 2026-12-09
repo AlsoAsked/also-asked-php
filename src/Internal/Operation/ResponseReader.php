@@ -29,6 +29,8 @@ final readonly class ResponseReader
     public function __construct(private ErrorFactory $errors) {}
 
     /**
+     * The account of a call that read it.
+     *
      * @throws AlsoAskedException
      */
     public function account(Completed $done): Account
@@ -37,14 +39,21 @@ final readonly class ResponseReader
     }
 
     /**
+     * The page of the history of a call that read it.
+     *
      * @throws AlsoAskedException
      */
     public function page(Completed $done): SearchPage
     {
-        return $this->decode($done, static fn (mixed $wire): SearchPage => SearchPageHydrator::hydrate($wire, $done->meta));
+        return $this->decode(
+            $done,
+            static fn (mixed $wire): SearchPage => SearchPageHydrator::hydrate($wire, $done->meta),
+        );
     }
 
     /**
+     * The search of a call that read it.
+     *
      * @throws AlsoAskedException
      */
     public function search(Completed $done): Search
@@ -88,7 +97,13 @@ final readonly class ResponseReader
         try {
             return $hydrate(Json::parse($done->response->body, $done->response->unsupportedEncoding));
         } catch (DecodeFailure $failure) {
-            throw $this->errors->decodeFailure($done->response, $done->facts($key, null), $done->meta, $resendKey, $failure);
+            throw $this->errors->decodeFailure(
+                $done->response,
+                $done->facts($key, null),
+                $done->meta,
+                $resendKey,
+                $failure,
+            );
         }
     }
 }

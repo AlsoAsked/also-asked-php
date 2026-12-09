@@ -21,7 +21,8 @@ final class Response
     /**
      * @param list<array{string, string}> $headers name and value pairs, in order
      * @param float $arrivedAt Unix seconds when the body was complete, 0 when unknown
-     * @param null|string $unsupportedEncoding the `Content-Encoding` the SDK can't decode, which leaves the body as received
+     * @param null|string $unsupportedEncoding the `Content-Encoding` the SDK can't decode, which leaves the body as
+     *                                         received
      */
     public function __construct(
         public readonly int $status,
@@ -125,7 +126,8 @@ final class Response
      */
     private static function httpDate(string $value): ?int
     {
-        $pattern = '/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$/D';
+        $pattern = '/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} '
+            .'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$/D';
         if (\preg_match($pattern, $value) !== 1) {
             return null;
         }

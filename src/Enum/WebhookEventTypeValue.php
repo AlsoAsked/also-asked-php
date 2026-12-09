@@ -7,7 +7,8 @@ namespace AlsoAsked\Api\Enum;
 /**
  * A webhook event type from a signed body, kept as sent, so a value this SDK version doesn't know still reads.
  *
- * Compare with `is(WebhookEventType::...)` or `->case`, never with `===` against a WebhookEventType case. A match on `->case` needs a
+ * Compare with `is(WebhookEventType::...)` or `->case`, never with `===` against a WebhookEventType case. A match on
+ * `->case` needs a
  * default arm, because the API can add values.
  */
 final readonly class WebhookEventTypeValue

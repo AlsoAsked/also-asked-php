@@ -20,7 +20,11 @@ final class SearchHydrator
     private function __construct() {}
 
     /**
-     * @throws DecodeFailure
+     * The search of a decoded body, with its queries.
+     *
+     * @param null|ResponseMeta $meta the metadata of the response, or null for a search that came in no response
+     *
+     * @throws DecodeFailure when the body isn't an object or has no ID
      */
     public static function hydrate(mixed $wire, ?ResponseMeta $meta = null): Search
     {
@@ -60,6 +64,9 @@ final class SearchHydrator
         return \is_array($wire) && ($wire['deleted'] ?? null) === true;
     }
 
+    /**
+     * One query of a search, with its results.
+     */
     private static function query(mixed $wire): Query
     {
         $data = \is_array($wire) ? $wire : [];
@@ -77,6 +84,9 @@ final class SearchHydrator
         );
     }
 
+    /**
+     * One result of a query, with its child results.
+     */
     private static function result(mixed $wire): Result
     {
         $data = \is_array($wire) ? $wire : [];

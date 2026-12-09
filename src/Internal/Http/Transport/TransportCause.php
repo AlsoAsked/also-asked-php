@@ -14,11 +14,17 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
  */
 final class TransportCause extends \RuntimeException
 {
+    /**
+     * A cause with its message and code.
+     */
     private function __construct(string $message, int $code)
     {
         parent::__construct($message, $code);
     }
 
+    /**
+     * The cause of a connection error as the SDK keeps it, made from a failure of the HTTP client.
+     */
     public static function of(
         #[\SensitiveParameter]
         \Throwable $original,

@@ -25,7 +25,10 @@ final class Arguments
     public static function searchId(string $searchId): string
     {
         if (\preg_match('/^[A-Za-z0-9]+$/D', $searchId) !== 1) {
-            throw new InvalidArgumentException('searchId must be a non-empty run of ASCII letters and digits.', 'searchId');
+            throw new InvalidArgumentException(
+                'searchId must be a non-empty run of ASCII letters and digits.',
+                'searchId',
+            );
         }
 
         return \rawurlencode($searchId);
@@ -40,7 +43,8 @@ final class Arguments
     {
         if (\preg_match(self::KEY_PATTERN, $key) !== 1) {
             throw new InvalidArgumentException(
-                'idempotencyKey must be 1 to 255 visible ASCII characters, with no space, double quote, comma, backslash, CR or LF.',
+                'idempotencyKey must be 1 to 255 visible ASCII characters, '
+                .'with no space, double quote, comma, backslash, CR or LF.',
                 'idempotencyKey',
             );
         }

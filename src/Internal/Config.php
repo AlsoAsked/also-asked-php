@@ -26,11 +26,16 @@ final readonly class Config
 
     public string $userAgent;
 
-    /** Held in a SensitiveParameterValue, which print_r, var_dump, var_export and json_encode show without its content. */
+    /**
+     * Held in a SensitiveParameterValue, which print_r, var_dump, var_export and json_encode show without its content.
+     */
     private \SensitiveParameterValue $key;
 
     /**
-     * @param null|Environment $environment an assertion of the environment the key is for, or null to take it from the key
+     * Check the options of a client and keep them.
+     *
+     * @param null|Environment $environment an assertion of the environment the key is for, or null to take it from the
+     *                                      key
      * @param null|string $baseUrl the origin and version path, or null for the environment's
      * @param int $maxRetries retries after no response, a 5xx or a 429
      *
@@ -83,6 +88,8 @@ final readonly class Config
     }
 
     /**
+     * Refuse an API key that is empty or has whitespace or control characters.
+     *
      * @throws ConfigurationException
      */
     private static function validateApiKey(
@@ -102,8 +109,12 @@ final readonly class Config
      *
      * @throws ConfigurationException
      */
-    private static function validateLimits(float|int|null $requestTimeout, int $maxRetries, float|int $maxRetryWait, ?string $userAgentSuffix): void
-    {
+    private static function validateLimits(
+        float|int|null $requestTimeout,
+        int $maxRetries,
+        float|int $maxRetryWait,
+        ?string $userAgentSuffix,
+    ): void {
         if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout < 0)) {
             throw new ConfigurationException('requestTimeout must be a finite number of seconds, at least zero.');
         }
@@ -121,7 +132,8 @@ final readonly class Config
     /**
      * The environment of the client: the asserted one, or the one the key's prefix names.
      *
-     * @throws ConfigurationException when the key is for another environment, or has no known prefix and no base URL is given
+     * @throws ConfigurationException when the key is for another environment, or has no known prefix and no base URL is
+     *                                given
      */
     private static function resolveEnvironment(
         #[\SensitiveParameter]
@@ -161,7 +173,9 @@ final readonly class Config
     {
         $candidate = \trim($baseUrl);
         if ($candidate === '') {
-            throw new ConfigurationException('The base URL is empty. Include the API version, for example https://alsoaskedapi.com/v1.1.');
+            throw new ConfigurationException(
+                'The base URL is empty. Include the API version, for example https://alsoaskedapi.com/v1.1.',
+            );
         }
         if (\str_ends_with($candidate, '/')) {
             $candidate = \substr($candidate, 0, -1);
@@ -190,7 +204,10 @@ final readonly class Config
             throw new ConfigurationException('The base URL must be an https URL, except to a loopback host.');
         }
         if (!isset($parts['path']) || $parts['path'] === '') {
-            throw new ConfigurationException("The base URL {$candidate} has no path. Include the API version, for example https://alsoaskedapi.com/v1.1.");
+            throw new ConfigurationException(
+                "The base URL {$candidate} has no path. "
+                .'Include the API version, for example https://alsoaskedapi.com/v1.1.',
+            );
         }
         if ($scheme === 'http' && !self::isLoopback($host)) {
             throw new ConfigurationException('Plain http base URLs are allowed only to a loopback host.');

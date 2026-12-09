@@ -21,7 +21,9 @@ final class WebhookEventHydrator
     private function __construct() {}
 
     /**
-     * @throws DecodeFailure
+     * The event of a raw webhook body.
+     *
+     * @throws DecodeFailure when the body isn't a JSON object or its search has no ID
      */
     public static function hydrate(string $raw): WebhookEvent
     {

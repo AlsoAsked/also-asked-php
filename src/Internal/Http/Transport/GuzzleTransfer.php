@@ -15,7 +15,10 @@ use Psr\Http\Message\ResponseInterface;
  */
 final class GuzzleTransfer
 {
-    /** curl reports progress about once a second, so a limit is applied up to half a second early, which keeps the call within a second and a half of it. */
+    /**
+     * curl reports progress about once a second, so a limit is applied up to half a second early, which keeps the call
+     * within a second and a half of it.
+     */
     private const TICK = 0.5;
 
     private readonly float $started;
@@ -31,6 +34,8 @@ final class GuzzleTransfer
     private ?ResponseInterface $captured = null;
 
     /**
+     * A transfer's state, which starts counting from now.
+     *
      * @param float $timeToHeaders seconds the transfer may take to the response headers
      * @param float $bodyInactivityLimit seconds the body may go without a byte
      */
@@ -61,7 +66,8 @@ final class GuzzleTransfer
     }
 
     /**
-     * Whether the transfer has outlived its header limit or its body inactivity limit, given the bytes downloaded so far.
+     * Whether the transfer has outlived its header limit or its body inactivity limit, given the bytes downloaded so
+     * far.
      */
     public function shouldStop(mixed $downloaded): bool
     {

@@ -14,6 +14,12 @@ use AlsoAsked\Api\Internal\Defaults;
  */
 final readonly class Limits
 {
+    /**
+     * @param float $requestTimeout seconds one attempt may take to the response headers
+     * @param bool $timeoutIsDefault whether the timeout is the SDK's default, which an asynchronous POST shortens
+     * @param int $maxRetries how many retries the call may spend
+     * @param float $maxRetryWait the longest 429 Retry-After the call sleeps, in seconds
+     */
     public function __construct(
         public float $requestTimeout,
         public bool $timeoutIsDefault,
@@ -39,6 +45,11 @@ final readonly class Limits
      */
     public function cappedAt(?float $seconds): self
     {
-        return new self(\min($this->requestTimeout, $seconds ?? INF), $this->timeoutIsDefault, $this->maxRetries, $this->maxRetryWait);
+        return new self(
+            \min($this->requestTimeout, $seconds ?? INF),
+            $this->timeoutIsDefault,
+            $this->maxRetries,
+            $this->maxRetryWait,
+        );
     }
 }

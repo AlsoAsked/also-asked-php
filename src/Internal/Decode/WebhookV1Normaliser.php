@@ -15,6 +15,8 @@ final class WebhookV1Normaliser
     private function __construct() {}
 
     /**
+     * The body of a version 1 webhook as the version 1.1 body of the same search.
+     *
      * @param array<array-key, mixed> $body
      *
      * @return array<array-key, mixed>

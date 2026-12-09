@@ -24,7 +24,10 @@ final readonly class ResponseMeta
         public ?int $credits,
         /** The rate limit, set only when every `X-RateLimit-*` header is present. */
         public ?RateLimit $rateLimit,
-        /** The idempotency key the search was sent with; null outside performSearch(), startSearch() and waitForSearch(). */
+        /**
+         * The idempotency key the search was sent with; null outside performSearch(), startSearch() and
+         * waitForSearch().
+         */
         public ?string $idempotencyKey = null,
         /** Whether the API returned an existing search for the idempotency key instead of creating one. */
         public bool $replayed = false,

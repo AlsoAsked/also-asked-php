@@ -46,6 +46,8 @@ final class AttemptLog
     private array $rayIds = [];
 
     /**
+     * A log of no attempts yet, for a call.
+     *
      * @param float $startedAt the clock's time when the call began, which stands for the last attempt until one is sent
      */
     public function __construct(private readonly Call $call, private readonly float $startedAt)
@@ -210,7 +212,8 @@ final class AttemptLog
     }
 
     /**
-     * Whether the next POST is sent with `async: true`, because the call asks for it or a retry follows an unknown outcome.
+     * Whether the next POST is sent with `async: true`, because the call asks for it or a retry follows an unknown
+     * outcome.
      */
     public function sendsAsync(): bool
     {
@@ -257,7 +260,12 @@ final class AttemptLog
             return null;
         }
 
-        return new UnknownOutcome($search->idempotencyKey, $search->inputs, $search->firstSentAt, $this->conflictBudgetExhausted);
+        return new UnknownOutcome(
+            $search->idempotencyKey,
+            $search->inputs,
+            $search->firstSentAt,
+            $this->conflictBudgetExhausted,
+        );
     }
 
     /**

@@ -34,7 +34,8 @@ trait ExcludesMeta
      */
     public function __unserialize(array $data): void
     {
-        $data['meta'] = (new \ReflectionProperty($this, 'meta'))->getType()?->allowsNull() === true ? null : new ResponseMeta(null, null, null, null);
+        $type = (new \ReflectionProperty($this, 'meta'))->getType();
+        $data['meta'] = $type?->allowsNull() === true ? null : new ResponseMeta(null, null, null, null);
         foreach ($data as $name => $value) {
             (new \ReflectionProperty($this, (string) $name))->setValue($this, $value);
         }

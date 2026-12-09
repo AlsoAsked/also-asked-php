@@ -70,6 +70,8 @@ final class GzipBody
     }
 
     /**
+     * The decoded bytes of a chunk of a started gzip stream.
+     *
      * @throws BodyFailure
      */
     private function inflate(\InflateContext $inflater, string $chunk): string
@@ -84,6 +86,8 @@ final class GzipBody
     }
 
     /**
+     * Whether the stream has seen its end-of-stream marker, asked again after each chunk.
+     *
      * @phpstan-impure
      */
     private static function finished(\InflateContext $inflater): bool
@@ -92,6 +96,8 @@ final class GzipBody
     }
 
     /**
+     * A new zlib context for a gzip stream.
+     *
      * @throws BodyFailure
      */
     private static function newInflater(): \InflateContext

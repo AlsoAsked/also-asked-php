@@ -28,7 +28,10 @@ final class SearchState
     private ?RequestIdentity $lastIdentity = null;
 
     /**
-     * @param ?string $idempotencyKey null when the call only waits for a search that exists
+     * @param null|string $idempotencyKey null when the call only waits for a search that exists
+     * @param SearchInputs $inputs what the call sent, for the exception that asks for the resend
+     * @param \DateTimeImmutable $firstSentAt when the first attempt was sent
+     * @param bool $asyncFirst whether the first POST is sent with `async: true`
      */
     private function __construct(
         public readonly ?string $idempotencyKey,
@@ -80,33 +83,51 @@ final class SearchState
         $this->lastIdentity = $done->identity;
     }
 
+    /**
+     * Keep the search that a POST answered with, and whether the API replayed it.
+     */
     public function started(Search $search, bool $replayed): void
     {
         $this->lastSearch = $search;
         $this->replayed = $replayed;
     }
 
+    /**
+     * Keep the search that a poll found, with the metadata of its response.
+     */
     public function polled(Search $search, ResponseMeta $meta): void
     {
         $this->lastSearch = $search;
         $this->lastMeta = $meta;
     }
 
+    /**
+     * Whether the API replayed the search of the call from an earlier request with the same key.
+     */
     public function replayed(): bool
     {
         return $this->replayed;
     }
 
+    /**
+     * The search as the last call saw it, or null before any call did.
+     */
     public function lastSearch(): ?Search
     {
         return $this->lastSearch;
     }
 
+    /**
+     * The metadata of the last poll, or null before any poll.
+     */
     public function lastMeta(): ?ResponseMeta
     {
         return $this->lastMeta;
     }
 
+    /**
+     * The IDs and times of the last call, or null before any call finished.
+     */
     public function lastIdentity(): ?RequestIdentity
     {
         return $this->lastIdentity;

@@ -16,6 +16,8 @@ final class FieldErrorHydrator
     private function __construct() {}
 
     /**
+     * The field errors of a validation error's `errors`.
+     *
      * @return list<FieldError>
      */
     public static function hydrate(mixed $wire): array

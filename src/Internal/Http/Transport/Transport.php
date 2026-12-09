@@ -15,6 +15,8 @@ use AlsoAsked\Api\Internal\Http\Request;
 interface Transport
 {
     /**
+     * Send a request and return its reply once the headers are in.
+     *
      * @throws TransportFailure when no response arrived
      */
     public function send(Request $request): Reply;

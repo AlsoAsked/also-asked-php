@@ -53,6 +53,10 @@ final class SymfonyTransport implements Transport
             );
         }
 
-        return new Reply($status, $pairs, new SymfonyBody($this->client, $response, $request->bodyInactivityLimit, $this->clock));
+        return new Reply(
+            $status,
+            $pairs,
+            new SymfonyBody($this->client, $response, $request->bodyInactivityLimit, $this->clock),
+        );
     }
 }

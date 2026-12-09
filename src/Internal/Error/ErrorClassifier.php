@@ -51,6 +51,8 @@ final class ErrorClassifier
     private function __construct() {}
 
     /**
+     * What an error response is, from its status and body.
+     *
      * @param null|string $allow the response's `Allow` header, which a 405 error carries
      */
     public static function classify(int $status, ErrorBody $body, ?string $allow): Classification
@@ -71,7 +73,8 @@ final class ErrorClassifier
     }
 
     /**
-     * The classification of a response whose body names no type: a 429 is a rate limit, any other is a plain ApiException.
+     * The classification of a response whose body names no type: a 429 is a rate limit, any other is a plain
+     * ApiException.
      */
     private static function untyped(int $status): Classification
     {

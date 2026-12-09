@@ -33,6 +33,9 @@ final class Requester
 {
     private readonly BodyReader $reader;
 
+    /**
+     * A requester over a client's configuration, transport and seams.
+     */
     public function __construct(
         private readonly Config $config,
         private readonly Transport $transport,
@@ -56,7 +59,12 @@ final class Requester
             $timeout = $this->timeLimit($call);
             $sent = $this->attempt($log, $timeout);
             $log->recordSent($sent);
-            $outcome = $sent->response === null ? Outcome::Interrupted : $this->handleResponse($log, $sent, $sent->response, $timeout);
+            $outcome = $sent->response === null ? Outcome::Interrupted : $this->handleResponse(
+                $log,
+                $sent,
+                $sent->response,
+                $timeout,
+            );
             if ($outcome instanceof Completed) {
                 return $outcome;
             }
@@ -135,7 +143,8 @@ final class Requester
     }
 
     /**
-     * Spend the retry that a response asks for, wait out its delay, and raise the error when the budget or the bounds run out.
+     * Spend the retry that a response asks for, wait out its delay, and raise the error when the budget or the bounds
+     * run out.
      *
      * @throws AlsoAskedException
      */
@@ -255,7 +264,12 @@ final class Requester
         try {
             return new Sent($this->reader->read($reply, $call->bounds()), false, null, $sentAt);
         } catch (BodyReadFailure $failure) {
-            return new Sent($failure->response, $failure->timedOut, TransportCause::of($failure->getPrevious() ?? $failure), $sentAt);
+            return new Sent(
+                $failure->response,
+                $failure->timedOut,
+                TransportCause::of($failure->getPrevious() ?? $failure),
+                $sentAt,
+            );
         }
     }
 
@@ -285,7 +299,8 @@ final class Requester
     }
 
     /**
-     * Whether a 404 on a retried DELETE only means that an earlier attempt already deleted the search, as a read confirms.
+     * Whether a 404 on a retried DELETE only means that an earlier attempt already deleted the search, as a read
+     * confirms.
      */
     private function confirmsDeletion(AttemptLog $log, Response $response, float $timeout): bool
     {
@@ -344,7 +359,17 @@ final class Requester
             $attempts = $log->attempts();
             $identity = $attempts > 0 ? $facts->identity : null;
 
-            return $this->errors->waitTimeout($searchId, new WaitFacts($call->idempotencyKey(), $call->search()?->lastSearch, $identity, $meta, $retryAfter, $attempts));
+            return $this->errors->waitTimeout(
+                $searchId,
+                new WaitFacts(
+                    $call->idempotencyKey(),
+                    $call->search()?->lastSearch,
+                    $identity,
+                    $meta,
+                    $retryAfter,
+                    $attempts,
+                ),
+            );
         }
         if ($response !== null && $response->status === 429) {
             return $this->responseError($log, $response);

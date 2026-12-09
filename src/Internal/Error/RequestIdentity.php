@@ -58,6 +58,13 @@ final readonly class RequestIdentity
      */
     public function withRayIds(array $rayIds): self
     {
-        return new self($this->requestIds, $rayIds, $this->method, $this->path, $this->lastResponseAt, $this->lastAttemptAt);
+        return new self(
+            $this->requestIds,
+            $rayIds,
+            $this->method,
+            $this->path,
+            $this->lastResponseAt,
+            $this->lastAttemptAt,
+        );
     }
 }

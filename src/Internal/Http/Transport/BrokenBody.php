@@ -14,12 +14,19 @@ use AlsoAsked\Api\Internal\Http\BodyStream;
  */
 final class BrokenBody implements BodyStream
 {
+    /**
+     * @param bool $timedOut whether the transfer's failure was a timeout, which the body's failure reports
+     */
     public function __construct(private readonly \Throwable $failure, private readonly bool $timedOut) {}
 
     #[\Override]
     public function read(): ?string
     {
-        throw new BodyFailure('The response body broke: '.$this->failure->getMessage(), $this->timedOut, $this->failure);
+        throw new BodyFailure(
+            'The response body broke: '.$this->failure->getMessage(),
+            $this->timedOut,
+            $this->failure,
+        );
     }
 
     #[\Override]
