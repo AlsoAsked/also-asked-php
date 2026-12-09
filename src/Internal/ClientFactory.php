@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
+use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use AlsoAsked\Api\Internal\Operation\History;
 use AlsoAsked\Api\Internal\Operation\Resources;
 use AlsoAsked\Api\Internal\Operation\ResponseReader;
 use AlsoAsked\Api\Internal\Operation\SearchLifecycle;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Time\Deadlines;
+use Psr\Http\Client\ClientInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Builds the parts of a client, and a client over a given transport and seams for the SDK's own tests and runner.
@@ -22,6 +26,18 @@ use AlsoAsked\Api\Internal\Time\Deadlines;
 final class ClientFactory
 {
     private function __construct() {}
+
+    /**
+     * The parts of a client over a configuration and the HTTP client the caller gave, or the one found installed.
+     *
+     * @throws ConfigurationException when no HTTP client is given or installed
+     */
+    public static function production(
+        Config $config,
+        ClientInterface|HttpClientInterface|null $httpClient,
+    ): Engine {
+        return self::engine($config, TransportFactory::create($httpClient), new Seams());
+    }
 
     /**
      * The parts of a client, wired over one configuration, transport and set of seams.

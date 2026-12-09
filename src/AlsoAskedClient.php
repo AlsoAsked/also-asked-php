@@ -14,10 +14,8 @@ use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Engine;
-use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use AlsoAsked\Api\Internal\Operation\Arguments;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
-use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
@@ -80,10 +78,9 @@ final class AlsoAskedClient
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
     ) {
-        $this->engine = ClientFactory::engine(
+        $this->engine = ClientFactory::production(
             new Config($apiKey, $environment, $baseUrl, $requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix),
-            TransportFactory::create($httpClient),
-            new Seams(),
+            $httpClient,
         );
     }
 
