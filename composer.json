@@ -74,8 +74,9 @@
       "tools/vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --show-progress=none",
       "tools/vendor/bin/php-cs-fixer fix --config=examples/.php-cs-fixer.dist.php --show-progress=none"
     ],
-    "lint": ["@setup", "@cs", "@phpstan", "@php tools/generate-locales.php --check"],
+    "lint": ["@setup", "@cs", "@phpcs", "@phpstan", "@php tools/generate-locales.php --check"],
     "names": ["@setup", "@php tools/surface.php build/surface.json"],
+    "phpcs": "tools/vendor/bin/phpcs --runtime-set installed_paths tools/vendor/slevomat/coding-standard",
     "phpstan": [
       "tools/vendor/bin/phpstan analyse --no-progress --memory-limit=1G",
       "tools/vendor/bin/phpstan analyse --no-progress --memory-limit=1G --configuration=examples/phpstan.neon.dist"
@@ -93,8 +94,9 @@
     "cs": "php-cs-fixer in check mode, with the SDK's config and the examples' one",
     "deps": "composer-dependency-analyser, composer validate and composer audit",
     "fmt": "Regenerate the locale enums and apply php-cs-fixer",
-    "lint": "php-cs-fixer, PHPStan over src/, tests/, tools/ and examples/, and the locale drift check",
+    "lint": "php-cs-fixer, the PHPCS size and complexity limits, PHPStan over src/, tests/, tools/ and examples/, and the locale drift check",
     "names": "Write the exported names to build/surface.json for the conformance names check",
+    "phpcs": "PHP_CodeSniffer with the Slevomat metric sniffs: complexity, method and class length, nesting and line width",
     "phpstan": "PHPStan over the SDK and over the examples",
     "phpunit": "The tests",
     "setup": "Install the root, tools/ and examples/ dependencies",
