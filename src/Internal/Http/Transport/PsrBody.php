@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 use AlsoAsked\Api\Internal\Http\BodyFailure;
 use AlsoAsked\Api\Internal\Http\BodyStream;
 use AlsoAsked\Api\Internal\Time\Clock;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use Psr\Http\Message\StreamInterface;
 
 /**
@@ -25,7 +24,7 @@ final class PsrBody implements BodyStream
     public function __construct(
         private readonly StreamInterface $stream,
         private readonly float $inactivityLimit,
-        private readonly Clock $clock = new SystemClock(),
+        private readonly Clock $clock,
     ) {}
 
     #[\Override]

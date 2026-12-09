@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Time\Clock;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -24,7 +23,7 @@ final class PsrTransport implements Transport
         private readonly ClientInterface $client,
         private readonly RequestFactoryInterface $requests,
         private readonly StreamFactoryInterface $streams,
-        private readonly Clock $clock = new SystemClock(),
+        private readonly Clock $clock,
     ) {}
 
     #[\Override]

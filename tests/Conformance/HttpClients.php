@@ -8,6 +8,7 @@ use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
 use AlsoAsked\Api\Internal\Http\Transport\SymfonyTransport;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface as GuzzleClient;
 use GuzzleHttp\Handler\CurlHandler;
@@ -58,11 +59,13 @@ final class HttpClients
             return TransportFactory::create($injected);
         }
 
+        $clock = new SystemClock();
+
         return match ($name) {
-            'guzzle-curl' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new CurlHandler())]), true),
-            'guzzle-stream' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new StreamHandler())]), false),
-            'symfony-curl' => new SymfonyTransport(new CurlHttpClient()),
-            'symfony-native' => new SymfonyTransport(new NativeHttpClient()),
+            'guzzle-curl' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new CurlHandler())]), true, $clock),
+            'guzzle-stream' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new StreamHandler())]), false, $clock),
+            'symfony-curl' => new SymfonyTransport(new CurlHttpClient(), $clock),
+            'symfony-native' => new SymfonyTransport(new NativeHttpClient(), $clock),
             'symfony-psr18' => TransportFactory::create(new Psr18Client(new CurlHttpClient(['max_redirects' => 0]))),
             default => throw new \InvalidArgumentException("Unknown HTTP client {$name}"),
         };

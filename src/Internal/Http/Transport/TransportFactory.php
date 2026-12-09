@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Handler\CurlHandler;
@@ -35,19 +37,20 @@ final class TransportFactory
      */
     public static function create(?object $client): Transport
     {
+        $clock = new SystemClock();
         if ($client === null) {
-            return self::build();
+            return self::build($clock);
         }
         if ($client instanceof ClientInterface) {
-            return new GuzzleTransport($client, null);
+            return new GuzzleTransport($client, null, $clock);
         }
         if ($client instanceof HttpClientInterface) {
-            return new SymfonyTransport($client);
+            return new SymfonyTransport($client, $clock);
         }
         if ($client instanceof PsrClient) {
             $factory = self::factory();
 
-            return new PsrTransport($client, $factory, $factory);
+            return new PsrTransport($client, $factory, $factory, $clock);
         }
 
         throw new ConfigurationException(
@@ -60,7 +63,7 @@ final class TransportFactory
      *
      * @throws ConfigurationException
      */
-    private static function build(): Transport
+    private static function build(Clock $clock): Transport
     {
         if (\class_exists(Client::class)) {
             $curl = \extension_loaded('curl');
@@ -68,10 +71,10 @@ final class TransportFactory
                 ? new CurlHandler()
                 : new StreamHandler();
 
-            return new GuzzleTransport(new Client(['handler' => HandlerStack::create($handler)]), $curl);
+            return new GuzzleTransport(new Client(['handler' => HandlerStack::create($handler)]), $curl, $clock);
         }
         if (\class_exists(HttpClient::class)) {
-            return new SymfonyTransport(HttpClient::create());
+            return new SymfonyTransport(HttpClient::create(), $clock);
         }
 
         throw new ConfigurationException(
