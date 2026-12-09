@@ -9,9 +9,9 @@ use AlsoAsked\Api\Internal\ExcludesMeta;
 /**
  * One page of the search history, newest first, as listSearches() returns it.
  *
- * Its serialised form leaves out `meta`.
+ * Its serialised and JSON forms leave out `meta`.
  */
-final readonly class SearchPage
+final readonly class SearchPage implements \JsonSerializable
 {
     use ExcludesMeta;
 

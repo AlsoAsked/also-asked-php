@@ -7,7 +7,7 @@ namespace AlsoAsked\Api\Internal;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
- * The serialised form of a model that leaves out `meta`, which describes one call and not the data.
+ * The serialised and JSON forms of a model that leave out `meta`, which describes one call and not the data.
  *
  * @internal
  */
@@ -38,5 +38,20 @@ trait ExcludesMeta
         foreach ($data as $name => $value) {
             (new \ReflectionProperty($this, (string) $name))->setValue($this, $value);
         }
+    }
+
+    /**
+     * The properties `json_encode()` writes: every public one but `meta`.
+     *
+     * @internal
+     *
+     * @return array<mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        $data = \get_object_vars($this);
+        unset($data['meta'], $data['queriesPresent']);
+
+        return $data;
     }
 }
