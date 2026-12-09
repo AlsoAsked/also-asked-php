@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Testing;
 
+use AlsoAsked\Api\Internal\WebhookVerifier;
+
 /**
  * Signs webhook bodies for tests of your own webhook handler. Never use it outside tests.
  */
@@ -27,12 +29,8 @@ final class WebhookSigner
         ?int $timestamp = null,
     ): array {
         $stamp = (string) ($timestamp ?? \time());
-        $mac = \hash_init('sha384', HASH_HMAC, $signingKey);
-        \hash_update($mac, $rawBody);
-        \hash_update($mac, '.');
-        \hash_update($mac, $stamp);
 
-        return ['x-alsoasked-timestamp' => $stamp, 'x-alsoasked-signature' => \hash_final($mac)];
+        return ['x-alsoasked-timestamp' => $stamp, 'x-alsoasked-signature' => WebhookVerifier::signature($rawBody, $signingKey, $stamp)];
     }
 
     /**

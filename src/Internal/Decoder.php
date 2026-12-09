@@ -26,8 +26,8 @@ use AlsoAsked\Api\Model\WebhookEvent;
 /**
  * Hand-written hydration of the wire JSON into the models.
  *
- * Unknown fields are ignored at every level, any JSON number is accepted, and a null list is empty. Only a missing
- * `id` fails a decode.
+ * Unknown fields are ignored at every level, any JSON number is accepted, and a null list is empty. A body that isn't a
+ * JSON object, or has no `id`, fails a decode.
  *
  * @internal
  */
@@ -155,15 +155,7 @@ final class Decoder
      */
     public static function webhook(string $raw): WebhookEvent
     {
-        if (\str_starts_with(\ltrim($raw, " \t\r\n"), '[')) {
-            throw new DecodeFailure('body is a JSON array, not an object');
-        }
-
-        try {
-            $body = \json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $exception) {
-            throw new DecodeFailure("body isn't JSON: ".$exception->getMessage(), $exception);
-        }
+        $body = self::json($raw);
         if (!\is_array($body) || ($body !== [] && \array_is_list($body))) {
             throw new DecodeFailure('body is not a JSON object');
         }
