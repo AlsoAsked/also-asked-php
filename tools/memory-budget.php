@@ -9,7 +9,7 @@ declare(strict_types=1);
  *     php -d memory_limit=-1 tools/memory-budget.php [bytes-per-term]
  */
 
-use AlsoAsked\Api\Internal\Decoder;
+use AlsoAsked\Api\Internal\Decode\Decoder;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 require \dirname(__DIR__).'/vendor/autoload.php';

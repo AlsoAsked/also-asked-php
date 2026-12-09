@@ -7,8 +7,8 @@ namespace AlsoAsked\Api;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\WebhookMalformedBodyException;
 use AlsoAsked\Api\Exception\WebhookVerificationException;
-use AlsoAsked\Api\Internal\SystemClock;
-use AlsoAsked\Api\Internal\WebhookVerifier;
+use AlsoAsked\Api\Internal\Operation\WebhookVerifier;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Model\WebhookEvent;
 
 /**

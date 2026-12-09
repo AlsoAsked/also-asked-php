@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
-use AlsoAsked\Api\Internal\Reply;
-use AlsoAsked\Api\Internal\Request;
-use AlsoAsked\Api\Internal\Transport;
-use AlsoAsked\Api\Internal\TransportFailure;
+use AlsoAsked\Api\Internal\Http\Reply;
+use AlsoAsked\Api\Internal\Http\Request;
+use AlsoAsked\Api\Internal\Http\Transport\Transport;
+use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
 
 /**
  * Answers the SDK's requests from a scenario's script on virtual time, and records what each request got wrong.

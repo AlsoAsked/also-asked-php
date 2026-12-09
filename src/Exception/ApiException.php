@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Exception;
 
-use AlsoAsked\Api\Internal\ErrorContext;
+use AlsoAsked\Api\Internal\Error\ErrorContext;
 
 /**
  * The API answered with an error. Subclasses name the error types; this class covers the rest.

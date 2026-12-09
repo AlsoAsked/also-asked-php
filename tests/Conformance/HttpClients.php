@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
-use AlsoAsked\Api\Internal\GuzzleTransport;
-use AlsoAsked\Api\Internal\SymfonyTransport;
-use AlsoAsked\Api\Internal\Transport;
-use AlsoAsked\Api\Internal\TransportFactory;
+use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
+use AlsoAsked\Api\Internal\Http\Transport\SymfonyTransport;
+use AlsoAsked\Api\Internal\Http\Transport\Transport;
+use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface as GuzzleClient;
 use GuzzleHttp\Handler\CurlHandler;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Exception;
 
-use AlsoAsked\Api\Internal\ErrorContext;
+use AlsoAsked\Api\Internal\Error\ErrorContext;
 
 /**
  * A redirect, or a complete successful body that isn't JSON or doesn't decode.

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
-use AlsoAsked\Api\Internal\BodyFailure;
-use AlsoAsked\Api\Internal\BodyReader;
-use AlsoAsked\Api\Internal\BodyReadFailure;
-use AlsoAsked\Api\Internal\BodyStream;
-use AlsoAsked\Api\Internal\Deadline;
-use AlsoAsked\Api\Internal\Reply;
-use AlsoAsked\Api\Internal\Response;
+use AlsoAsked\Api\Internal\Http\BodyFailure;
+use AlsoAsked\Api\Internal\Http\BodyReader;
+use AlsoAsked\Api\Internal\Http\BodyReadFailure;
+use AlsoAsked\Api\Internal\Http\BodyStream;
+use AlsoAsked\Api\Internal\Http\Reply;
+use AlsoAsked\Api\Internal\Http\Response;
+use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use PHPUnit\Framework\Attributes\CoversClass;

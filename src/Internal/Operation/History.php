@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Internal\Operation;
+
+use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Retry\CallSpec;
+use AlsoAsked\Api\Internal\Retry\Limits;
+use AlsoAsked\Api\Internal\Retry\Requester;
+use AlsoAsked\Api\Internal\Time\Deadlines;
+use AlsoAsked\Api\Model\SearchPage;
+use AlsoAsked\Api\Model\SearchSummary;
+
+/**
+ * Reads the search history: one page, or the walk over all of it.
+ *
+ * @internal
+ */
+final readonly class History
+{
+    public function __construct(
+        private Config $config,
+        private Requester $requester,
+        private ResponseReader $reader,
+        private Deadlines $deadlines,
+    ) {}
+
+    /**
+     * @throws AlsoAskedException
+     */
+    public function page(?int $page, ?int $count, \DateTimeInterface|float|int|null $deadline, ?int $resumePage = null): SearchPage
+    {
+        $query = [];
+        if ($page !== null) {
+            $query[] = "page={$page}";
+        }
+        if ($count !== null) {
+            $query[] = "count={$count}";
+        }
+        $call = CallSpec::get(
+            '/search',
+            '/search'.($query === [] ? '' : '?'.\implode('&', $query)),
+            Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER),
+            $this->deadlines->bound($deadline),
+            $resumePage,
+        );
+
+        return $this->reader->page($this->requester->execute($call));
+    }
+
+    /**
+     * Walk the history, page by page. A number of seconds bounds each page request; a point in time bounds them all.
+     * A RateLimitException carries the page to resume from. The deadline is checked now, not at the first step.
+     *
+     * @return \Generator<int, SearchSummary>
+     *
+     * @throws AlsoAskedException
+     */
+    public function walk(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
+    {
+        $this->deadlines->seconds($deadline);
+
+        return $this->pages($page, $count, $deadline);
+    }
+
+    /**
+     * @return \Generator<int, SearchSummary>
+     *
+     * @throws AlsoAskedException
+     */
+    private function pages(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
+    {
+        $seen = [];
+        for ($current = $page;; ++$current) {
+            $result = $this->page($current, $count, $deadline, $current);
+            foreach ($result->results as $item) {
+                if (!isset($seen[$item->id])) {
+                    $seen[$item->id] = true;
+
+                    yield $item;
+                }
+            }
+            if ($result->results === [] || \count($result->results) < $count) {
+                return;
+            }
+        }
+    }
+}
