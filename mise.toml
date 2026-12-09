@@ -33,7 +33,7 @@ run = [
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",
   "python3 conformance/tools/readme_check.py README.md --language php --pre-release",
-  "python3 conformance/tools/snippets.py check --language php --target README.md --no-coverage",
+  "python3 conformance/tools/snippets.py check --language php",
 ]
 
 [tasks.lint]
