@@ -23,8 +23,7 @@ final class Webhooks
      *
      * Pass the raw body exactly as received: in Laravel and Symfony `$request->getContent()` and
      * `$request->headers->all()`, with PSR-7 `(string) $request->getBody()` and `$request->getHeaders()`. Call it
-     * inside
-     * the request handler, then queue the event or its search ID, never the raw request.
+     * inside the request handler, then queue the event or its search ID, never the raw request.
      *
      * ```php
      * use AlsoAsked\Api\Exception\WebhookVerificationException;
@@ -40,8 +39,7 @@ final class Webhooks
      *
      * @param string $rawBody the request body, byte for byte
      * @param array<null|list<null|string>|string> $headers the request headers; names match in any case
-     * @param string $signingKey the webhook signing key, for example from
-     *                           `ALSOASKED_WEBHOOK_SIGNING_KEY`
+     * @param string $signingKey the webhook signing key, for example from `ALSOASKED_WEBHOOK_SIGNING_KEY`
      *
      * @throws WebhookVerificationException when the request isn't authentic or is too old: answer 401
      * @throws WebhookMalformedBodyException when the body is authentic but unusable: answer 2xx and log it

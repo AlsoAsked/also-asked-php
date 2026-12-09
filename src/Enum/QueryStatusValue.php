@@ -8,8 +8,7 @@ namespace AlsoAsked\Api\Enum;
  * A term's status from a response, kept as sent, so a value this SDK version doesn't know still reads.
  *
  * Compare with `is(QueryStatus::...)` or `->case`, never with `===` against a QueryStatus case. A match on `->case`
- * needs a
- * default arm, because the API can add values.
+ * needs a default arm, because the API can add values.
  *
  * @api
  */

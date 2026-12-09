@@ -7,9 +7,8 @@ namespace AlsoAsked\Api\Enum;
 /**
  * An environment from a signed webhook body, kept as sent, so a value this SDK version doesn't know still reads.
  *
- * Compare with `is(Environment::...)` or `->case`, never with `===` against a Environment case. A match on `->case`
- * needs a
- * default arm, because the API can add values.
+ * Compare with `is(Environment::...)` or `->case`, never with `===` against an Environment case. A match on `->case`
+ * needs a default arm, because the API can add values.
  *
  * @api
  */

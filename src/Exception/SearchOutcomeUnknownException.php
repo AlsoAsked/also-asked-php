@@ -11,8 +11,8 @@ use AlsoAsked\Api\SearchInputs;
  * POST /search ended without a usable response, so the search may have been created and charged.
  *
  * Don't call performSearch() again with a new key, which can charge a second search. Resend with the same terms in the
- * same order, the same options and this exception's idempotencyKey before retryBefore to get the search without
- * paying twice.
+ * same order, the same options and this exception's idempotencyKey before retryBefore to get the search without paying
+ * twice.
  */
 final class SearchOutcomeUnknownException extends AlsoAskedException
 {
