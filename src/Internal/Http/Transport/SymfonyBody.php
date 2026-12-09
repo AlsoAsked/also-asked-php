@@ -6,6 +6,8 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Internal\Http\BodyFailure;
 use AlsoAsked\Api\Internal\Http\BodyStream;
+use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use Symfony\Contracts\HttpClient\ChunkInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -21,48 +23,29 @@ final class SymfonyBody implements BodyStream
     /** @var null|\Iterator<ResponseInterface, ChunkInterface> */
     private ?\Iterator $chunks = null;
 
+    /**
+     * @param float $inactivityLimit seconds the stream may wait for a chunk before it counts as a timeout
+     */
     public function __construct(
         private readonly HttpClientInterface $client,
         private readonly ResponseInterface $response,
         private readonly float $inactivityLimit,
+        private readonly Clock $clock = new SystemClock(),
     ) {}
 
     #[\Override]
     public function read(): ?string
     {
-        $started = \hrtime(true);
+        $started = $this->clock->monotonic();
 
         try {
-            if ($this->chunks === null) {
-                $this->chunks = $this->client->stream($this->response, $this->inactivityLimit);
-                $this->chunks->rewind();
-            } else {
-                $this->chunks->next();
-            }
-            while ($this->chunks->valid()) {
-                $chunk = $this->chunks->current();
-                if ($chunk->isTimeout()) {
-                    throw new BodyFailure("No body bytes arrived for {$this->inactivityLimit} seconds", true);
-                }
-                if ($chunk->isLast()) {
-                    $content = $chunk->getContent();
+            $this->advance();
 
-                    return $content === '' ? null : $content;
-                }
-                $content = $chunk->getContent();
-                if ($content !== '') {
-                    return $content;
-                }
-                $this->chunks->next();
-            }
-
-            return null;
+            return $this->nextContent();
         } catch (TransportExceptionInterface $failure) {
-            $waited = (\hrtime(true) - $started) / 1e9;
-
             throw new BodyFailure(
                 'The response body broke: '.$failure->getMessage(),
-                Wire::looksLikeTimeout($failure, $waited, $this->inactivityLimit),
+                Wire::looksLikeTimeout($failure, $this->clock->monotonic() - $started, $this->inactivityLimit),
                 $failure,
             );
         }
@@ -72,5 +55,46 @@ final class SymfonyBody implements BodyStream
     public function close(): void
     {
         $this->response->cancel();
+    }
+
+    /**
+     * Start the chunk stream on the first read, and step it on every later one.
+     */
+    private function advance(): void
+    {
+        if ($this->chunks === null) {
+            $this->chunks = $this->client->stream($this->response, $this->inactivityLimit);
+            $this->chunks->rewind();
+
+            return;
+        }
+        $this->chunks->next();
+    }
+
+    /**
+     * The content of the next chunk that has any, or null at the end of the stream.
+     *
+     * @throws BodyFailure
+     * @throws TransportExceptionInterface
+     */
+    private function nextContent(): ?string
+    {
+        $chunks = $this->chunks;
+        while ($chunks?->valid() === true) {
+            $chunk = $chunks->current();
+            if ($chunk->isTimeout()) {
+                throw new BodyFailure("No body bytes arrived for {$this->inactivityLimit} seconds", true);
+            }
+            $content = $chunk->getContent();
+            if ($chunk->isLast()) {
+                return $content === '' ? null : $content;
+            }
+            if ($content !== '') {
+                return $content;
+            }
+            $chunks->next();
+        }
+
+        return null;
     }
 }

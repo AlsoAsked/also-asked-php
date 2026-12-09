@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Error;
 
 use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Time\Moment;
 
 /**
  * The message text of the SDK's own errors, in PHP's call forms.
@@ -14,21 +15,6 @@ use AlsoAsked\Api\Internal\Defaults;
 final class Messages
 {
     private function __construct() {}
-
-    /**
-     * RFC 3339 in UTC to the second.
-     */
-    public static function moment(float $timestamp): string
-    {
-        $date = (new \DateTimeImmutable('@'.(int) \floor($timestamp)));
-
-        return $date->format('Y-m-d\TH:i:s\Z');
-    }
-
-    public static function rfc3339(\DateTimeInterface $moment): string
-    {
-        return \DateTimeImmutable::createFromInterface($moment)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
-    }
 
     public static function performWithKey(string $key): string
     {
@@ -69,7 +55,7 @@ final class Messages
         }
 
         return 'No usable response from POST /search after '.self::attempts($attempts).$detail.' '.$lead.' '
-            .self::performWithKey($key ?? '').' again before '.self::rfc3339($retryBefore)
+            .self::performWithKey($key ?? '').' again before '.Moment::rfc3339($retryBefore)
             .', with the same terms in the same order and the same options.'.$identity->suffix();
     }
 

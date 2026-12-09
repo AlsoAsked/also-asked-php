@@ -15,6 +15,7 @@ use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Internal\Time\Deadlines;
+use AlsoAsked\Api\Internal\Time\Moment;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\SearchInputs;
@@ -52,7 +53,7 @@ final readonly class SearchLifecycle
         $key = Config::idempotencyKey($options->idempotencyKey ?? $this->seams->newKey());
         Config::coordinates($options?->coordinates);
         Config::textOptions($options);
-        $state = SearchState::posting($key, new SearchInputs($values, self::withoutKey($options)), $this->deadlines->now(), !$wait || \count($values) > 1);
+        $state = SearchState::posting($key, new SearchInputs($values, self::withoutKey($options)), Moment::at($this->seams->clock->now()), !$wait || \count($values) > 1);
         $clock = $this->seams->clock;
         $bound = $this->deadlines->bound($deadline);
         $waitBound = new Deadline($clock, (float) $waitTimeout);
@@ -102,7 +103,7 @@ final readonly class SearchLifecycle
      */
     public function waitFor(string $searchId, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $state = SearchState::waiting($this->deadlines->now());
+        $state = SearchState::waiting(Moment::at($this->seams->clock->now()));
         $clock = $this->seams->clock;
 
         return $this->wait($searchId, $state, $this->deadlines->bound($deadline), new Deadline($clock, (float) $waitTimeout), true);

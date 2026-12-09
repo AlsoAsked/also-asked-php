@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Testing;
 
 use AlsoAsked\Api\Internal\Operation\WebhookVerifier;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 
 /**
  * Signs webhook bodies for tests of your own webhook handler. Never use it outside tests.
@@ -37,7 +38,7 @@ final class WebhookSigner
         string $signingKey,
         ?int $timestamp = null,
     ): array {
-        $stamp = (string) ($timestamp ?? \time());
+        $stamp = (string) ($timestamp ?? (int) (new SystemClock())->now());
 
         return ['x-alsoasked-timestamp' => $stamp, 'x-alsoasked-signature' => WebhookVerifier::signature($rawBody, $signingKey, $stamp)];
     }

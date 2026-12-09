@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Internal\Time;
+
+/**
+ * Points in time as dates: from the clock's Unix seconds, and as the RFC 3339 text the messages use.
+ *
+ * @internal
+ */
+final class Moment
+{
+    private const FORMAT = 'Y-m-d\TH:i:s\Z';
+
+    private function __construct() {}
+
+    /**
+     * The date for Unix seconds with a fraction, in UTC, or the current date when the seconds can't be parsed.
+     */
+    public static function at(float $seconds): \DateTimeImmutable
+    {
+        $moment = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%.6F', $seconds));
+
+        return ($moment === false ? new \DateTimeImmutable() : $moment)->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    /**
+     * A date as RFC 3339 in UTC to the second.
+     */
+    public static function rfc3339(\DateTimeInterface $moment): string
+    {
+        return \DateTimeImmutable::createFromInterface($moment)->setTimezone(new \DateTimeZone('UTC'))->format(self::FORMAT);
+    }
+
+    /**
+     * Unix seconds as RFC 3339 in UTC, cut to the second.
+     */
+    public static function rfc3339At(float $seconds): string
+    {
+        return (new \DateTimeImmutable('@'.(int) \floor($seconds)))->format(self::FORMAT);
+    }
+}
