@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 use AlsoAsked\Api\Internal\Http\BodyFailure;
 use AlsoAsked\Api\Internal\Http\BodyStream;
 use AlsoAsked\Api\Internal\Time\Clock;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use Symfony\Contracts\HttpClient\ChunkInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -30,7 +29,7 @@ final class SymfonyBody implements BodyStream
         private readonly HttpClientInterface $client,
         private readonly ResponseInterface $response,
         private readonly float $inactivityLimit,
-        private readonly Clock $clock = new SystemClock(),
+        private readonly Clock $clock,
     ) {}
 
     #[\Override]

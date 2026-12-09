@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Time\Clock;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Request as GuzzleRequest;
@@ -40,7 +39,7 @@ final class GuzzleTransport implements Transport
     public function __construct(
         private readonly ClientInterface $client,
         private readonly ?bool $curl,
-        private readonly Clock $clock = new SystemClock(),
+        private readonly Clock $clock,
     ) {
         $this->major = (int) \constant(ClientInterface::class.'::MAJOR_VERSION');
     }

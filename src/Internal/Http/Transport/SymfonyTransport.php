@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Time\Clock;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -20,7 +19,7 @@ final class SymfonyTransport implements Transport
 {
     public function __construct(
         private readonly HttpClientInterface $client,
-        private readonly Clock $clock = new SystemClock(),
+        private readonly Clock $clock,
     ) {}
 
     #[\Override]
