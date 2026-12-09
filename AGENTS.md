@@ -39,6 +39,7 @@
   Http, Decode and Time; `Retry` (`Requester`, `Policy`, the `Call` kinds, `AttemptLog`) reads those and Error, and with
   `ClientFactory` is the only code that names a transport; `Operation` (what each client method does:
   `SearchLifecycle`, `SearchRequest`, `WebhookVerifier`) may read every layer. `Config`, `Defaults`, `Seams`, `Engine`
-  and `ClientFactory` stay in the root: `Config` and `Seams` are read only by Retry, Operation and the wiring, and only
+  and `ClientFactory` stay in the root, with `Tuning` (the options `Config` checks) and `ExcludesMeta` (the models' trait):
+  `Config` and `Seams` are read only by Retry, Operation and the wiring, and only
   `ClientFactory` names `AlsoAskedClient`. `Defaults` has to stay in the root because the release tooling reads its
   version. `tools/src/Architecture/Layering.php` holds these rules.
