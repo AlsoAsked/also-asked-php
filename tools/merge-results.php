@@ -11,41 +11,71 @@ declare(strict_types=1);
  */
 
 /**
- * @return array<string, mixed>&array{results: array<string, array{status: string, pass?: list<string>, reason?: string}>}
+ * @return array<string, mixed>
  */
-function readResults(string $path): array
+function readDocument(string $path): array
 {
     $document = \json_decode((string) \file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
     if (!\is_array($document) || !\is_array($document['results'] ?? null)) {
         throw new RuntimeException("{$path} is not a results document");
     }
 
-    // @var array{results: array<string, array{status: string, pass?: list<string>, reason?: string}>}&array<string, mixed> $document
     return $document;
 }
 
-if ($argc !== 4) {
+/**
+ * @param array<string, mixed> $document
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function resultsOf(array $document): array
+{
+    $results = [];
+    foreach (\is_array($document['results'] ?? null) ? $document['results'] : [] as $key => $result) {
+        if (\is_array($result)) {
+            $results[(string) $key] = $result;
+        }
+    }
+
+    return $results;
+}
+
+/**
+ * @param array<string, mixed> $result
+ *
+ * @return list<string>
+ */
+function passesOf(array $result): array
+{
+    return \array_values(\array_filter(\is_array($result['pass'] ?? null) ? $result['pass'] : [], \is_string(...)));
+}
+
+$arguments = \is_array($_SERVER['argv'] ?? null) ? \array_values(\array_filter($_SERVER['argv'], \is_string(...))) : [];
+if (\count($arguments) !== 4) {
     \fwrite(STDERR, "usage: merge-results.php <in-process> <socket> <output>\n");
 
     exit(2);
 }
 
-$merged = \readResults($argv[1]);
-foreach (\readResults($argv[2])['results'] as $key => $result) {
-    $existing = $merged['results'][$key] ?? null;
+$document = \readDocument($arguments[1]);
+$merged = \resultsOf($document);
+foreach (\resultsOf(\readDocument($arguments[2])) as $key => $result) {
+    $existing = $merged[$key] ?? null;
     if ($existing === null) {
-        $merged['results'][$key] = $result;
+        $merged[$key] = $result;
 
         continue;
     }
     if ($existing['status'] !== $result['status']) {
         $failing = $existing['status'] === 'failed' ? $existing : ($result['status'] === 'failed' ? $result : null);
-        $existing['reason'] = $failing['reason'] ?? "{$existing['status']} in one run, {$result['status']} in another";
+        $reason = $failing['reason'] ?? null;
+        $existing['reason'] = \is_string($reason) ? $reason : "{$existing['status']} in one run, {$result['status']} in another";
         $existing['status'] = 'failed';
     }
-    $passes = \array_values(\array_unique([...($existing['pass'] ?? []), ...($result['pass'] ?? [])]));
+    $passes = \array_values(\array_unique([...\passesOf($existing), ...\passesOf($result)]));
     \sort($passes);
     $existing['pass'] = $passes;
-    $merged['results'][$key] = $existing;
+    $merged[$key] = $existing;
 }
-\file_put_contents($argv[3], \json_encode($merged, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+$document['results'] = $merged;
+\file_put_contents($arguments[3], \json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");

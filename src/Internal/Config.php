@@ -123,6 +123,7 @@ final readonly class Config
         if ($values === [] || !\array_is_list($values)) {
             throw new InvalidArgumentException('terms must be a non-empty list of strings.', 'terms');
         }
+        $strings = [];
         foreach ($values as $term) {
             if (!\is_string($term)) {
                 throw new InvalidArgumentException('terms must be a non-empty list of strings.', 'terms');
@@ -130,10 +131,10 @@ final readonly class Config
             if (\preg_match('//u', $term) !== 1) {
                 throw new InvalidArgumentException('terms must be valid UTF-8 text.', 'terms');
             }
+            $strings[] = $term;
         }
 
-        // @var list<string> $values
-        return $values;
+        return $strings;
     }
 
     /**
