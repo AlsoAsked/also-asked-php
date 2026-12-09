@@ -7,8 +7,10 @@ namespace AlsoAsked\Api\Internal\Error;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
- * What the error factory needs to know of a call that failed: its identity, attempts and keys, as a snapshot the
- * retry layer takes, so that the errors never read the retry state themselves.
+ * What the error factory needs to know of a call that failed.
+ *
+ * It is a snapshot of the call's identity, attempts and keys that the retry layer takes, so that the errors never read
+ * the retry state themselves.
  *
  * @internal
  */

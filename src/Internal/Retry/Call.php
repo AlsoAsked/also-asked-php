@@ -8,8 +8,9 @@ use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadline;
 
 /**
- * One logical request, as the requester sends it through the retry policy: where it goes, what bounds it, and the few
- * ways its kind differs from the others.
+ * One logical request, as the requester sends it through the retry policy.
+ *
+ * It says where the request goes, what bounds it, and the few ways its kind differs from the others.
  *
  * @internal
  */
@@ -81,8 +82,9 @@ interface Call
     public function payload(float $timeout, AttemptLog $log): Payload;
 
     /**
-     * The call that tells whether a 404 on this one only means that an earlier attempt succeeded, or null for a call
-     * that has no such question.
+     * The call that tells whether a 404 on this one only means that an earlier attempt succeeded.
+     *
+     * It is null for a call that has no such question.
      *
      * @param float $timeout seconds the confirming request may take
      */

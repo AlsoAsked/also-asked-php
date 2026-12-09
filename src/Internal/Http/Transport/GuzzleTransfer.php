@@ -8,8 +8,9 @@ use AlsoAsked\Api\Internal\Time\Clock;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * The state of one Guzzle transfer that its callbacks share: when it started, when the headers came in and whether the
- * SDK stopped it for outliving a limit.
+ * The state of one Guzzle transfer that its callbacks share.
+ *
+ * That is when it started, when the headers came in and whether the SDK stopped it for outliving a limit.
  *
  * @internal
  */
@@ -66,8 +67,9 @@ final class GuzzleTransfer
     }
 
     /**
-     * Whether the transfer has outlived its header limit or its body inactivity limit, given the bytes downloaded so
-     * far.
+     * Whether the transfer has outlived its header limit or its body inactivity limit.
+     *
+     * It is given the bytes downloaded so far.
      */
     public function shouldStop(mixed $downloaded): bool
     {

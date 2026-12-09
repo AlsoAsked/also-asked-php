@@ -21,8 +21,9 @@ final readonly class Result
         /** The question. */
         public string $question,
         /**
-         * The path from the top-level results to this result, each number starting at 1: `[3, 1]` is the first child of
-         * the third.
+         * The path from the top-level results to this result.
+         *
+         * Each number starts at 1: `[3, 1]` is the first child of the third.
          */
         public array $position,
         /** The answer text Google showed, or null. */

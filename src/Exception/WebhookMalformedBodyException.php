@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Exception;
 
 /**
- * The webhook body is authentic but empty, not a JSON object, or doesn't decode: answer 2xx and log it, because a retry
- * sends the same body.
+ * The webhook body is authentic but empty, not a JSON object, or doesn't decode.
+ *
+ * Answer 2xx and log it, because a retry sends the same body.
  */
 final class WebhookMalformedBodyException extends AlsoAskedException
 {

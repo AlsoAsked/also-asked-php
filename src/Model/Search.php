@@ -54,8 +54,9 @@ final readonly class Search implements \JsonSerializable
         /** When the oldest stored results the search used were stored, or null. */
         public ?\DateTimeImmutable $cachedAt,
         /**
-         * One query per term, which can be fewer than the terms sent. Empty while the search runs and once it is
-         * deleted; isComplete() and isDeleted() say which.
+         * One query per term, which can be fewer than the terms sent.
+         *
+         * It is empty while the search runs and once it is deleted; isComplete() and isDeleted() say which.
          */
         public array $queries,
         /** The response metadata of the call that returned the search; null for a search from a webhook event. */
@@ -66,8 +67,9 @@ final readonly class Search implements \JsonSerializable
     }
 
     /**
-     * Whether the search is complete: its status is success, no_results or error, or a status this SDK version
-     * doesn't know with queries present.
+     * Whether the search is complete.
+     *
+     * Its status is success, no_results or error, or a status this SDK version doesn't know with queries present.
      */
     public function isComplete(): bool
     {

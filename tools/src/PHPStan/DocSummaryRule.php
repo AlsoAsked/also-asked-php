@@ -16,13 +16,13 @@ use PHPStan\Rules\RuleErrorBuilder;
 /**
  * Holds the documentation of src/ to its standard, in two modes by whether a type is `@internal`.
  *
- * A public type needs a summary on itself and on each public constant, case, property and method. An internal type
- * needs one on itself and on every method, private ones included, except a constructor that only promotes properties
- * and an `#[\Override]`. A summary is any text before the first tag: the rule doesn't check its length or its wording.
- * A promoted or public property of an internal type whose type is nullable, a float or a bool needs a line too, either
- * on the property or as the constructor's `@param`; what the type alone says isn't checked, nor are constants of
- * internal types or the code in tools/src. A docblock of tags alone is no summary, and a property never takes an
- * `@param`.
+ * A public type needs a one-line summary on itself and on each public constant, case, property and method. An internal
+ * type needs one on itself and on every method, private ones included, except a constructor that only promotes
+ * properties and an `#[\Override]`. A summary is one sentence on one line, before any blank line or tag, so the detail
+ * goes in a paragraph after it. A promoted or public property of an internal type whose type is nullable, a float or a
+ * bool needs a line too, either on the property or as the constructor's `@param`; what the type alone says isn't
+ * checked, nor are constants of internal types or the code in tools/src. A docblock of tags alone is no summary, and a
+ * property never takes an `@param`.
  *
  * @implements Rule<InClassNode>
  */
@@ -51,7 +51,7 @@ final class DocSummaryRule implements Rule
         $classDoc = $native->getDocComment();
         $errors = [];
         if (!self::hasSummary($classDoc)) {
-            $errors[] = self::error(\sprintf('%s has no summary.', $name), $node->getStartLine());
+            $errors[] = self::error(\sprintf('%s needs a one-line summary.', $name), $node->getStartLine());
         }
         $members = self::isInternal($classDoc)
             ? $this->internalErrors($node, $native)
@@ -268,7 +268,7 @@ final class DocSummaryRule implements Rule
      */
     private static function missing(\ReflectionClass $native, string $member, int $line): IdentifierRuleError
     {
-        return self::error(\sprintf('%s::%s has no summary.', $native->getName(), $member), $line);
+        return self::error(\sprintf('%s::%s needs a one-line summary.', $native->getName(), $member), $line);
     }
 
     /**
@@ -296,23 +296,40 @@ final class DocSummaryRule implements Rule
     }
 
     /**
-     * Whether a doc comment has text before its first tag.
+     * Whether a doc comment opens with a one-line summary: one line of text before any blank line or tag.
      */
     private static function hasSummary(false|string|null $doc): bool
     {
         if (!\is_string($doc)) {
             return false;
         }
-        foreach (\explode("\n", $doc) as $line) {
-            $text = \trim((string) \preg_replace('#^\s*(/\*\*|\*/|\*)?#', '', $line));
-            $text = \trim((string) \preg_replace('#\*/$#', '', $text));
-            if ($text === '') {
+        $paragraph = [];
+        foreach (self::textLines($doc) as $text) {
+            if ($text === '' && $paragraph === []) {
                 continue;
             }
-
-            return !\str_starts_with($text, '@');
+            if ($text === '' || \str_starts_with($text, '@')) {
+                break;
+            }
+            $paragraph[] = $text;
         }
 
-        return false;
+        return \count($paragraph) === 1;
+    }
+
+    /**
+     * The lines of a doc comment without its asterisks and the space around them.
+     *
+     * @return list<string>
+     */
+    private static function textLines(string $doc): array
+    {
+        $lines = [];
+        foreach (\explode("\n", $doc) as $line) {
+            $text = \trim((string) \preg_replace('#^\s*(/\*\*|\*/|\*)?#', '', $line));
+            $lines[] = \trim((string) \preg_replace('#\*/$#', '', $text));
+        }
+
+        return $lines;
     }
 }

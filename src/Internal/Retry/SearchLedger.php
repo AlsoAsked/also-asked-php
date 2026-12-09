@@ -9,8 +9,10 @@ use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Search;
 
 /**
- * What every call of one search knows and keeps about it: the single owner of the facts that outlive a call, written by
- * the attempts as they happen and read by the next call.
+ * What every call of one search knows and keeps about it.
+ *
+ * It is the single owner of the facts that outlive a call, written by the attempts as they happen and read by the next
+ * call.
  *
  * @internal
  */

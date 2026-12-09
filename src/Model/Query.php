@@ -20,25 +20,30 @@ final readonly class Query
      */
     public function __construct(
         /**
-         * The term as the API stored it: whitespace and invisible characters at the start and end are removed, so trim
-         * your terms before matching them to queries.
+         * The term as the API stored it.
+         *
+         * Whitespace and invisible characters at the start and end are removed, so trim your terms before matching them
+         * to queries.
          */
         public string $term,
         /** The term's status: compare with `is(QueryStatus::Success)` or use isSuccess(). */
         public QueryStatusValue $status,
         /**
-         * True if there were no results in the search's language and the region's default language was searched
-         * instead; null without stored results.
+         * True if the region's default language was searched because the search's language had no results.
+         *
+         * Null without stored results.
          */
         public ?bool $languageFallback,
         /**
-         * True if there were no results in the search's region and the language's default region was searched
-         * instead; null without stored results.
+         * True if the language's default region was searched because the search's region had no results.
+         *
+         * Null without stored results.
          */
         public ?bool $regionFallback,
         /**
-         * The term's top-level results. The status, not this list, says why it is empty: a term with the status success
-         * can still have no results.
+         * The term's top-level results.
+         *
+         * The status, not this list, says why it is empty: a term with the status success can still have no results.
          */
         public array $results,
     ) {}
