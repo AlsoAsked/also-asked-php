@@ -203,8 +203,27 @@ final class RetryPathsTest extends TestCase
             throw new TransportFailure('reset');
         }, clock: $clock);
 
-        $this->expectException(SearchOutcomeUnknownException::class);
-        $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'), deadline: 1);
+        try {
+            $client->startSearch('one', new SearchOptions(depth: 3, idempotencyKey: 'key-1'), deadline: 1);
+            self::fail('The deadline ends the call');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertSame('key-1', $error->idempotencyKey);
+            self::assertNull($error->searchInputs->options?->idempotencyKey);
+            self::assertSame(3, $error->searchInputs->options->depth ?? null);
+        }
+    }
+
+    public function testAnIntegerFieldReadsAnyJsonNumberAndNeverASilentZero(): void
+    {
+        $body = '{"results":[],"total":110.0,"page":1.1e2}';
+        $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
+        self::assertSame(110, $page->total);
+        self::assertSame(110, $page->page);
+
+        $body = '{"results":[],"total":9223372036854775808,"page":-9223372036854775809}';
+        $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
+        self::assertSame(PHP_INT_MAX, $page->total);
+        self::assertSame(PHP_INT_MIN, $page->page);
     }
 
     public function testATypedBodyOnTheWrongStatusDoesNotProveThatNoSearchExists(): void

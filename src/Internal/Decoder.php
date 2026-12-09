@@ -204,14 +204,28 @@ final class Decoder
         return \is_string($value) ? $value : '';
     }
 
+    /**
+     * A JSON number as an int: a float with a whole value (`110.0`, `1.1e2`) is that int, a fraction is cut, and a
+     * value outside the int range stops at its limit; a missing or non-numeric value is 0 as "Decoding" states.
+     */
     private static function int(mixed $value): int
     {
-        return \is_int($value) ? $value : 0;
+        return self::nullableInt($value) ?? 0;
     }
 
     private static function nullableInt(mixed $value): ?int
     {
-        return \is_int($value) ? $value : null;
+        if (\is_int($value)) {
+            return $value;
+        }
+        if (!\is_float($value) || \is_nan($value)) {
+            return null;
+        }
+        if ($value >= 9.223372036854775807E+18) {
+            return PHP_INT_MAX;
+        }
+
+        return $value <= -9.223372036854775808E+18 ? PHP_INT_MIN : (int) $value;
     }
 
     private static function nullableBool(mixed $value): ?bool

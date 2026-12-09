@@ -42,7 +42,7 @@ final readonly class SearchLifecycle
         $key = Config::idempotencyKey($options->idempotencyKey ?? $this->seams->newKey());
         Config::coordinates($options?->coordinates);
         Config::textOptions($options);
-        $state = SearchState::posting($key, new SearchInputs($values, $options), $this->deadlines->now(), !$wait || \count($values) > 1);
+        $state = SearchState::posting($key, new SearchInputs($values, self::withoutKey($options)), $this->deadlines->now(), !$wait || \count($values) > 1);
         $clock = $this->seams->clock;
         $bound = $this->deadlines->bound($deadline);
         $waitBound = new Deadline($clock, (float) $waitTimeout);
@@ -96,6 +96,21 @@ final readonly class SearchLifecycle
         $clock = $this->seams->clock;
 
         return $this->wait($searchId, $state, $this->deadlines->bound($deadline), new Deadline($clock, (float) $waitTimeout), true);
+    }
+
+    /**
+     * The options of a call without its idempotency key: the exception carries the key on its own.
+     */
+    private static function withoutKey(?SearchOptions $options): ?SearchOptions
+    {
+        return $options === null ? null : new SearchOptions(
+            $options->language,
+            $options->region,
+            $options->depth,
+            $options->fresh,
+            $options->notifyWebhooks,
+            $options->coordinates,
+        );
     }
 
     /**
