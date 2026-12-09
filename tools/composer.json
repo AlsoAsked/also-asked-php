@@ -6,11 +6,17 @@
   "require": {
     "php": "^8.5",
     "friendsofphp/php-cs-fixer": "^3.95.32",
+    "phpat/phpat": "^0.12.5",
     "phpstan/phpstan": "^2.3.7",
     "phpstan/phpstan-deprecation-rules": "^2.0.6",
     "phpstan/phpstan-phpunit": "^2.1.5",
     "phpstan/phpstan-strict-rules": "^2.1.2",
-    "shipmonk/composer-dependency-analyser": "^1.8.4"
+    "shipmonk/composer-dependency-analyser": "^1.8.4",
+    "shipmonk/dead-code-detector": ">=1.4.2 <1.6.0",
+    "shipmonk/phpstan-rules": "^4.4.1",
+    "slevomat/coding-standard": "^8.32.0",
+    "spaze/phpstan-disallowed-calls": "^4.15.1",
+    "squizlabs/php_codesniffer": "^4.0.4"
   },
   "autoload": {
     "psr-4": {
@@ -18,7 +24,9 @@
     }
   },
   "config": {
-    "allow-plugins": {},
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": false
+    },
     "policy": {
       "cooldown": {
         "period": "7 days"

@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<ruleset name="also-asked-php" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/squizlabs/PHP_CodeSniffer/master/phpcs.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <description>
+        The size and complexity limits of the SDK. Only metrics live here: php-cs-fixer is the one formatter, so these
+        sniffs never check style. The generated locale enums are the only files left out.
+    </description>
+
+    <!-- Slevomat is found through installed_paths, set by the composer "phpcs" script, not by a Composer plugin. -->
+    <file>src</file>
+    <file>tools/src</file>
+    <exclude-pattern>src/Enum/Language.php</exclude-pattern>
+    <exclude-pattern>src/Enum/Region.php</exclude-pattern>
+
+    <arg name="basepath" value="."/>
+    <arg name="extensions" value="php"/>
+    <arg value="ps"/>
+
+    <!-- Both thresholds are the limit plus one: the sniff reports a complexity at or above them. -->
+    <rule ref="SlevomatCodingStandard.Complexity.Cognitive">
+        <properties>
+            <property name="warningThreshold" value="38"/>
+            <property name="errorThreshold" value="38"/>
+        </properties>
+    </rule>
+    <rule ref="SlevomatCodingStandard.Functions.FunctionLength">
+        <properties>
+            <property name="maxLinesLength" value="74"/>
+            <property name="includeComments" value="false"/>
+            <property name="includeWhitespace" value="false"/>
+        </properties>
+    </rule>
+    <rule ref="SlevomatCodingStandard.Classes.ClassLength">
+        <properties>
+            <property name="maxLinesLength" value="354"/>
+            <property name="includeComments" value="false"/>
+            <property name="includeWhitespace" value="false"/>
+        </properties>
+    </rule>
+    <rule ref="Generic.Metrics.NestingLevel">
+        <properties>
+            <property name="nestingLevel" value="4"/>
+            <property name="absoluteNestingLevel" value="4"/>
+        </properties>
+    </rule>
+    <rule ref="Generic.Files.LineLength">
+        <properties>
+            <property name="lineLimit" value="179"/>
+            <property name="absoluteLineLimit" value="179"/>
+            <property name="ignoreComments" value="false"/>
+        </properties>
+    </rule>
+</ruleset>
