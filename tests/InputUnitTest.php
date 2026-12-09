@@ -15,6 +15,7 @@ use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransfer;
 use AlsoAsked\Api\Internal\Operation\Arguments;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
@@ -115,7 +116,7 @@ final class InputUnitTest extends TestCase
 
     public function testTheOptionsOfAClientAreChecked(): void
     {
-        $make = static fn (string $key = 'aa-sandbox-k', ?Environment $environment = null, ?string $baseUrl = null, float|int|null $timeout = null, int $retries = 2, float|int $wait = 60, ?string $suffix = null): Config => new Config($key, $environment, $baseUrl, $timeout, $retries, $wait, $suffix);
+        $make = static fn (string $key = 'aa-sandbox-k', ?Environment $environment = null, ?string $baseUrl = null, float|int|null $timeout = null, int $retries = 2, float|int $wait = 60, ?string $suffix = null): Config => new Config($key, $environment, $baseUrl, new Tuning($timeout, $retries, $wait, $suffix));
 
         self::assertSame(Environment::Sandbox, $make()->environment);
         self::assertSame('https://sandbox.alsoaskedapi.com/v1.1', $make()->baseUrl);

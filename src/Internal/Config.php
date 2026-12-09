@@ -18,6 +18,9 @@ final readonly class Config
 
     public string $baseUrl;
 
+    /** Retries after no response, a 5xx or a 429. */
+    public int $maxRetries;
+
     /** Seconds per attempt, or null for the defaults of each call. */
     public ?float $requestTimeout;
 
@@ -37,7 +40,6 @@ final readonly class Config
      * @param null|Environment $environment an assertion of the environment the key is for, or null to take it from the
      *                                      key
      * @param null|string $baseUrl the origin and version path, or null for the environment's
-     * @param int $maxRetries retries after no response, a 5xx or a 429
      *
      * @throws ConfigurationException
      */
@@ -46,21 +48,20 @@ final readonly class Config
         string $apiKey,
         ?Environment $environment,
         ?string $baseUrl,
-        float|int|null $requestTimeout,
-        public int $maxRetries,
-        float|int $maxRetryWait,
-        ?string $userAgentSuffix,
+        Tuning $tuning,
     ) {
         self::validateApiKey($apiKey);
         $this->key = new \SensitiveParameterValue($apiKey);
-        self::validateLimits($requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix);
+        self::validateLimits($tuning);
         $resolved = self::resolveEnvironment($apiKey, $environment, $baseUrl);
         $this->environment = $resolved;
         $this->baseUrl = $baseUrl === null ? self::environmentBaseUrl($resolved) : self::validateBaseUrl($baseUrl);
-        $this->requestTimeout = $requestTimeout === null ? null : (float) $requestTimeout;
-        $this->maxRetryWait = (float) $maxRetryWait;
+        $this->maxRetries = $tuning->maxRetries;
+        $this->requestTimeout = $tuning->requestTimeout === null ? null : (float) $tuning->requestTimeout;
+        $this->maxRetryWait = (float) $tuning->maxRetryWait;
+        $suffix = $tuning->userAgentSuffix;
         $this->userAgent = 'also-asked-php/'.Defaults::VERSION.' (PHP/'.PHP_VERSION.')'
-            .($userAgentSuffix !== null && $userAgentSuffix !== '' ? ' '.$userAgentSuffix : '');
+            .($suffix !== null && $suffix !== '' ? ' '.$suffix : '');
     }
 
     /**
@@ -109,16 +110,15 @@ final readonly class Config
      *
      * @throws ConfigurationException
      */
-    private static function validateLimits(
-        float|int|null $requestTimeout,
-        int $maxRetries,
-        float|int $maxRetryWait,
-        ?string $userAgentSuffix,
-    ): void {
+    private static function validateLimits(Tuning $tuning): void
+    {
+        $requestTimeout = $tuning->requestTimeout;
+        $maxRetryWait = $tuning->maxRetryWait;
+        $userAgentSuffix = $tuning->userAgentSuffix;
         if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout < 0)) {
             throw new ConfigurationException('requestTimeout must be a finite number of seconds, at least zero.');
         }
-        if ($maxRetries < 0) {
+        if ($tuning->maxRetries < 0) {
             throw new ConfigurationException('maxRetries must be a non-negative integer.');
         }
         if (!\is_finite($maxRetryWait) || $maxRetryWait < 0) {

@@ -7,16 +7,24 @@ namespace AlsoAsked\Tooling\PHPStan;
 use PhpParser\Node;
 use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
 use PhpParser\Node\Expr\BinaryOp\BooleanOr;
+use PhpParser\Node\Expr\BinaryOp\LogicalAnd;
+use PhpParser\Node\Expr\BinaryOp\LogicalOr;
+use PhpParser\Node\Expr\BinaryOp\LogicalXor;
 use PhpParser\Node\Expr\BooleanNot;
 use PhpParser\Node\Expr\Match_;
 use PhpParser\Node\Expr\Ternary;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\MatchArm;
 use PhpParser\Node\NullableType;
 use PhpParser\Node\Param;
+use PhpParser\Node\Stmt\Case_;
 use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\ElseIf_;
+use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\If_;
+use PhpParser\Node\Stmt\Switch_;
 use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
 use PHPStan\Analyser\Scope;
@@ -29,8 +37,10 @@ use PHPStan\Rules\RuleErrorBuilder;
  * Keeps the methods of src/Internal small and honest: at most five parameters, and no boolean that selects what the
  * method does.
  *
- * The constructor of a readonly class is a value object's and may take as many parameters as it holds. A boolean that
- * a method only stores or passes on is data, not a flag, so only one that a condition of the method reads is reported.
+ * The constructor of a readonly class that only promotes its properties is a value object's and may take as many
+ * parameters as it holds; any other method or constructor is held to the limit. A boolean that a method only stores or
+ * passes on is data, not a flag, so only one that a condition of the method (an `if`, a loop, a `switch`, a `match`, a
+ * ternary or a boolean operator) reads is reported, constructors included.
  *
  * @implements Rule<InClassMethodNode>
  */
@@ -55,12 +65,27 @@ final class InternalMethodShapeRule implements Rule
         }
         $method = $node->getOriginalNode();
         $name = $class->getName().'::'.$method->name->toString().'()';
-        $isValueConstructor = $method->name->toString() === '__construct' && $class->isReadOnly();
+        $isValueConstructor = $method->name->toString() === '__construct' && $class->isReadOnly()
+            && self::promotesEveryParameter($method);
 
         return [
             ...($isValueConstructor ? [] : $this->parameterCountErrors($method, $name)),
-            ...($method->name->toString() === '__construct' ? [] : $this->flagErrors($method, $name)),
+            ...$this->flagErrors($method, $name),
         ];
+    }
+
+    /**
+     * Whether every parameter of a method is a promoted property.
+     */
+    private static function promotesEveryParameter(ClassMethod $method): bool
+    {
+        foreach ($method->params as $param) {
+            if ($param->flags === 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -142,13 +167,15 @@ final class InternalMethodShapeRule implements Rule
     }
 
     /**
-     * Whether a node tests a value: an `if`, a loop, a ternary, a match, a negation or `&&` and `||`.
+     * Whether a node tests a value: an `if`, any loop, a `switch`, a `match`, a ternary, a negation or `&&` and `||`.
      */
     private static function isCondition(Node $node): bool
     {
-        return $node instanceof If_ || $node instanceof ElseIf_ || $node instanceof While_ || $node instanceof Ternary
-            || $node instanceof Match_ || $node instanceof BooleanNot || $node instanceof BooleanAnd
-            || $node instanceof BooleanOr;
+        return $node instanceof If_ || $node instanceof ElseIf_ || $node instanceof While_ || $node instanceof Do_
+            || $node instanceof For_ || $node instanceof Switch_ || $node instanceof Case_ || $node instanceof Ternary
+            || $node instanceof Match_ || $node instanceof MatchArm || $node instanceof BooleanNot
+            || $node instanceof BooleanAnd || $node instanceof BooleanOr || $node instanceof LogicalAnd
+            || $node instanceof LogicalOr || $node instanceof LogicalXor;
     }
 
     /**
@@ -160,9 +187,14 @@ final class InternalMethodShapeRule implements Rule
     {
         return match (true) {
             $condition instanceof BooleanNot => [$condition->expr],
-            $condition instanceof BooleanAnd, $condition instanceof BooleanOr => [$condition->left, $condition->right],
+            $condition instanceof BooleanAnd, $condition instanceof BooleanOr, $condition instanceof LogicalAnd,
+            $condition instanceof LogicalOr, $condition instanceof LogicalXor => [$condition->left, $condition->right],
             $condition instanceof If_, $condition instanceof ElseIf_, $condition instanceof While_,
-            $condition instanceof Match_, $condition instanceof Ternary => [$condition->cond],
+            $condition instanceof Do_, $condition instanceof Switch_, $condition instanceof Match_,
+            $condition instanceof Ternary => [$condition->cond],
+            $condition instanceof Case_ => $condition->cond === null ? [] : [$condition->cond],
+            $condition instanceof For_ => \array_values($condition->cond),
+            $condition instanceof MatchArm => $condition->conds ?? [],
             default => [],
         };
     }

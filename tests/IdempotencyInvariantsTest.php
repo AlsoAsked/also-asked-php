@@ -10,6 +10,7 @@ use AlsoAsked\Api\Exception\UnexpectedResponseException;
 use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\OutcomeScriptTransport;
 use AlsoAsked\Api\Tests\Conformance\Support;
@@ -68,7 +69,7 @@ final class IdempotencyInvariantsTest extends TestCase
         }
         $clock = new VirtualClock(1_796_126_400.0);
         $transport = new OutcomeScriptTransport($script, $clock, $search);
-        $config = new Config('aa-sandbox-SECRETabcdefghijklmnopqrstuvwxyz0123', null, 'https://api.example.test/v1.1', null, $random->getInt(0, 3), 60, null);
+        $config = new Config('aa-sandbox-SECRETabcdefghijklmnopqrstuvwxyz0123', null, 'https://api.example.test/v1.1', new Tuning(null, $random->getInt(0, 3), 60, null));
         $client = ClientFactory::create($config, $transport, new Seams($clock, static fn (): float => 0.5));
         $ownKey = $random->getInt(0, 3) === 0 ? "caller-key-{$run}" : null;
         $deadline = $random->getInt(0, 3) === 0 ? 2.5 : null;
