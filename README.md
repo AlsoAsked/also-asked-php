@@ -13,7 +13,8 @@ composer require alsoasked/also-asked-php guzzlehttp/guzzle
 ```
 
 Needs PHP 8.3 or later and an HTTP client: Guzzle or `symfony/http-client`. A Symfony client you wrap as `Psr18Client`
-also needs `nyholm/psr7` (or `guzzlehttp/psr7`).
+also needs `nyholm/psr7` (or `guzzlehttp/psr7`), and you turn redirects off in it (`'max_redirects' => 0`): a default
+`Psr18Client` follows them and would send your API key to the new host.
 
 Create a sandbox key at <https://alsoasked.com/developer/keys> (any plan) and set `ALSOASKED_API_KEY`:
 
@@ -532,12 +533,15 @@ package in your `composer.lock`.
 
 ## Support policy
 
-Version 2 targets the AlsoAsked API v1.1. Only the latest major version gets fixes. Dropping a PHP version that has
-reached its end of life is a minor release; PHP 8.3 is dropped after 2027-12-31. Report security problems as
+Version 2 targets the AlsoAsked API v1.1; this file was last checked against the API changelog on 2026-12-07. Only the
+latest major version gets fixes. Dropping a PHP version that has reached its end of life is a minor release; PHP 8.3 is
+dropped after 2027-12-31. Semantic versioning applies from 2.0.0: a breaking change is a new major, and a deprecated
+name keeps working for one minor before removal, marked `@deprecated`. Report security problems as
 [SECURITY.md](SECURITY.md) describes.
 
 ## Links
 
 - [API reference](https://developers.alsoasked.com) and its [`llms.txt`](https://developers.alsoasked.com/llms.txt)
+- This repository's [`llms.txt`](llms.txt)
 - [Examples](examples/)
 - [CHANGELOG.md](CHANGELOG.md), and [UPGRADE.md](UPGRADE.md) for moving from version 1

@@ -81,7 +81,10 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 - `composer.json` requires PHP 8.3 (version 1 said 7.4), ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7
   interfaces only, and suggests Guzzle, or Symfony HttpClient with `nyholm/psr7`. It has no `version` field. The README
-  says `nyholm/psr7` is needed only to wrap a Symfony client as `Psr18Client`.
+  says `nyholm/psr7` is needed only to wrap a Symfony client as `Psr18Client`, and that its redirects must be off.
+- The API version moves from v1 to v1.1: the default `depth` is 2, where API v1 defaulted to 3, so pass `depth: 3` in
+  `SearchOptions` to keep the old results (a depth of 3 costs four credits per term without stored results). Searches
+  made through API v1 still deliver webhook events in the version 1 format, which `Webhooks::verify()` reads.
 - The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.5`, with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
