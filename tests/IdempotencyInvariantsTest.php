@@ -12,9 +12,12 @@ use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\OutcomeScriptTransport;
+use AlsoAsked\Api\Tests\Conformance\Support;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * Random POST /search scripts over a fake transport: whatever the responses, a search is never sent under two keys,
@@ -38,14 +41,17 @@ final class IdempotencyInvariantsTest extends TestCase
 
     public function testRandomResponseScriptsNeverBreakTheIdempotencyInvariants(): void
     {
-        \srand(20_261_209);
-        $search = \file_get_contents(__DIR__.'/../conformance/scenarios/bodies/search.json');
+        $search = Support::present() ? \file_get_contents(__DIR__.'/../conformance/scenarios/bodies/search.json') : false;
         if ($search === false) {
-            self::markTestSkipped('The conformance corpus is not checked out.');
+            if (Support::inCi()) {
+                self::fail('The conformance submodule is empty; run git submodule update --init');
+            }
+            self::markTestSkipped('Run git submodule update --init for the conformance suite.');
         }
+        $random = new Randomizer(new Mt19937(20_261_209));
         $problems = [];
         for ($run = 0; $run < 3000; ++$run) {
-            \array_push($problems, ...$this->problemsOfOneRun($run, $search));
+            \array_push($problems, ...$this->problemsOfOneRun($run, $search, $random));
         }
 
         self::assertSame([], \array_slice($problems, 0, 10));
@@ -54,19 +60,19 @@ final class IdempotencyInvariantsTest extends TestCase
     /**
      * @return list<string>
      */
-    private function problemsOfOneRun(int $run, string $search): array
+    private function problemsOfOneRun(int $run, string $search, Randomizer $random): array
     {
         $script = [];
-        for ($i = \random_int(1, 5); $i > 0; --$i) {
-            $script[] = self::ACTIONS[\random_int(0, \count(self::ACTIONS) - 1)];
+        for ($i = $random->getInt(1, 5); $i > 0; --$i) {
+            $script[] = self::ACTIONS[$random->getInt(0, \count(self::ACTIONS) - 1)];
         }
         $clock = new VirtualClock(1_796_126_400.0);
         $transport = new OutcomeScriptTransport($script, $clock, $search);
-        $config = new Config('aa-sandbox-SECRETabcdefghijklmnopqrstuvwxyz0123', null, 'https://api.example.test/v1.1', null, \random_int(0, 3), 60, null);
+        $config = new Config('aa-sandbox-SECRETabcdefghijklmnopqrstuvwxyz0123', null, 'https://api.example.test/v1.1', null, $random->getInt(0, 3), 60, null);
         $client = ClientFactory::create($config, $transport, new Seams($clock, static fn (): float => 0.5));
-        $ownKey = \random_int(0, 3) === 0 ? "caller-key-{$run}" : null;
-        $deadline = \random_int(0, 3) === 0 ? 2.5 : null;
-        $perform = \random_int(0, 1) === 1;
+        $ownKey = $random->getInt(0, 3) === 0 ? "caller-key-{$run}" : null;
+        $deadline = $random->getInt(0, 3) === 0 ? 2.5 : null;
+        $perform = $random->getInt(0, 1) === 1;
         $error = null;
 
         try {
