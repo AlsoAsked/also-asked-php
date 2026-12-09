@@ -13,8 +13,12 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
-// routes/api.php has no CSRF check. A body over PHP's post_max_size gets a 413 from Laravel's ValidatePostSize, so
-// raise post_max_size (php.ini or the FPM pool) above your largest searches.
+// Before you deploy:
+// 1. Raise post_max_size (php.ini or the FPM pool) above your largest search. PHP's 8M default answers a larger
+//    delivery with a 413 from Laravel's ValidatePostSize, and this handler never runs.
+// 2. Keep the route out of CSRF protection. Put it in routes/api.php (run `php artisan install:api` if your app has
+//    none), or exempt it with `$middleware->preventRequestForgery(except: ['alsoasked/webhook'])`. In Laravel 13
+//    `withoutMiddleware([ValidateCsrfToken::class])` doesn't remove it.
 Route::post('/alsoasked/webhook', static function (Request $request): Response {
     try {
         $event = Webhooks::verify(
