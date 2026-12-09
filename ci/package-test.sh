@@ -58,7 +58,5 @@ ALSOASKED_API_KEY="aa-sandbox-conformance00000000000000000000000000000" ALSOASKE
   php core/quickstart.php > "$work/out.txt"
 cat "$work/out.txt"
 grep -q '^Credits left: ' "$work/out.txt"
-if [ -f /app/examples/expected/quickstart.txt ]; then
-  diff -u /app/examples/expected/quickstart.txt "$work/out.txt"
-fi
+diff -u /app/examples/expected/quickstart.txt "$work/out.txt"
 echo "package test ok on PHP $(php -r 'echo PHP_VERSION;')"

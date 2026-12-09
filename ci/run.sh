@@ -45,13 +45,18 @@ if [ -t 0 ] && [ -t 1 ]; then
   tty=(--interactive --tty)
 fi
 
-exec docker run --rm "${tty[@]}" \
+# Only CI sets the cooldown (its workflow env), so a contributor's local run isn't held to it.
+cooldown=()
+if [ -n "${COMPOSER_POLICY_COOLDOWN_PERIOD:-}" ]; then
+  cooldown=(--env "COMPOSER_POLICY_COOLDOWN_PERIOD=${COMPOSER_POLICY_COOLDOWN_PERIOD}")
+fi
+
+exec docker run --rm "${tty[@]}" "${cooldown[@]}" \
   --volume "$PWD:/app" --workdir /app \
   --user "$(id -u):$(id -g)" \
   --env HOME=/tmp/home \
   --env COMPOSER_HOME=/tmp/home/composer \
   --env COMPOSER_NO_INTERACTION=1 \
-  --env "COMPOSER_POLICY_COOLDOWN_PERIOD=${COMPOSER_POLICY_COOLDOWN_PERIOD:-7 days}" \
   --env "ALSOASKED_HTTP_CLIENTS=${ALSOASKED_HTTP_CLIENTS:-}" \
   --env "CI=${CI:-}" \
   "$tag" "$@"
