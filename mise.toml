@@ -12,7 +12,7 @@ zizmor = "1.33.1"
 # END shared
 biome = "2.6.9"
 
-# The PHP tools run inside the PHP 8.5 CI image through ci/run.sh (plan section 3), so this file pins no PHP.
+# The PHP tools run inside the PHP 8.5 CI image through ci/run.sh, so this file pins no PHP.
 
 [tasks.sync-shared]
 description = "Copy the shared blocks of mise.toml, .editorconfig and .gitattributes from the conformance submodule"

@@ -1,4 +1,4 @@
-"""Check that Packagist's p2 data serves a release at the tagged commit (plan section 4.3).
+"""Check that Packagist's p2 data serves a release at the tagged commit.
 
 Usage:
     python3 ci/check-packagist.py p2.json --tag v2.0.0 --repo AlsoAsked/also-asked-php --sha <40 hex>

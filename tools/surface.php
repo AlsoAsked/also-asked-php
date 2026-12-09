@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Writes the SDK's exported names in the format of conformance/tools/surface.py (plan section 2.1).
+ * Writes the SDK's exported names in the format of conformance/tools/surface.py.
  *
  *     php tools/surface.php build/surface.json
  *     python3 conformance/tools/surface.py check --language php --actual build/surface.json

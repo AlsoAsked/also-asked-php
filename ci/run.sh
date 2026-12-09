@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a command inside the PHP CI image (plan section 3), with the repo mounted at /app:
+# Run a command inside the PHP CI image, with the repo mounted at /app:
 #
 #     ci/run.sh [<php version>] <command> [<argument>...]
 #     ci/run.sh composer check

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * The memory budget (plan section 2.12): decode a generated search of 1,000 terms at depth 3 and print the peak memory
+ * The memory budget: decode a generated search of 1,000 terms at depth 3 and print the peak memory
  * and the time, for the README's `memory_limit` figure. It gates nothing but the decode completing.
  *
  *     php -d memory_limit=-1 tools/memory-budget.php [bytes-per-term]

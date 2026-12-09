@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * The sandbox smoke test (plan sections 3 and 4.6): calls against the real sandbox with the key in ALSOASKED_API_KEY,
+ * The sandbox smoke test: calls against the real sandbox with the key in ALSOASKED_API_KEY,
  * which skips, with a `sandbox-smoke-skipped` annotation, when the account's credits or rate limit are low and fails
  * under --release. It prints no response bodies, sends nothing to production, refuses a key that isn't a sandbox key
  * and deletes the searches it created.
@@ -125,7 +125,7 @@ try {
 
             exit(1);
         }
-        // The annotation is how the release task tells a skipped smoke test from a passed one (plan section 4.3).
+        // The annotation is how the release task tells a skipped smoke test from a passed one.
         \fwrite(STDOUT, "::warning title=sandbox-smoke-skipped::{$message}skipping\n");
 
         exit(0);

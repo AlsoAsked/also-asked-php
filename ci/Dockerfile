@@ -1,4 +1,4 @@
-# The PHP CI image (plan section 3): an official Docker Library image pinned by digest, with ext-sockets, ext-intl
+# The PHP CI image: an official Docker Library image pinned by digest, with ext-sockets, ext-intl
 # (for the tools), git, unzip and Python 3 for the conformance mock server. ci/run.sh passes the pinned base image.
 # The apt-get and docker-php-ext-install layer isn't covered by the digest pin, so jobs using this image hold no secrets.
 ARG PHP_IMAGE
@@ -20,7 +20,7 @@ RUN set -eux; \
 
 ARG WITH_PCOV=0
 # pcov, for the coverage image only. pcov 1.0.12 is its last release; if it fails to build on a new PHP, build Xdebug 3.5
-# here instead and run the tests with XDEBUG_MODE=coverage (plan section 3).
+# here instead and run the tests with XDEBUG_MODE=coverage.
 RUN set -eux; \
     if [ "$WITH_PCOV" = 1 ]; then \
       pecl install pcov; \

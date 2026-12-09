@@ -13,7 +13,7 @@
 *.jpg binary
 *.gz binary
 # END shared
-# Kept out of the Composer dist (plan section 4.7): only src/, the licence and the docs ship.
+# Kept out of the Composer dist: only src/, the licence and the docs ship.
 /.editorconfig export-ignore
 /.gitattributes export-ignore
 /.github/ export-ignore

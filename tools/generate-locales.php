@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Writes src/Enum/Language.php and src/Enum/Region.php from conformance/spec/locales.json (plan section 2.4).
+ * Writes src/Enum/Language.php and src/Enum/Region.php from conformance/spec/locales.json.
  *
  *     php tools/generate-locales.php           # write the two files
  *     php tools/generate-locales.php --check   # fail when a committed file differs

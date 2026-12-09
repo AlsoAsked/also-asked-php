@@ -40,7 +40,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
   connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
   except `deadline`, and the README says so.
-- The README, `llms.txt` and `UPGRADE.md`, with the example regions of plan section 2.17 copied from CI-run examples.
+- The README, `llms.txt` and `UPGRADE.md`, with example regions copied from CI-run examples.
   Every public client method, `Webhooks::verify()`, `Testing\WebhookSigner` and `Search::resultsDepthFirst()` has a code
   example in its doc comment, and the client's doc comments give the worst-case blocking times under the defaults and
   warn that an injected client that follows redirects sends the API key to the new host.
@@ -68,7 +68,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
   - the examples job: every example against its mock session, and each webhook handler served with `php -S` and sent
     the mock server's six deliveries (valid, tampered, stale, empty, other environment and a body above PHP's default
     `post_max_size`), with its own test using `Testing\WebhookSigner`;
-  - the sandbox smoke test, which follows plan section 4.6: a keyed start, the wait and a replay through
+  - the sandbox smoke test, which runs a keyed start, the wait and a replay through
     `startSearch()` and `performSearch()` on the SDK-built client, the request counts and keys of `[server_error]`,
     `[unexpected_error]` and `[rate_limit]`, the free 402, `[error]`, `[no_results]`, `[delay 1]` and `[timeout]`, the
     negotiated HTTP version in its log, and a cleanup of its searches. A run that skips for low credits writes a

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use ShipMonk\ComposerDependencyAnalyser\Config\Configuration;
 use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
 
-// shipmonk/composer-dependency-analyser (plan section 3): shadow, unused and misplaced dependencies and ext-* use.
+// shipmonk/composer-dependency-analyser: shadow, unused and misplaced dependencies and ext-* use.
 $config = new Configuration();
 
 return $config

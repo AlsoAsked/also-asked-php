@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 # END template: top
 
-# The Composer cooldown comes from here, the CI install step, so contributors' local runs aren't held to it (plan
-# section 3). ci/run.sh passes it on to the container.
+# The Composer cooldown comes from here, the CI install step, so contributors' local runs aren't held to it.
+# ci/run.sh passes it on to the container.
 env:
   COMPOSER_POLICY_COOLDOWN_PERIOD: 7 days
 
@@ -114,7 +114,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: mise run results
 
-  # The four PHP images, each pulled by digest and built once: the first thing the matrix proves (plan section 3).
+  # The four PHP images, each pulled by digest and built once: the first thing the matrix proves.
   images:
     name: image (${{ matrix.php }})
     # BEGIN template: runner
@@ -142,7 +142,7 @@ jobs:
 
   # PHP 8.3 to 8.6, each on the lowest and the highest dependencies; the integration suite loops Guzzle (curl and
   # stream handlers) and Symfony HttpClient (curl and native) inside, so Guzzle 7 runs on the lowest legs and Guzzle 8
-  # on the highest. Highest is a fresh `composer update` on every push (plan section 3).
+  # on the highest. Highest is a fresh `composer update` on every push.
   test:
     name: test (PHP ${{ matrix.php }}, ${{ matrix.deps }})
     needs: images

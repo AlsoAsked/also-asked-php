@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Serve each webhook handler on a loopback port with php -S and have the conformance mock server deliver to it.
  *
- * Every handler gets the six deliveries of plan section 2.17: a valid body, a tampered one, a stale one, an empty one,
+ * Every handler gets the six deliveries of the webhook examples: a valid body, a tampered one, a stale one, an empty one,
  * a valid one from the other environment and a body above PHP's default post_max_size, which the server is started
  * with a raised limit for. The empty body must also leave a log line.
  *

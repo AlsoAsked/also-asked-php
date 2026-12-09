@@ -1,4 +1,4 @@
-# The PHPStan settings the SDK and the examples share (plan section 3): level 10 with bleedingEdge, every strict rule,
+# The PHPStan settings the SDK and the examples share: level 10 with bleedingEdge, every strict rule,
 # the deprecation and PHPUnit rules, checked exceptions, and no baseline.
 includes:
     - vendor/phpstan/phpstan/conf/bleedingEdge.neon

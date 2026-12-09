@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Checks PHPUnit Clover reports against the coverage floors of plan section 4.1: 90 % of the statements of the shipped
+ * Checks PHPUnit Clover reports against the coverage floors: 90 % of the statements of the shipped
  * library (the generated Language and Region enums left out) and 100 % of the webhook, retry, error and body files.
  * With several reports (the highest and the lowest dependencies, which run different Guzzle branches), a statement
  * counts as covered when any report ran it.

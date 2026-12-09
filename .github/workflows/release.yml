@@ -2,7 +2,7 @@ name: Release
 
 # The tag is the publish: Packagist reads it through its GitHub hook. Every release check already ran on the commit
 # that was tagged (ci.yml, which this workflow checks), so this workflow only confirms that Packagist serves that
-# commit, then creates the release (plan sections 4.3 and 4.4). There is no publish environment and no build
+# commit, then creates the release. There is no publish environment and no build
 # attestation; users check the tag with `gh release verify`.
 
 on:
