@@ -25,12 +25,15 @@ final readonly class Config
     public float $maxRetryWait;
     public string $userAgent;
 
+    /** Held in a SensitiveParameterValue, which print_r, var_dump, var_export and json_encode show without its content. */
+    private \SensitiveParameterValue $key;
+
     /**
      * @throws ConfigurationException
      */
     public function __construct(
         #[\SensitiveParameter]
-        public string $apiKey,
+        string $apiKey,
         ?Environment $environment,
         ?string $baseUrl,
         float|int|null $requestTimeout,
@@ -39,6 +42,7 @@ final readonly class Config
         ?string $userAgentSuffix,
     ) {
         self::validateApiKey($apiKey);
+        $this->key = new \SensitiveParameterValue($apiKey);
         if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout < 0)) {
             throw new ConfigurationException('requestTimeout must be a finite number of seconds, at least zero.');
         }
@@ -163,11 +167,20 @@ final readonly class Config
         return $coordinates;
     }
 
+    public function apiKey(): string
+    {
+        $key = $this->key->getValue();
+
+        return \is_string($key) ? $key : '';
+    }
+
     /**
      * @throws ConfigurationException
      */
-    private static function validateApiKey(string $apiKey): void
-    {
+    private static function validateApiKey(
+        #[\SensitiveParameter]
+        string $apiKey,
+    ): void {
         if ($apiKey === '') {
             throw new ConfigurationException('The API key is empty.');
         }

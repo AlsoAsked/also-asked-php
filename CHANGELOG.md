@@ -19,7 +19,9 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
     value objects for the statuses, so a value this SDK version doesn't know still reads;
   - the exceptions in `Exception`, which all extend `AlsoAskedException`, with messages that name the request ID or
     Ray ID, and a serialised form that keeps every error field and drops `getPrevious()` and the trace, which can hold
-    the request with its `X-Api-Key`;
+    the request with its `X-Api-Key`; a connection error's cause is a copy that keeps the failure's message and class
+    name and holds no request, and the client holds its key in a `SensitiveParameterValue`, so `print_r`, `var_dump`,
+    `var_export` and `json_encode` of the client and of every error show no key;
   - `Webhooks::verify()` and `Testing\WebhookSigner`, with the tolerance checked against the clock's fraction;
   - transports for Guzzle 7 and 8 (curl and stream handlers), Symfony HttpClient and any PSR-18 client, with no
     redirects, per-request timeouts and the limits the README's Network section lists.

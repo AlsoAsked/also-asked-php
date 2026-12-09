@@ -221,7 +221,7 @@ final class Requester
         $headers = [
             'Accept' => 'application/json',
             'User-Agent' => $this->config->userAgent,
-            'X-Api-Key' => $this->config->apiKey,
+            'X-Api-Key' => $this->config->apiKey(),
         ];
         if (\function_exists('inflate_init')) {
             $headers['Accept-Encoding'] = 'gzip';
@@ -249,13 +249,13 @@ final class Requester
         try {
             $reply = $this->transport->send($request);
         } catch (TransportFailure $failure) {
-            return new Sent(null, $failure->timedOut, $failure->getPrevious() ?? $failure, $sentAt);
+            return new Sent(null, $failure->timedOut, TransportCause::of($failure->getPrevious() ?? $failure), $sentAt);
         }
 
         try {
             $response = $this->reader->read($reply, [$spec->deadline, $spec->waitDeadline]);
         } catch (BodyReadFailure $failure) {
-            return new Sent($failure->response, $failure->timedOut, $failure->getPrevious() ?? $failure, $sentAt);
+            return new Sent($failure->response, $failure->timedOut, TransportCause::of($failure->getPrevious() ?? $failure), $sentAt);
         }
 
         return new Sent($response, false, null, $sentAt);
