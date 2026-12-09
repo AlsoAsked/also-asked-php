@@ -18,7 +18,7 @@ final class Moment
     /**
      * The date for Unix seconds with a fraction, in UTC.
      *
-     * @throws \LogicException when the seconds are not a finite number
+     * @throws \LogicException when the seconds are not finite, or are outside the range a date can hold
      */
     public static function at(float $seconds): \DateTimeImmutable
     {
@@ -26,7 +26,7 @@ final class Moment
             ? \DateTimeImmutable::createFromFormat('U.u', \sprintf('%.6F', $seconds))
             : false;
         if ($moment === false) {
-            throw new \LogicException('A moment needs finite Unix seconds.');
+            throw new \LogicException('A moment needs finite Unix seconds within the range a date can hold.');
         }
 
         return $moment->setTimezone(new \DateTimeZone('UTC'));

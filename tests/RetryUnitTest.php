@@ -225,12 +225,12 @@ final class RetryUnitTest extends TestCase
         self::assertSame('2026-12-01T12:00:00Z', Moment::rfc3339($date->setTimezone(new \DateTimeZone('Europe/London'))));
         self::assertSame('2026-12-01T12:00:00Z', Moment::rfc3339At(self::START + 0.9));
 
-        foreach ([NAN, INF, -INF] as $seconds) {
+        foreach ([NAN, INF, -INF, 1e20] as $seconds) {
             try {
                 Moment::at($seconds);
                 self::fail('a moment needs finite seconds');
             } catch (\LogicException $refusal) {
-                self::assertStringContainsString('finite', $refusal->getMessage());
+                self::assertStringContainsString('within the range', $refusal->getMessage());
             }
         }
     }
