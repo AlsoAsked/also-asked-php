@@ -90,7 +90,7 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The API version moves from v1 to v1.1: the default `depth` is 2, where API v1 defaulted to 3, so pass `depth: 3` in
   `SearchOptions` to keep the old results (a depth of 3 costs four credits per term without stored results). Searches
   made through API v1 still deliver webhook events in the version 1 format, which `Webhooks::verify()` reads.
-- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.8`, with its shared
+- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.9`, with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
 - The README's Laravel webhook handler now opens with two "before you deploy" steps: raise `post_max_size` above PHP's
