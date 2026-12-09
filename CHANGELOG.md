@@ -93,6 +93,10 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.8`, with its shared
   `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
   `src/` and the docs out of the Composer dist.
+- The README's Laravel webhook handler now opens with two "before you deploy" steps: raise `post_max_size` above PHP's
+  8M default (a larger delivery gets a 413 before the handler runs), and keep the route out of CSRF protection, with
+  `routes/api.php` or `preventRequestForgery(except: [...])`. In Laravel 13 `withoutMiddleware([ValidateCsrfToken::class])`
+  doesn't remove it. The eval's PHP runs failed on both.
 
 ### Removed
 
