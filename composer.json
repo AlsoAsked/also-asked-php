@@ -35,8 +35,8 @@
   "suggest": {
     "ext-zlib": "Lets the SDK ask for gzip-compressed responses",
     "guzzlehttp/guzzle": "The HTTP client the SDK builds when none is injected (with guzzlehttp/psr7)",
-    "nyholm/psr7": "PSR-7 and PSR-17 factories, needed only to wrap a Symfony client as Psr18Client",
-    "symfony/http-client": "An HTTP client the SDK can build or take"
+    "nyholm/psr7": "PSR-7 and PSR-17 factories for symfony/http-client",
+    "symfony/http-client": "An HTTP client the SDK can build or take (with nyholm/psr7)"
   },
   "minimum-stability": "stable",
   "prefer-stable": true,
