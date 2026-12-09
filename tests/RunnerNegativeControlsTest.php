@@ -84,7 +84,7 @@ final class RunnerNegativeControlsTest extends TestCase
      */
     private function invoke(string $method, array $arguments): array
     {
-        $result = new \ReflectionMethod(Runner::class, $method)->invokeArgs(null, $arguments);
+        $result = (new \ReflectionMethod(Runner::class, $method))->invokeArgs(null, $arguments);
         self::assertIsArray($result);
 
         return \array_map(static fn (mixed $failure): string => (string) (\is_scalar($failure) ? $failure : ''), \array_values($result));
