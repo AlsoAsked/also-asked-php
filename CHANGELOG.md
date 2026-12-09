@@ -31,6 +31,11 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 - The conformance results gate: `mise run results` runs the in-process pass and the socket pass through Guzzle's curl
   handler, merges them with `tools/merge-results.php` and checks every scenario with `check_results.py` against the
   committed, empty `conformance-skips.json`. CI runs it, so a silently dropped scenario fails the build.
+- The sandbox smoke test (`tools/sandbox-smoke.php`) follows plan section 4.6: a keyed start, the wait and a replay
+  through `startSearch()` and `performSearch()` on the SDK-built client, the request counts and keys of
+  `[server_error]`, `[unexpected_error]` and `[rate_limit]` (with `maxRetries: 0` and `maxRetryWait: 0` as well), the
+  free 402, `[error]`, `[no_results]`, `[delay 1]` and `[timeout]`, an iterator stopped after a few items, the
+  negotiated HTTP version in its log, and a cleanup of the searches it created.
 - `mise run release vX.Y.Z`, which runs the contract's release script: it refuses a tag unless the push run is green
   and the sandbox smoke job ran its cases. A smoke test that skips for low credits or rate limit now writes a
   `sandbox-smoke-skipped` warning annotation, which the script reads as not run.

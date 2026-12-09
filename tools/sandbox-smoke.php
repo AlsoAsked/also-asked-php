@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 /*
- * The sandbox smoke test (plan sections 3 and 4.6): a few calls against the real sandbox with the key in
- * ALSOASKED_API_KEY, which skips when the account's credits or rate limit are low. It prints no response bodies, sends
- * nothing to production and refuses a key that isn't a sandbox key.
+ * The sandbox smoke test (plan sections 3 and 4.6): calls against the real sandbox with the key in ALSOASKED_API_KEY,
+ * which skips, with a `sandbox-smoke-skipped` annotation, when the account's credits or rate limit are low and fails
+ * under --release. It prints no response bodies, sends nothing to production, refuses a key that isn't a sandbox key
+ * and deletes the searches it created.
  *
  *     php tools/sandbox-smoke.php [--release]
  */
@@ -13,16 +14,92 @@ declare(strict_types=1);
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Exception\InsufficientCreditsException;
+use AlsoAsked\Api\Exception\RateLimitException;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\ServerException;
 use AlsoAsked\Api\SearchOptions;
 use GuzzleHttp\Client;
+use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 
 require \dirname(__DIR__).'/vendor/autoload.php';
 
 const MIN_CREDITS = 40;
 const MIN_RATE_REMAINING = 40;
+const EXPECTED_ATTEMPTS = 3;
+const ITERATOR_ITEMS = 5;
+
+/**
+ * A failed assertion of the smoke test.
+ */
+final class SmokeFailure extends RuntimeException {}
+
+/**
+ * Counts the requests of the injected client and keeps the idempotency key of each and the HTTP versions seen.
+ */
+final class Traffic
+{
+    /** @var list<string> the Idempotency-Key header of each request since the last reset, empty when it had none */
+    public array $keys = [];
+
+    /** @var array<string, true> */
+    public array $versions = [];
+
+    public function reset(): void
+    {
+        $this->keys = [];
+    }
+
+    public function count(): int
+    {
+        return \count($this->keys);
+    }
+}
+
+/**
+ * Fail the run with a message.
+ *
+ * @throws SmokeFailure
+ */
+function expect(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new SmokeFailure("smoke assertion failed: {$message}");
+    }
+}
+
+/**
+ * A Guzzle client that records its traffic, on curl when it is loaded so that the HTTP version is the negotiated one.
+ */
+function countingClient(Traffic $traffic): Client
+{
+    $stack = \extension_loaded('curl') ? HandlerStack::create(new CurlHandler()) : HandlerStack::create();
+    $stack->push(static function (callable $handler) use ($traffic): callable {
+        return static function (RequestInterface $request, array $options) use ($handler, $traffic): mixed {
+            $traffic->keys[] = $request->getHeaderLine('Idempotency-Key');
+
+            return $handler($request, $options)->then(static function (ResponseInterface $response) use ($traffic): ResponseInterface {
+                $traffic->versions[$response->getProtocolVersion()] = true;
+
+                return $response;
+            });
+        };
+    });
+
+    return new Client(['handler' => $stack]);
+}
+
+/**
+ * @throws SmokeFailure
+ */
+function sameKeys(Traffic $traffic, string $key, string $term): void
+{
+    \expect($traffic->count() === EXPECTED_ATTEMPTS, "a {$term} term takes three requests, took {$traffic->count()}");
+    \expect(\array_unique($traffic->keys) === [$key], "the three {$term} requests carry one key");
+}
 
 $options = \getopt('', ['release']);
 $release = \is_array($options) && \array_key_exists('release', $options);
@@ -33,38 +110,12 @@ if (!\is_string($key) || !\str_starts_with($key, 'aa-sandbox-')) {
     exit(2);
 }
 
-$counter = new class {
-    public int $requests = 0;
-
-    public function total(): int
-    {
-        return $this->requests;
-    }
-};
-$stack = HandlerStack::create();
-$stack->push(static function (callable $handler) use ($counter): callable {
-    return static function (RequestInterface $request, array $options) use ($handler, $counter): mixed {
-        ++$counter->requests;
-
-        return $handler($request, $options);
-    };
-});
-$counting = new Client(['handler' => $stack]);
-
-/**
- * Fail the run with a message.
- */
-function expect(bool $condition, string $message): void
-{
-    if (!$condition) {
-        \fwrite(STDERR, "smoke assertion failed: {$message}\n");
-
-        exit(1);
-    }
-}
+$traffic = new Traffic();
+$created = [];
+$client = new AlsoAskedClient($key, Environment::Sandbox);
+$exit = 0;
 
 try {
-    $client = new AlsoAskedClient($key, Environment::Sandbox, httpClient: $counting);
     $account = $client->getAccount();
     $remaining = $account->meta->rateLimit?->remaining;
     if ($account->credits < MIN_CREDITS || ($remaining !== null && $remaining < MIN_RATE_REMAINING)) {
@@ -81,31 +132,109 @@ try {
     }
     \fwrite(STDOUT, "account ok: {$account->credits} credits, request ID ".($account->meta->requestId ?? 'none')."\n");
 
+    // The SDK-built client, start to finish: a keyed start, the wait, and the replays of the same key.
     $idempotencyKey = $client->newIdempotencyKey();
-    $started = $client->startSearch('when to plant broad beans', new SearchOptions(idempotencyKey: $idempotencyKey));
+    $terms = 'when to plant broad beans';
+    $started = $client->startSearch($terms, new SearchOptions(idempotencyKey: $idempotencyKey));
+    $created[] = $started->id;
     $search = $client->waitForSearch($started->id, waitTimeout: 120);
     \expect($search->isComplete(), 'the waited search is complete');
     \expect(($started->meta->idempotencyKey ?? null) === $idempotencyKey, 'the key is in the meta');
-
-    $replayed = $client->startSearch('when to plant broad beans', new SearchOptions(idempotencyKey: $idempotencyKey));
-    \expect($replayed->id === $started->id, 'the same key returns the same search');
-    \expect($replayed->meta?->replayed === true, 'the replay is flagged');
+    foreach (['startSearch' => $client->startSearch(...), 'performSearch' => $client->performSearch(...)] as $name => $replay) {
+        $replayed = $replay($terms, new SearchOptions(idempotencyKey: $idempotencyKey));
+        \expect($replayed->id === $started->id, "{$name} with the same key returns the same search");
+        \expect($replayed->meta?->replayed === true, "the {$name} replay is flagged");
+    }
     \fwrite(STDOUT, "replay ok\n");
 
-    $counter->requests = 0;
+    // The error terms and the free 402, counted through an injected client.
+    $counting = new AlsoAskedClient($key, Environment::Sandbox, httpClient: \countingClient($traffic));
+
+    $traffic->reset();
+    $errorKey = $counting->newIdempotencyKey();
 
     try {
-        $client->startSearch('[server_error]');
+        $counting->startSearch('[server_error]', new SearchOptions(idempotencyKey: $errorKey));
         \expect(false, 'a [server_error] term must raise ServerException');
     } catch (ServerException $error) {
         \expect($error->retryable, 'a server error is retryable');
-        \expect($counter->total() === 3, "a [server_error] term takes three requests, took {$counter->total()}");
+        \sameKeys($traffic, $errorKey, '[server_error]');
     }
     \fwrite(STDOUT, "server_error ok\n");
-    $client->deleteSearch($started->id);
-    \fwrite(STDOUT, "smoke ok\n");
-} catch (AlsoAskedException $error) {
-    \fwrite(STDERR, $error::class.': '.$error->getMessage()."\n");
 
-    exit(1);
+    $traffic->reset();
+    $unknownKey = $counting->newIdempotencyKey();
+
+    try {
+        $counting->startSearch('[unexpected_error]', new SearchOptions(idempotencyKey: $unknownKey));
+        \expect(false, 'an [unexpected_error] term must raise SearchOutcomeUnknownException');
+    } catch (SearchOutcomeUnknownException $error) {
+        \expect($error->idempotencyKey === $unknownKey, 'the outcome-unknown error carries the key');
+        \sameKeys($traffic, $unknownKey, '[unexpected_error]');
+    }
+    \fwrite(STDOUT, "unexpected_error ok\n");
+
+    $traffic->reset();
+
+    try {
+        $counting->startSearch('[rate_limit]');
+        \expect(false, 'a [rate_limit] term must raise RateLimitException');
+    } catch (RateLimitException) {
+        \expect($traffic->count() === EXPECTED_ATTEMPTS, "a [rate_limit] term takes three requests, took {$traffic->count()}");
+    }
+    foreach (['maxRetries' => [0, 60], 'maxRetryWait' => [2, 0]] as $name => [$maxRetries, $maxRetryWait]) {
+        $traffic->reset();
+        $once = new AlsoAskedClient($key, Environment::Sandbox, null, null, $maxRetries, $maxRetryWait, \countingClient($traffic));
+
+        try {
+            $once->startSearch('[rate_limit]');
+            \expect(false, 'a [rate_limit] term must raise RateLimitException');
+        } catch (RateLimitException) {
+            \expect($traffic->count() === 1, "a [rate_limit] term with {$name} 0 takes one request, took {$traffic->count()}");
+        }
+    }
+    \fwrite(STDOUT, "rate_limit ok\n");
+
+    $traffic->reset();
+
+    try {
+        $counting->startSearch(\array_map(static fn (int $index): string => "smoke term {$index}", \range(1, 251)), new SearchOptions(depth: 3));
+        \expect(false, 'a 251-term search at depth 3 must raise InsufficientCreditsException');
+    } catch (InsufficientCreditsException) {
+        \expect($traffic->count() === 1, "the free 402 takes one request, took {$traffic->count()}");
+    }
+    \fwrite(STDOUT, "402 ok\n");
+
+    // The other sandbox terms, and [timeout] through the wait helper, past the server's 90 s window.
+    foreach (['[error]', '[no_results]', '[delay 1]'] as $term) {
+        $created[] = $client->startSearch($term)->id;
+    }
+    $slow = $client->startSearch('[timeout]');
+    $created[] = $slow->id;
+    \expect($client->waitForSearch($slow->id, waitTimeout: 150)->isComplete(), 'a [timeout] search completes through the wait helper');
+    \fwrite(STDOUT, "terms ok\n");
+
+    // The iterator stops after a few items, so a long history costs a page or two.
+    $seen = 0;
+    foreach ($client->iterateSearches(count: 100) as $summary) {
+        if (++$seen >= ITERATOR_ITEMS) {
+            break;
+        }
+    }
+    \fwrite(STDOUT, "iterate ok\n");
+    \fwrite(STDOUT, 'http version: '.\implode(', ', \array_keys($traffic->versions))."\n");
+    \fwrite(STDOUT, "smoke ok\n");
+} catch (AlsoAskedException|SmokeFailure $error) {
+    \fwrite(STDERR, $error::class.': '.$error->getMessage()."\n");
+    $exit = 1;
+} finally {
+    foreach ($created as $searchId) {
+        try {
+            $client->deleteSearch($searchId);
+        } catch (AlsoAskedException) {
+            // Cleanup only: the first failure is the one to report.
+        }
+    }
 }
+
+exit($exit);
