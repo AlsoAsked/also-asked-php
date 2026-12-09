@@ -36,10 +36,6 @@ final readonly class Limits
      */
     public function cappedAt(?float $seconds): self
     {
-        if ($seconds === null) {
-            return $this;
-        }
-
-        return new self(\min($this->requestTimeout, $seconds), $this->timeoutIsDefault, $this->maxRetries, $this->maxRetryWait);
+        return new self(\min($this->requestTimeout, $seconds ?? INF), $this->timeoutIsDefault, $this->maxRetries, $this->maxRetryWait);
     }
 }
