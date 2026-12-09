@@ -42,7 +42,6 @@ final class Requester
                 $log->record($response);
                 $log->lastResponseAt = $response->arrivedAt;
             }
-            $spec->searchState?->rememberIdentity($log->identity());
             if ($response !== null) {
                 $outcome = $this->handleResponse($log, $sent, $response, $timeout);
                 if ($outcome instanceof Completed) {
@@ -94,14 +93,21 @@ final class Requester
     private function responseError(AttemptLog $log, Response $response): AlsoAskedException
     {
         $seen = $this->errors->observe($response, $log);
-        $log->spec->searchState?->rememberError($seen->meta, $seen->identity);
+        $log->lastMeta = $seen->meta;
 
         return $this->errors->forResponse($response, $log, $seen);
     }
 
     private function finish(AttemptLog $log, Response $response): Completed
     {
-        return new Completed($response, $response->meta($log->spec->idempotencyKey), $log->identity(), $log->attemptNumber);
+        return new Completed(
+            $response,
+            $response->meta($log->spec->idempotencyKey),
+            $log->identity(),
+            $log->attemptNumber,
+            $log->ambiguous,
+            $log->conflictBudgetExhausted,
+        );
     }
 
     private function classify(AttemptLog $log, Response $response): Action
@@ -136,7 +142,7 @@ final class Requester
         if ($action->conflict) {
             ++$log->conflictAttempt;
             if ($spec->conflictDeadline?->expired() === true) {
-                $spec->searchState?->exhaustConflictBudget();
+                $log->conflictBudgetExhausted = true;
             }
         } elseif (!($spec->poll && $action->rateLimited)) {
             ++$log->retryNumber;
@@ -154,7 +160,7 @@ final class Requester
         $this->seams->clock->sleep($sleep);
         if ($cut) {
             if ($action->conflict) {
-                $spec->searchState?->exhaustConflictBudget();
+                $log->conflictBudgetExhausted = true;
             }
 
             throw $this->deadlineExpired($log, $response);
@@ -202,9 +208,8 @@ final class Requester
         $clock = $this->seams->clock;
         $limit = Deadline::least([$spec->deadline, $spec->waitDeadline]);
         $body = $spec->body;
-        $state = $spec->searchState;
-        if ($spec->isPost() && $state !== null) {
-            $async = $state->sendsAsync();
+        if ($spec->isPost() && $spec->search !== null) {
+            $async = $log->sendsAsync();
             if ($spec->asyncDecider !== null && !$async) {
                 $async = ($spec->asyncDecider)($timeout);
             }
@@ -302,19 +307,19 @@ final class Requester
     private function deadlineExpired(AttemptLog $log, ?Response $response): AlsoAskedException
     {
         $spec = $log->spec;
-        $state = $spec->searchState;
-        $key = $state?->ambiguousKey();
-        if ($state !== null && $key !== null) {
-            return $this->outcomeUnknown($log, $state, $key, $response, null);
+        $search = $spec->search;
+        $key = $log->ambiguousKey();
+        if ($search !== null && $key !== null) {
+            return $this->outcomeUnknown($log, $search, $key, $response, null);
         }
-        $knownId = $spec->searchId ?? $state?->searchId();
+        $knownId = $spec->searchId;
         if ($knownId !== null) {
-            $meta = $response !== null ? $response->meta($spec->idempotencyKey) : $state?->lastMeta();
+            $meta = $response !== null ? $response->meta($spec->idempotencyKey) : $log->lastMeta;
 
             return $this->errors->waitTimeout(
                 $knownId,
                 $spec->idempotencyKey,
-                $state?->lastSearch(),
+                $spec->search?->lastSearch,
                 $log->attemptNumber > 0 ? $log->identity() : null,
                 $meta,
                 $response?->retryAfter($this->seams->clock->now()),
@@ -331,24 +336,24 @@ final class Requester
     private function connectionError(AttemptLog $log, Sent $sent): AlsoAskedException
     {
         $spec = $log->spec;
-        $state = $spec->searchState;
-        $key = $state?->ambiguousKey();
-        if ($spec->isPost() && $state !== null && $key !== null) {
+        $search = $spec->search;
+        $key = $log->ambiguousKey();
+        if ($spec->isPost() && $search !== null && $key !== null) {
             $cause = $this->errors->connection($log, $sent->timedOut, $sent->error, null);
 
-            return $this->outcomeUnknown($log, $state, $key, $sent->response, $cause);
+            return $this->outcomeUnknown($log, $search, $key, $sent->response, $cause);
         }
         $meta = $sent->response?->meta($spec->idempotencyKey);
 
         return $this->errors->connection($log, $sent->timedOut, $sent->error, $meta);
     }
 
-    private function outcomeUnknown(AttemptLog $log, SearchState $state, string $key, ?Response $response, ?\Throwable $cause): AlsoAskedException
+    private function outcomeUnknown(AttemptLog $log, SearchContext $search, string $key, ?Response $response, ?\Throwable $cause): AlsoAskedException
     {
         return $this->errors->outcomeUnknown(
-            $state,
+            $log,
+            $search,
             $key,
-            $log->attemptNumber,
             $log->identity(),
             $response?->meta($key),
             $response?->retryAfter($this->seams->clock->now()),

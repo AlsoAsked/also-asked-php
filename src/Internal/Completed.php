@@ -18,5 +18,8 @@ final readonly class Completed
         public ResponseMeta $meta,
         public RequestIdentity $identity,
         public int $attempts,
+        /** Whether an attempt of the search may have created it, including those of earlier calls. */
+        public bool $ambiguous = false,
+        public bool $conflictBudgetExhausted = false,
     ) {}
 }

@@ -61,15 +61,15 @@ final readonly class SearchLifecycle
         $call = CallSpec::post(
             Limits::from($this->config, $postDefault),
             SearchBody::from($values, $options),
-            $key,
-            $state,
+            $state->context(),
             $decider,
             $conflictBound,
             $waitBound,
             $bound,
         );
         $done = $this->requester->execute($call);
-        $search = $this->reader->started($done, $state);
+        $state->record($done);
+        $search = $this->reader->started($done, $key);
         if ($search->isDeleted()) {
             if (!$wait) {
                 return $search;
@@ -92,7 +92,7 @@ final readonly class SearchLifecycle
      */
     public function waitFor(string $searchId, float|int $waitTimeout, \DateTimeInterface|float|int|null $deadline): Search
     {
-        $state = SearchState::waiting($searchId, $this->deadlines->now());
+        $state = SearchState::waiting($this->deadlines->now());
         $clock = $this->seams->clock;
 
         return $this->wait($searchId, $state, $this->deadlines->bound($deadline), new Deadline($clock, (float) $waitTimeout), true);
@@ -128,12 +128,13 @@ final readonly class SearchLifecycle
             $call = CallSpec::poll(
                 $searchId,
                 Limits::from($this->config)->cappedAt($pollBound),
-                $state,
-                $state->idempotencyKey,
+                $state->context(),
                 $waitBound,
                 new Deadline($clock, $pollBound === null ? null : \max(0.0, $pollBound)),
             );
-            $search = $this->polled($this->requester->execute($call), $state);
+            $done = $this->requester->execute($call);
+            $state->record($done);
+            $search = $this->polled($done, $state);
             if ($search !== null) {
                 return $search;
             }

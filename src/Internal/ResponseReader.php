@@ -62,9 +62,8 @@ final readonly class ResponseReader
      *
      * @throws AlsoAskedException
      */
-    public function started(Completed $done, SearchState $state): Search
+    public function started(Completed $done, string $key): Search
     {
-        $key = $state->idempotencyKey;
         $replayed = $done->response->header('Idempotent-Replayed') === 'true';
         $meta = $done->meta;
         $searchMeta = new ResponseMeta($meta->requestId, $meta->rayId, $meta->credits, $meta->rateLimit, $key, $replayed);
@@ -72,7 +71,7 @@ final readonly class ResponseReader
         try {
             return Decoder::search(Decoder::json($done->response->body, $done->response->unsupportedEncoding), $searchMeta);
         } catch (DecodeFailure $failure) {
-            throw $this->unexpected($done, $meta, $failure, $key, $state->ambiguousKey());
+            throw $this->unexpected($done, $meta, $failure, $key, $done->ambiguous ? $key : null);
         }
     }
 

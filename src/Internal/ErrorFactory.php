@@ -88,12 +88,12 @@ final class ErrorFactory
             .$this->waitSentence($class, $typedMessage, $response, $body, $retryAfter)
             .$identity->suffix();
         $spec = $log->spec;
-        $state = $spec->searchState;
-        $context = $this->context($meta, $identity, $log->attemptNumber, $spec->idempotencyKey, $retryAfter, $spec->searchId ?? $state?->searchId());
+        $search = $spec->search;
+        $context = $this->context($meta, $identity, $log->attemptNumber, $spec->idempotencyKey, $retryAfter, $spec->searchId);
         $error = $this->make($classified, $message, $response->status, $bodyType, $context, $spec->resumePage, $bodyType === null ? $response : null);
-        $key = $state?->ambiguousKey();
-        if ($state !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)) {
-            return $this->outcomeUnknown($state, $key, $log->attemptNumber, $identity, $meta, $retryAfter, $error);
+        $key = $log->ambiguousKey();
+        if ($search !== null && $key !== null && !\in_array($bodyType, self::PROVES_NO_SEARCH, true)) {
+            return $this->outcomeUnknown($log, $search, $key, $identity, $meta, $retryAfter, $error);
         }
 
         return $error;
@@ -104,14 +104,14 @@ final class ErrorFactory
      */
     public function unexpectedOrUnknown(Response $response, AttemptLog $log, RequestIdentity $identity, ?\Throwable $cause): AlsoAskedException
     {
-        $state = $log->spec->searchState;
+        $search = $log->spec->search;
         $error = $this->unexpected($response, $log, $identity, $cause);
-        $key = $state?->ambiguousKey();
-        if ($response->status >= 300 && $response->status < 400 && $state !== null && $key !== null) {
+        $key = $log->ambiguousKey();
+        if ($response->status >= 300 && $response->status < 400 && $search !== null && $key !== null) {
             return $this->outcomeUnknown(
-                $state,
+                $log,
+                $search,
                 $key,
-                $log->attemptNumber,
                 $identity,
                 $response->meta($log->spec->idempotencyKey),
                 $response->retryAfter($this->clock->now()),
@@ -139,7 +139,7 @@ final class ErrorFactory
             $log->spec->idempotencyKey,
             $response->header('Location'),
             $response->retryAfter($this->clock->now()),
-            $log->spec->searchState?->searchId(),
+            $log->spec->searchId,
             $cause,
         );
     }
@@ -168,20 +168,22 @@ final class ErrorFactory
     }
 
     public function outcomeUnknown(
-        SearchState $state,
+        AttemptLog $log,
+        SearchContext $search,
         string $key,
-        int $attempts,
         RequestIdentity $identity,
         ?ResponseMeta $meta,
         float|int|null $retryAfter,
         ?\Throwable $cause,
     ): SearchOutcomeUnknownException {
+        $attempts = $log->attemptNumber;
+
         return new SearchOutcomeUnknownException(
-            Messages::outcomeUnknown($key, $state->firstSentAt, $state->conflictBudgetExhausted(), $attempts, $identity),
+            Messages::outcomeUnknown($key, $search->firstSentAt, $log->conflictBudgetExhausted, $attempts, $identity),
             $key,
-            $state->inputs,
-            $state->firstSentAt,
-            $this->context($meta, $identity, $attempts, $key, $retryAfter, $state->searchId()),
+            $search->inputs,
+            $search->firstSentAt,
+            $this->context($meta, $identity, $attempts, $key, $retryAfter, $log->spec->searchId),
             $cause,
         );
     }
@@ -235,7 +237,7 @@ final class ErrorFactory
             $log->attemptNumber,
             $log->spec->idempotencyKey,
             null,
-            $log->spec->searchId ?? $log->spec->searchState?->searchId(),
+            $log->spec->searchId,
         );
 
         return $timedOut ? new ApiTimeoutException($message, $context, $cause) : new ApiConnectionException($message, $context, $cause);
@@ -249,7 +251,7 @@ final class ErrorFactory
             $log->attemptNumber,
             $log->spec->idempotencyKey,
             null,
-            $log->spec->searchId ?? $log->spec->searchState?->searchId(),
+            $log->spec->searchId,
         );
 
         return new ApiTimeoutException("The call's deadline passed before a response arrived.".$log->identity()->suffix(), $context);
