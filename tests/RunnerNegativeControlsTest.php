@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AlsoAsked\Api\Tests;
+
+use AlsoAsked\Api\Enum\PlanTypeValue;
+use AlsoAsked\Api\Model\Account;
+use AlsoAsked\Api\Model\ResponseMeta;
+use AlsoAsked\Api\Tests\Conformance\Forms;
+use AlsoAsked\Api\Tests\Conformance\Runner;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The conformance runner's secret and expectation checks fail when a leak or an unknown field is planted.
+ *
+ * @internal
+ */
+#[CoversNothing]
+final class RunnerNegativeControlsTest extends TestCase
+{
+    private const string KEY = 'aa-sandbox-planted-key-0000000000000000';
+
+    public function testAMessageLeakFailsTheErrorCheck(): void
+    {
+        $failures = $this->check(new \RuntimeException('failed with '.self::KEY), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]]);
+
+        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
+    }
+
+    public function testALeakInThePreviousChainFailsTheErrorCheck(): void
+    {
+        $error = new \RuntimeException('outer', 0, new \LogicException('inner '.self::KEY));
+
+        self::assertNotNull(Forms::leak($error, [self::KEY]));
+    }
+
+    public function testALeakInAValueFailsTheValueCheck(): void
+    {
+        $value = new class(self::KEY) {
+            public function __construct(public string $secret) {}
+        };
+
+        self::assertNotSame([], $this->check($value, ['secretsAbsent' => true]));
+    }
+
+    public function testAnAbsentLeakPasses(): void
+    {
+        self::assertNull(Forms::leak(new \RuntimeException('clean'), [self::KEY]));
+    }
+
+    public function testAFieldInADebugFormFailsStringFormsOmit(): void
+    {
+        $account = new Account('acct-1', 'Ada', 'ada@example.com', new PlanTypeValue('free'), 1, 1, 0, new \DateTimeImmutable(), new \DateTimeImmutable(), new ResponseMeta(null, null, null, null));
+
+        self::assertNotSame([], $this->invoke('omitted', ['step', $account, ['id']]));
+        self::assertSame([], $this->invoke('omitted', ['step', $account, ['email', 'name']]));
+    }
+
+    public function testUnknownExpectationKeysFail(): void
+    {
+        $failures = $this->invoke('unknownExpectations', [['steps' => ['one' => ['value' => [], 'secretAbsent' => true]], 'extra' => 1]]);
+
+        self::assertSame(['unknown expectation expect.extra', 'unknown expectation one.secretAbsent'], $failures);
+    }
+
+    /**
+     * @param array<string, mixed> $expected
+     *
+     * @return list<string>
+     */
+    private function check(mixed $actual, array $expected): array
+    {
+        $scenario = ['client' => ['apiKey' => self::KEY]];
+
+        return $this->invoke('checkOutcome', ['step', $actual, $expected, $scenario]);
+    }
+
+    /**
+     * @param list<mixed> $arguments
+     *
+     * @return list<string>
+     */
+    private function invoke(string $method, array $arguments): array
+    {
+        $result = new \ReflectionMethod(Runner::class, $method)->invokeArgs(null, $arguments);
+        self::assertIsArray($result);
+
+        return \array_map(static fn (mixed $failure): string => (string) (\is_scalar($failure) ? $failure : ''), \array_values($result));
+    }
+}

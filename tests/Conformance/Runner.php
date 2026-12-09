@@ -24,12 +24,33 @@ final class Runner
 {
     private const SYNTHETIC = ['synthetic-1' => 1, 'synthetic-2' => 2];
 
+    /** The keys of `expect` that a check reads (scenario.schema.json, `expect`). */
+    private const EXPECT_KEYS = ['construct', 'steps', 'elapsed', 'realTime', 'distinctIdempotencyKeys', 'proxySawConnect'];
+
+    /** The keys of a step's expectation that a check reads (scenario.schema.json, `outcome`). */
+    private const OUTCOME_KEYS = ['value', 'meta', 'error', 'cancelled', 'secretsAbsent', 'stringFormsOmit'];
+
     private function __construct() {}
+
+    /**
+     * Runs a scenario on a fresh stack: an exception thrown in a Fiber has a trace of the Fiber's own frames, so the
+     * forms checked for secrets (`print_r` and `var_dump` print a trace's arguments) don't walk the test runner's
+     * objects.
+     *
+     * @return array{status: string, pass: list<string>, reason?: string, note?: string}
+     */
+    public static function run(string $id, ?string $case, bool $socket = false, ?MockServer $server = null, string $http = 'guzzle-curl'): array
+    {
+        $fiber = new \Fiber(static fn (): array => self::execute($id, $case, $socket, $server, $http));
+        $fiber->start();
+
+        return $fiber->getReturn();
+    }
 
     /**
      * @return array{status: string, pass: list<string>, reason?: string, note?: string}
      */
-    public static function run(string $id, ?string $case, bool $socket = false, ?MockServer $server = null, string $http = 'guzzle-curl'): array
+    private static function execute(string $id, ?string $case, bool $socket, ?MockServer $server, string $http): array
     {
         $scenario = Support::scenario($id, $case);
         $clockSpec = $scenario['clock'] ?? [];
@@ -65,9 +86,9 @@ final class Runner
             );
         }
         $expected = $scenario['expect'];
-        $constructFailures = [];
+        $constructFailures = self::unknownExpectations($expected);
         if (isset($expected['construct'])) {
-            $constructFailures = self::construct($scenario, $expected['construct']);
+            $constructFailures = [...$constructFailures, ...self::construct($scenario, $expected['construct'])];
             if (($scenario['steps'] ?? []) === [] || isset($expected['construct']['error'])) {
                 return Support::result($constructFailures, $socket ? $pass : 'in-process');
             }
@@ -283,8 +304,12 @@ final class Runner
      *
      * @return list<string>
      */
-    private static function construct(array $scenario, array $expected): array
-    {
+    private static function construct(
+        #[\SensitiveParameter]
+        array $scenario,
+        #[\SensitiveParameter]
+        array $expected,
+    ): array {
         $client = $scenario['client'] ?? [];
         $options = $client['options'] ?? [];
         $key = Support::apiKey($scenario);
@@ -329,8 +354,11 @@ final class Runner
                     $failures[] = "construct message lacks {$text}";
                 }
             }
-            if (($want['secretsAbsent'] ?? false) && $key !== '' && self::leaks($error, $key)) {
-                $failures[] = 'API key appears in construction error';
+            if (($want['secretsAbsent'] ?? false) && $key !== '') {
+                $leak = Forms::leak($error, [$key]);
+                if ($leak !== null) {
+                    $failures[] = "API key appears in the construction error's {$leak}";
+                }
             }
 
             return $failures;
@@ -341,14 +369,60 @@ final class Runner
         $value = ['environment' => $built->environment()?->value, 'baseUrl' => $built->__debugInfo()['baseUrl'], 'defaults' => Defaults::dump()];
         $failures = Normaliser::missing($value, $expected['value'], 'construct');
         if (($expected['secretsAbsent'] ?? false) && $key !== '') {
-            foreach ([\print_r($built, true), \serialize($built)] as $form) {
-                if (\str_contains($form, $key)) {
-                    $failures[] = 'API key appears in the client';
-                }
+            $leak = Forms::leak($built, [$key]);
+            if ($leak !== null) {
+                $failures[] = "API key appears in the client's {$leak}";
             }
         }
 
         return $failures;
+    }
+
+    /**
+     * The keys of an expectation that no check reads: a runner fails on an unknown field (CONTRACT.md, "Runners").
+     *
+     * @param array<string, mixed> $expect
+     *
+     * @return list<string>
+     */
+    private static function unknownExpectations(array $expect): array
+    {
+        $failures = [];
+        foreach (\array_diff(\array_keys($expect), self::EXPECT_KEYS) as $key) {
+            $failures[] = "unknown expectation expect.{$key}";
+        }
+        foreach ($expect['steps'] ?? [] as $stepId => $outcome) {
+            foreach (\array_diff(\array_keys($outcome), self::OUTCOME_KEYS) as $key) {
+                $failures[] = "unknown expectation {$stepId}.{$key}";
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * The secrets a scenario must keep out of its errors and values: the API key and the signing key of each webhook
+     * vector its steps run.
+     *
+     * @param array<string, mixed> $scenario
+     *
+     * @return list<string>
+     */
+    private static function secrets(array $scenario): array
+    {
+        $secrets = [Support::apiKey($scenario)];
+        $steps = [];
+        foreach ($scenario['steps'] ?? [] as $step) {
+            \array_push($steps, ...($step['parallel'] ?? [$step]));
+        }
+        foreach ($steps as $step) {
+            $name = $step['args']['vector'] ?? null;
+            if (\is_string($name)) {
+                $secrets[] = self::vectorKey(Support::vector($name));
+            }
+        }
+
+        return \array_values(\array_filter($secrets, static fn (string $secret): bool => \trim($secret) !== ''));
     }
 
     private static function replaceMock(string $value): string
@@ -433,8 +507,10 @@ final class Runner
     /**
      * @param array<string, mixed> $vector
      */
-    private static function verifyVector(array $vector): mixed
-    {
+    private static function verifyVector(
+        #[\SensitiveParameter]
+        array $vector,
+    ): mixed {
         $headers = [];
         foreach ($vector['headers'] as [$name, $value]) {
             if (isset($headers[$name])) {
@@ -452,8 +528,10 @@ final class Runner
      *
      * @return array<string, string>
      */
-    private static function signVector(array $vector): array
-    {
+    private static function signVector(
+        #[\SensitiveParameter]
+        array $vector,
+    ): array {
         $timestamp = $vector['signedWith']['timestamp'] ?? $vector['now'];
 
         return WebhookSigner::sign((string) \base64_decode($vector['body']['base64'], true), self::vectorKey($vector), (int) $timestamp);
@@ -571,8 +649,9 @@ final class Runner
             foreach (self::repeated($message) as $sentence) {
                 $failures[] = "{$stepId}: message repeats {$sentence}";
             }
-            if (($want['secretsAbsent'] ?? false) && Support::apiKey($scenario) !== '' && self::leaks($actual, Support::apiKey($scenario))) {
-                $failures[] = "{$stepId}: API key appears in error forms";
+            $leak = ($want['secretsAbsent'] ?? false) === true ? Forms::leak($actual, self::secrets($scenario)) : null;
+            if ($leak !== null) {
+                $failures[] = "{$stepId}: a secret appears in {$leak}";
             }
             foreach ($want['fields'] ?? [] as $name => $value) {
                 if (!Normaliser::match($error[$name] ?? null, $value)) {
@@ -618,23 +697,48 @@ final class Runner
         if (isset($expected['value'])) {
             \array_push($failures, ...Normaliser::missing(Normaliser::value($actual), $expected['value'], $stepId));
         }
+        if (($expected['secretsAbsent'] ?? false) && \is_object($actual)) {
+            $leak = Forms::leak($actual, self::secrets($scenario));
+            if ($leak !== null) {
+                $failures[] = "{$stepId}: a secret appears in {$leak}";
+            }
+        }
+        if (($expected['stringFormsOmit'] ?? []) !== []) {
+            \array_push($failures, ...self::omitted($stepId, $actual, $expected['stringFormsOmit']));
+        }
 
         return $failures;
     }
 
-    private static function leaks(\Throwable $error, string $secret): bool
+    /**
+     * The fields of a value whose values show in its string and debug forms (`(string)`, `print_r`, `var_dump`).
+     *
+     * @param list<string> $names concept field names
+     *
+     * @return list<string>
+     */
+    private static function omitted(string $stepId, mixed $actual, array $names): array
     {
-        $forms = [(string) $error, \serialize($error)];
-        for ($previous = $error->getPrevious(); $previous !== null; $previous = $previous->getPrevious()) {
-            $forms[] = (string) $previous;
+        if (!\is_object($actual)) {
+            return ["{$stepId}: stringFormsOmit needs a value that is an object"];
         }
-        foreach ($forms as $form) {
-            if (\str_contains($form, $secret)) {
-                return true;
+        $fields = Normaliser::value($actual);
+        $failures = [];
+        foreach ($names as $name) {
+            $value = $fields[$name] ?? null;
+            if (!\is_string($value) || $value === '') {
+                $failures[] = "{$stepId}: stringFormsOmit names {$name}, which the value has no text for";
+
+                continue;
+            }
+            foreach (Forms::of($actual) as $form => $text) {
+                if (\preg_match('/ (string|print_r|var_dump)$/', $form) === 1 && \str_contains($text, $value)) {
+                    $failures[] = "{$stepId}: {$name} appears in {$form}";
+                }
             }
         }
 
-        return false;
+        return $failures;
     }
 
     /**
