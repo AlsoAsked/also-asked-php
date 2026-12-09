@@ -31,9 +31,22 @@ parameters:
                 - 'strtotime()'
                 - 'date_create()'
                 - 'date_create_immutable()'
+                - 'getdate()'
+                - 'localtime()'
+                - 'gettimeofday()'
             message: 'use the Clock seam'
             allowIn:
                 - src/Internal/Time/SystemClock.php
+                - tests/*
+                - tools/*
+        -
+            function:
+                - 'date_create_from_format()'
+                - 'date_create_immutable_from_format()'
+            message: 'a format without `!` or `|` takes the missing fields from the clock; use the Time or Response code'
+            allowIn:
+                - src/Internal/Time/Moment.php
+                - src/Internal/Http/Response.php
                 - tests/*
                 - tools/*
         -
@@ -55,20 +68,19 @@ parameters:
             allowIn:
                 - tests/*
                 - tools/*
-    # `new DateTimeImmutable()` reads the wall clock; the SDK parses a given string instead.
-    disallowedMethodCalls:
+    # A format of createFromFormat() that lacks `!` or `|` takes the fields it doesn't name from the clock, so only the two
+    # files whose formats name every field may call it. WallClockConstructorRule covers `new DateTime[Immutable]`.
+    disallowedStaticCalls:
         -
             method:
-                - 'DateTime::__construct()'
-                - 'DateTimeImmutable::__construct()'
-            message: 'use the Clock seam, or pass the text to parse'
+                - 'DateTime::createFromFormat()'
+                - 'DateTimeImmutable::createFromFormat()'
+            message: 'a format without `!` or `|` takes the missing fields from the clock'
             allowIn:
+                - src/Internal/Time/Moment.php
+                - src/Internal/Http/Response.php
                 - tests/*
                 - tools/*
-            allowParamsAnywhereAnyValue:
-                -
-                    position: 1
-                    name: 'datetime'
     disallowedSuperglobals:
         -
             superglobal:
@@ -179,3 +191,4 @@ parameters:
 rules:
     - AlsoAsked\Tooling\PHPStan\DocSummaryRule
     - AlsoAsked\Tooling\PHPStan\InternalMethodShapeRule
+    - AlsoAsked\Tooling\PHPStan\WallClockConstructorRule
