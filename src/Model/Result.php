@@ -12,7 +12,7 @@ final readonly class Result
     /**
      * @internal
      *
-     * @param list<int>    $position
+     * @param list<int> $position
      * @param list<string> $aiOverviewHrefs
      * @param list<string> $aiOverviewPageTitles
      * @param list<Result> $results

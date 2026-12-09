@@ -37,14 +37,14 @@ final class Webhooks
      * echo $event->search->id, "\n";
      * ```
      *
-     * @param string                               $rawBody    the request body, byte for byte
-     * @param array<null|list<null|string>|string> $headers    the request headers; names match in any case
-     * @param string                               $signingKey the webhook signing key, for example from
-     *                                                         `ALSOASKED_WEBHOOK_SIGNING_KEY`
+     * @param string $rawBody the request body, byte for byte
+     * @param array<null|list<null|string>|string> $headers the request headers; names match in any case
+     * @param string $signingKey the webhook signing key, for example from
+     *                           `ALSOASKED_WEBHOOK_SIGNING_KEY`
      *
-     * @throws WebhookVerificationException  when the request isn't authentic or is too old: answer 401
+     * @throws WebhookVerificationException when the request isn't authentic or is too old: answer 401
      * @throws WebhookMalformedBodyException when the body is authentic but unusable: answer 2xx and log it
-     * @throws ConfigurationException        when the signing key is blank or has surrounding whitespace
+     * @throws ConfigurationException when the signing key is blank or has surrounding whitespace
      */
     public static function verify(
         string $rawBody,

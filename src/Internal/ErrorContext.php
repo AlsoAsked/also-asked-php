@@ -14,8 +14,8 @@ use AlsoAsked\Api\Model\RateLimit;
 final readonly class ErrorContext
 {
     /**
-     * @param list<string>   $requestIds every request ID seen, in order
-     * @param list<string>   $rayIds     every Ray ID seen, in order
+     * @param list<string> $requestIds every request ID seen, in order
+     * @param list<string> $rayIds every Ray ID seen, in order
      * @param null|float|int $retryAfter seconds
      */
     public function __construct(

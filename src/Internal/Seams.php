@@ -12,7 +12,7 @@ namespace AlsoAsked\Api\Internal;
 final readonly class Seams
 {
     /**
-     * @param null|\Closure():float  $random   a value in [0, 1) for jitter
+     * @param null|\Closure():float $random a value in [0, 1) for jitter
      * @param null|\Closure():string $keyMaker makes an idempotency key
      */
     public function __construct(
