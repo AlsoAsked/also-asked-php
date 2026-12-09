@@ -14,7 +14,7 @@ namespace AlsoAsked\Api\Internal;
  */
 final class TransportCause extends \RuntimeException
 {
-    private function __construct(string $message, int $code, public readonly string $causeClass)
+    private function __construct(string $message, int $code)
     {
         parent::__construct($message, $code);
     }
@@ -23,6 +23,6 @@ final class TransportCause extends \RuntimeException
         #[\SensitiveParameter]
         \Throwable $original,
     ): self {
-        return new self($original::class.': '.$original->getMessage(), (int) $original->getCode(), $original::class);
+        return new self($original::class.': '.$original->getMessage(), (int) $original->getCode());
     }
 }

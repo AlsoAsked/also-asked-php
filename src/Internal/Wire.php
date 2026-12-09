@@ -20,7 +20,7 @@ final class Wire
     {
         $pairs = [];
         foreach ($headers as $name => $values) {
-            foreach ((array) $values as $value) {
+            foreach (\is_array($values) ? $values : [$values] as $value) {
                 $pairs[] = [(string) $name, $value];
             }
         }
