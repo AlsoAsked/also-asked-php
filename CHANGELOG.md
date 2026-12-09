@@ -10,95 +10,77 @@ Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v
 
 ### Added
 
-- The implementation of the 2.0.0 surface, in place of the stub: the client with `getAccount`, `listSearches`,
-  `getSearch`, `deleteSearch`, `performSearch`, `startSearch`, `waitForSearch` and `iterateSearches`, the retry,
-  conflict and deadline rules of the contract, hand-written hydration of the models, the exceptions' messages, the
-  webhook check, `Testing\WebhookSigner`, and transports for Guzzle, Symfony HttpClient and any PSR-18 client.
-- The conformance runner, `tests/run-conformance.php`: every scenario in process on virtual time, and through the mock
-  server on Guzzle (curl and stream handlers), Symfony HttpClient (curl and native) and a Symfony client wrapped as
-  `Psr18Client`, with the client a scenario names injected through the constructor's own transport choice. The
-  conformance submodule moves to `contract-v1.1.4`. Six scenarios that count `GET` requests after a reset are not
-  applicable on Symfony's curl client, which resends a `GET` itself.
-- CI on PHP 8.3 to 8.6 on the lowest and highest dependencies, with the scenarios through Guzzle (curl and stream)
-  and Symfony HttpClient (curl and native), a coverage floor (90 % of `src/`, 100 % of the webhook, retry, error and body
-  files, over the highest and the lowest dependencies), the packaging test on PHP 8.3, the examples job and the sandbox
-  smoke test. The examples cover every core
-  operation, a Laravel job and a Symfony Messenger message, a Lambda-style handler, a Symfony webhook controller and a
-  test with `Testing\WebhookSigner`.
-- The webhook handlers run in CI: the README's Laravel handler, in a minimal Laravel app, and the Symfony controller are
-  each served with `php -S` and get the mock server's six deliveries (valid, tampered, stale, empty, other
-  environment and a body above PHP's default `post_max_size`), and each has an in-process test with
-  `Testing\WebhookSigner`. The Messenger handler runs against its mock session like the Laravel job.
-- The README and `llms.txt` carry the example regions of plan section 2.17 (retrying yourself, queue jobs, rate
-  limits, blocking times, the HTTP client, the quick start, the safe resend, the Laravel handler and the error
-  classes), and the snippet check in `mise run lint:shared` now runs in full, so an operation or helper without a
-  region fails it. `get_search.php` shows `isDeleted()` and `isComplete()`, and `safe_resend.php` checks
-  `retryBefore`.
-- The conformance results gate: `mise run results` runs the in-process pass and the socket pass through Guzzle's curl
-  handler, merges them with `tools/merge-results.php` and checks every scenario with `check_results.py` against the
-  committed, empty `conformance-skips.json`. CI runs it, so a silently dropped scenario fails the build.
-- The sandbox smoke test (`tools/sandbox-smoke.php`) follows plan section 4.6: a keyed start, the wait and a replay
-  through `startSearch()` and `performSearch()` on the SDK-built client, the request counts and keys of
-  `[server_error]`, `[unexpected_error]` and `[rate_limit]` (with `maxRetries: 0` and `maxRetryWait: 0` as well), the
-  free 402, `[error]`, `[no_results]`, `[delay 1]` and `[timeout]`, an iterator stopped after a few items, the
-  negotiated HTTP version in its log, and a cleanup of the searches it created.
-- `mise run release vX.Y.Z`, which runs the contract's release script: it refuses a tag unless the push run is green
-  and the sandbox smoke job ran its cases. A smoke test that skips for low credits or rate limit now writes a
-  `sandbox-smoke-skipped` warning annotation, which the script reads as not run.
-- The release workflow, which runs on a `v*` tag: it checks the CI run on the tagged commit, waits for Packagist's
-  `p2` data to name this repository and that commit, then publishes the GitHub release with the source archive's hash.
-- The SDK conformance contract as a git submodule at `conformance/` (commit fc35551), with its shared
-  `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs; `.gitattributes` keeps everything but
-  `src/` and the docs out of the Composer dist.
-- A signature-only stub of the 2.0.0 public surface, for review before the contract freeze: `AlsoAskedClient`,
-  `SearchOptions`, `Webhooks`, `Testing\WebhookSigner`, the models in `AlsoAsked\Api\Model`, the enums and their
-  value objects in `AlsoAsked\Api\Enum`, the exceptions in `AlsoAsked\Api\Exception`, and the version 1
-  `AlsoAsked\Api\Client`, whose `create()` points to UPGRADE.md. Every other method throws a `LogicException` until it
-  is implemented.
-- `AlsoAsked\Api\SearchInputs`, the type of `SearchOutcomeUnknownException::$searchInputs` in place of an array
-  shape: the `terms` as sent, in order, and the `options` the call passed, as the names table at fc35551 lists them.
-- The exceptions' serialised form, implemented ahead of the rest of the stub: `__serialize()` keeps the message,
-  code, file, line and every error field (scalars, lists and SDK value objects) and drops only `getPrevious()` and the
-  trace, which can hold the request with its `X-Api-Key`; `__unserialize()` restores them, with an empty trace.
-- The `Language` and `Region` enums, generated from the contract's `locales.json` by `tools/generate-locales.php`.
+- The SDK, in `AlsoAsked\Api`:
+  - `AlsoAskedClient` with `getAccount`, `listSearches`, `getSearch`, `deleteSearch`, `performSearch`, `startSearch`,
+    `waitForSearch` and `iterateSearches`, the retry, conflict, idempotency and deadline rules of the contract, and
+    `newIdempotencyKey()`;
+  - `SearchOptions` and `SearchInputs`, the type of `SearchOutcomeUnknownException::$searchInputs`;
+  - read-only models in `Model`, the `Language` and `Region` enums generated from the contract's `locales.json`, and
+    value objects for the statuses, so a value this SDK version doesn't know still reads;
+  - the exceptions in `Exception`, which all extend `AlsoAskedException`, with messages that name the request ID or
+    Ray ID, and a serialised form that keeps every error field and drops `getPrevious()` and the trace, which can hold
+    the request with its `X-Api-Key`;
+  - `Webhooks::verify()` and `Testing\WebhookSigner`;
+  - transports for Guzzle 7 and 8 (curl and stream handlers), Symfony HttpClient and any PSR-18 client, with no
+    redirects, per-request timeouts and the limits the README's Network section lists.
+- Input checks before anything is sent: a term, language or region that isn't valid UTF-8 raises
+  `InvalidArgumentException` naming it. The `deadline` of `iterateSearches()` bounds each page request, and a point in
+  time bounds the whole walk.
+- An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
+  connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
+  except `deadline`, and the README says so.
+- The README, `llms.txt` and `UPGRADE.md`, with the example regions of plan section 2.17 copied from CI-run examples.
+  The README's Network section says how each client picks up a proxy and a CA store (every client uses
+  `HTTPS_PROXY`), which limits each client enforces, and that Symfony's curl client can send up to 9 requests for one
+  call.
+- `examples/`, its own Composer project with Laravel 13: every core operation, a Laravel job and a Symfony Messenger
+  message, a Lambda-style handler, a Symfony controller, the README's Laravel webhook handler and a test with
+  `Testing\WebhookSigner`.
+- CI:
+  - the shared checks (actionlint, zizmor, shellcheck, typos, rumdl, Vale, Biome, the README and snippet checks and
+    the shared-file drift check) and `composer check` on PHP 8.5, through mise tasks that run the same way locally;
+  - PHP 8.3 to 8.6 on the lowest and highest dependencies, with every conformance scenario in process and through the
+    mock server on Guzzle (curl and stream), Symfony HttpClient (curl and native) and a Symfony client wrapped as
+    `Psr18Client`, each with the client a scenario names injected through the constructor's own transport choice, and
+    six scenarios that count `GET` requests reported not applicable on Symfony's curl client, which resends a `GET`
+    itself;
+  - the results gate: `mise run results` merges the in-process and socket passes and checks every scenario with
+    `check_results.py` against the committed, empty `conformance-skips.json`;
+  - a coverage floor of 90 % of `src/` and 100 % of the exception, webhook, retry, error and body files, over the
+    highest and the lowest dependencies;
+  - the packaging test on PHP 8.3, and the names check against the contract's names table;
+  - the examples job: every example against its mock session, and each webhook handler served with `php -S` and sent
+    the mock server's six deliveries (valid, tampered, stale, empty, other environment and a body above PHP's default
+    `post_max_size`), with its own test using `Testing\WebhookSigner`;
+  - the sandbox smoke test, which follows plan section 4.6: a keyed start, the wait and a replay through
+    `startSearch()` and `performSearch()` on the SDK-built client, the request counts and keys of `[server_error]`,
+    `[unexpected_error]` and `[rate_limit]`, the free 402, `[error]`, `[no_results]`, `[delay 1]` and `[timeout]`, the
+    negotiated HTTP version in its log, and a cleanup of its searches. A run that skips for low credits writes a
+    `sandbox-smoke-skipped` warning annotation.
+- `mise run release vX.Y.Z`, which runs the contract's release script and refuses a tag unless the push run is green
+  and the smoke job ran its cases, and a release workflow on a `v*` tag that checks the CI run on the tagged commit,
+  waits for Packagist's `p2` data to name this repository and that commit, then publishes the GitHub release with the
+  source archive's hash.
 - The development tools, in `tools/` with their own lockfile under a 7-day Composer cooldown: PHPStan at level 10
   with bleedingEdge, every strict rule, the deprecation and PHPUnit rules, checked exceptions and a rule that every
   public symbol has a summary; php-cs-fixer; shipmonk/composer-dependency-analyser. `ci/run.sh` runs them, PHPUnit,
-  `composer validate --strict` and `composer audit` in a digest-pinned PHP 8.5 image, through `composer check`.
-- The names check: `tools/surface.php` lists the exported names with Reflection, skipping `@internal` symbols, for
-  `conformance/tools/surface.py` to compare with the contract's names table.
-- The README draft, and the `quickstart`, `handle_errors` and Laravel webhook handler examples in `examples/`, its own
-  Composer project with Laravel 13, type-checked by PHPStan against the stub. The README's code blocks are copies of
-  the example regions.
-- A second php-cs-fixer config for the examples, `examples/.php-cs-fixer.dist.php`: the SDK's rules without
-  `native_function_invocation`, so the examples and the README call `response()` and `env()`, not `\response()`.
-  `composer cs` and `composer fmt` run both configs.
-- CI runs the shared checks (actionlint, zizmor, shellcheck, typos, rumdl, Vale, Biome, the README and snippet
-  checks and the shared-file drift check), `composer check` on PHP 8.5 and the names check, all through mise tasks
-  that run the same way locally (`mise run check`, which runs the names check after `composer check`, since both
-  install the Composer projects).
+  `composer validate --strict` and `composer audit` in a digest-pinned PHP 8.5 image.
 
 ### Changed
 
-- The conformance submodule moves to 234d219, the commit the contract-v1.0.0 tag will name.
-- `composer.json` requires PHP 8.3, ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7 interfaces only, suggests
-  Guzzle or Symfony HttpClient, and has no `version` field. `nyholm/psr7` is suggested only for a Symfony client
-  wrapped as `Psr18Client`.
-- The README's Network section says how each client picks up a proxy and a CA store (every client uses
-  `HTTPS_PROXY`), which limits each client enforces, and that Symfony's curl client can send up to 9 requests for one
-  call.
-- An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
-  connection and never answers ends a call after `requestTimeout`; an injected Guzzle 7 client is bounded by
-  `deadline` alone, as the README now says.
-- The `deadline` of `iterateSearches()` bounds each page request, as the contract says, and a point in time bounds the
-  whole walk.
-- A term, language or region that isn't valid UTF-8 raises `InvalidArgumentException` naming it before anything is
-  sent, in place of a `JsonException`.
+- `composer.json` requires PHP 8.3 (version 1 said 7.4), ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7
+  interfaces only, suggests Guzzle or Symfony HttpClient, and has no `version` field. `nyholm/psr7` is suggested only
+  for a Symfony client wrapped as `Psr18Client`.
+- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.4`, with its shared
+  `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
+  `src/` and the docs out of the Composer dist.
 
 ### Removed
 
-- The generated v1 client from `main`: the Jane OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config
-  and the API specification submodule. They stay on the `1.x` branch.
+- **Breaking:** the version 1 client, `AlsoAsked\Api\Client`, with its generated models and normalisers. The Jane
+  OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config and the API specification submodule go with it,
+  and stay on the `1.x` branch. `Client::create()` throws a `LogicException` that points to `UPGRADE.md`, which maps
+  version 1 to version 2.
 
 ## [1.1.0] - 2023-09-06
 
