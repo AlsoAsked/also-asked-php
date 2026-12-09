@@ -17,7 +17,8 @@
   sniffs (`phpcs.xml.dist`) holds `src/` and `tools/src/` to cognitive complexity 10, 40 lines a method, 300 a class,
   nesting 3 and 120 columns (the generated `Language` and `Region` enums are left out, and `WebhookSigner::sampleBody()`
   is one JSON line). PHPStan (`phpstan.neon.dist`) adds the phpat layering rules in `tools/src/Architecture/Layering.php`,
-  spaze's disallowed calls (the clock, the environment and debug output each have one home), ShipMonk's dead-code and
+  spaze's disallowed calls (the clock, date and time-parsing functions, `new DateTime` without text to parse, the
+  environment and debug output each have one home; `new DateTimeImmutable('now')` is not caught), ShipMonk's dead-code and
   strict rules, and two rules of ours in `tools/src/PHPStan/`: `DocSummaryRule` (a summary on every method
   of `src/Internal`, private ones too, and on a public type's public members) and `InternalMethodShapeRule` (at most
   five parameters, and no boolean that selects what a method does). Don't add a baseline or an ignore: change the code.

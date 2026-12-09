@@ -222,6 +222,15 @@ final class RetryUnitTest extends TestCase
         self::assertSame('2026-12-01T12:00:00.250000+00:00', $date->format('Y-m-d\TH:i:s.uP'));
         self::assertSame('2026-12-01T12:00:00Z', Moment::rfc3339($date->setTimezone(new \DateTimeZone('Europe/London'))));
         self::assertSame('2026-12-01T12:00:00Z', Moment::rfc3339At(self::START + 0.9));
+
+        foreach ([NAN, INF, -INF] as $seconds) {
+            try {
+                Moment::at($seconds);
+                self::fail('a moment needs finite seconds');
+            } catch (\LogicException $refusal) {
+                self::assertStringContainsString('finite', $refusal->getMessage());
+            }
+        }
     }
 
     public function testTheSystemClockTellsTheTimeAndSleeps(): void

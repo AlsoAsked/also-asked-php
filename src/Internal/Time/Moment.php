@@ -16,13 +16,20 @@ final class Moment
     private function __construct() {}
 
     /**
-     * The date for Unix seconds with a fraction, in UTC, or the current date when the seconds can't be parsed.
+     * The date for Unix seconds with a fraction, in UTC.
+     *
+     * @throws \LogicException when the seconds are not a finite number
      */
     public static function at(float $seconds): \DateTimeImmutable
     {
-        $moment = \DateTimeImmutable::createFromFormat('U.u', \sprintf('%.6F', $seconds));
+        $moment = \is_finite($seconds)
+            ? \DateTimeImmutable::createFromFormat('U.u', \sprintf('%.6F', $seconds))
+            : false;
+        if ($moment === false) {
+            throw new \LogicException('A moment needs finite Unix seconds.');
+        }
 
-        return ($moment === false ? new \DateTimeImmutable() : $moment)->setTimezone(new \DateTimeZone('UTC'));
+        return $moment->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /**

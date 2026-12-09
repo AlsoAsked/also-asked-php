@@ -23,6 +23,14 @@ parameters:
                 - 'time()'
                 - 'sleep()'
                 - 'usleep()'
+                - 'date()'
+                - 'gmdate()'
+                - 'idate()'
+                - 'mktime()'
+                - 'gmmktime()'
+                - 'strtotime()'
+                - 'date_create()'
+                - 'date_create_immutable()'
             message: 'use the Clock seam'
             allowIn:
                 - src/Internal/Time/SystemClock.php
@@ -47,6 +55,20 @@ parameters:
             allowIn:
                 - tests/*
                 - tools/*
+    # `new DateTimeImmutable()` reads the wall clock; the SDK parses a given string instead.
+    disallowedMethodCalls:
+        -
+            method:
+                - 'DateTime::__construct()'
+                - 'DateTimeImmutable::__construct()'
+            message: 'use the Clock seam, or pass the text to parse'
+            allowIn:
+                - tests/*
+                - tools/*
+            allowParamsAnywhereAnyValue:
+                -
+                    position: 1
+                    name: 'datetime'
     disallowedSuperglobals:
         -
             superglobal:
