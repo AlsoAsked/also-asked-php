@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The packaging test (contract): build the dist with git archive, check its contents, install it into a clean
+# The packaging test: build the dist with git archive, check its contents, install it into a clean
 # project on the PHP floor image and run the quickstart example against the mock server.
 #
 #     ci/run.sh 8.3 ci/package-test.sh
