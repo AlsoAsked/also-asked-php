@@ -160,7 +160,8 @@ request ID, or the Ray ID when there is none.
 The SDK already retries connection failures, 5xx responses and short 429 waits. For your own retry loop, create the
 idempotency key once, outside the loop, and pass it in `SearchOptions(idempotencyKey: ...)` on every attempt with the
 same terms in the same order. A search exists under its key for 24 hours, counted from the first request; the 24 hours
-restart when a request takes over a claim that was abandoned. Keys are per team member and per API (live or sandbox),
+restart when a request takes over a claim that was abandoned (the server's hold on a key while it creates the search,
+freed after 6 minutes). Keys are per team member and per API (live or sandbox),
 and are shared across that member's API keys. A repeat within that time returns the search the key created, without
 charging again.
 
@@ -376,13 +377,17 @@ frameworks are in [`examples/webhooks/`](https://github.com/AlsoAsked/also-asked
 
 Delivery facts:
 
-- AlsoAsked waits 30 seconds in total for each delivery, so receive, verify and answer within that time. For very
-  large searches, set `notifyWebhooks: false` and poll instead.
+- AlsoAsked waits 30 seconds in total for each delivery, so receive, verify and answer within that time. A handler
+  that answers after 30 seconds may still have received the event, and it is sent again with the same event ID. A
+  250 MB body needs about 67 Mbit/s to arrive in 30 seconds, so for very large searches set `notifyWebhooks: false`
+  and poll instead.
 - Answer with an empty or tiny body: a response body over 1 MiB fails the delivery.
-- Redirects aren't followed, and HTTPS endpoints need a valid certificate from a public CA.
-- There are up to 10 attempts over about 45 minutes. Each retry has a new timestamp and signature and the same event
-  ID, so deduplicate on `$event->eventId`, process idempotently on `$event->search->id` and `$event->search->status`
-  (the SDK keeps no dedupe store), and branch on `$event->search->status`, never on the event type.
+- Redirects aren't followed, and HTTPS endpoints need a valid certificate from a public CA with its full chain; a
+  self-signed or expired certificate fails every attempt.
+- There are up to 10 attempts over about 45 minutes, then no redelivery. Each retry has a new timestamp and signature,
+  the same event ID and a body rebuilt from the current search state, so deduplicate on `$event->eventId`, process
+  idempotently on `$event->search->id` and `$event->search->status` (the SDK keeps no dedupe store), and branch on
+  `$event->search->status`, never on the event type header.
 - Never queue the raw request to verify later: a queue that lags more than 5 minutes fails the timestamp check after
   your 2xx has stopped the retries.
 - Regenerating the signing key replaces it at once for every endpoint; deliveries signed with the new key fail until the

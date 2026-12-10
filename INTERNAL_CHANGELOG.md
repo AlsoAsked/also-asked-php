@@ -9,10 +9,13 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 ### Changed
 
 - The sample webhook body of `WebhookSigner` is a class constant, because with the dependencies the three-day Composer
-  cooldown picks, the coverage report counted two statements of the returned heredoc in `sampleBody()` as missed.
-- The README says what the contract asks of it: the scope of an idempotency key, that regenerating the webhook signing
-  key replaces it at once, and that a webhook is processed idempotently on the search ID and status. `llms.txt` opens
-  with the package name, as the plan says.
+  cooldown picks (php-code-coverage 14.6.0), the coverage report counted two statements of the returned heredoc in
+  `sampleBody()` as missed.
+- The README says what the contract asks of it: the scope of an idempotency key, and in its webhook facts that
+  regenerating the signing key replaces it at once, that a handler that answers late gets the event again, that the
+  certificate needs its full chain, that a retry's body is rebuilt from the current search state, and that an event is
+  processed idempotently on the search ID and status and never branched on by the event type header. `llms.txt` opens
+  with the package name.
 - The default transport's choice of Guzzle handler, Symfony client and PSR-17 factory is split into small methods, so the
   branches that need a missing extension or package carry a coverage ignore and the rest are tested in
   `tests/TransportTest.php`.
