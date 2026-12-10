@@ -65,9 +65,14 @@ final class TransportFactory
      */
     private static function build(Clock $clock): Transport
     {
-        if (!\class_exists(Client::class)) {
-            return self::withoutGuzzle($clock);
-        }
+        return \class_exists(Client::class) ? self::guzzle($clock) : self::withoutGuzzle($clock);
+    }
+
+    /**
+     * The default Guzzle transport, on the handler that fits the runtime.
+     */
+    private static function guzzle(Clock $clock): Transport
+    {
         $handler = self::handler();
 
         return new GuzzleTransport(

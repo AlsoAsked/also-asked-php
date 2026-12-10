@@ -78,9 +78,17 @@
       "tools/vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --show-progress=none",
       "tools/vendor/bin/php-cs-fixer fix --config=examples/.php-cs-fixer.dist.php --show-progress=none"
     ],
-    "lint": ["@setup", "@cs", "@phpcs", "@phpstan", "@php tools/generate-locales.php --check"],
+    "lint": [
+      "@setup",
+      "@cs",
+      "@phpcs",
+      "@phpstan",
+      "@rules",
+      "@php tools/generate-locales.php --check"
+    ],
     "names": ["@setup", "@php tools/surface.php build/surface.json"],
     "phpcs": "tools/vendor/bin/phpcs --runtime-set installed_paths tools/vendor/slevomat/coding-standard",
+    "rules": "@php tools/check-rules.php",
     "phpstan": [
       "tools/vendor/bin/phpstan analyse --no-progress --memory-limit=1G",
       "tools/vendor/bin/phpstan analyse --no-progress --memory-limit=1G --configuration=examples/phpstan.neon.dist"
