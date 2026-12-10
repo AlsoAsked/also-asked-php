@@ -20,6 +20,9 @@ final class ScriptedTransport implements Transport
     /** @var list<string> */
     public array $unexpected = [];
 
+    /** @var list<array{request: string, at: float}> */
+    public array $log = [];
+
     private int $index = 0;
 
     /** @var array<int, list<array<string, mixed>>> */
@@ -61,6 +64,13 @@ final class ScriptedTransport implements Transport
         $path = (string) \parse_url($request->url, PHP_URL_PATH);
         $path = \str_starts_with($path, $this->basePath) ? \substr($path, \strlen($this->basePath)) : $path;
         $path = $path === '' ? '/' : $path;
+        $query = [];
+        \parse_str((string) \parse_url($request->url, PHP_URL_QUERY), $query);
+        \ksort($query);
+        $this->log[] = [
+            'request' => $request->method.' '.$path.($query === [] ? '' : '?'.\http_build_query($query)),
+            'at' => $this->clock->monotonic(),
+        ];
         $position = $this->nextExchange($request, $path);
         if ($position === null) {
             $this->unexpected[] = $request->method.' '.$path;
@@ -88,10 +98,9 @@ final class ScriptedTransport implements Transport
         if ($path !== $expected['path']) {
             $problems[] = "path {$path} != {$expected['path']}";
         }
-        $query = [];
-        \parse_str((string) \parse_url($request->url, PHP_URL_QUERY), $query);
-        if (self::stringify($query) !== self::stringify($expected['query'] ?? [])) {
-            $problems[] = 'query '.\json_encode($query).' != '.\json_encode($expected['query'] ?? []);
+        $expectedQuery = $expected['query'] ?? [];
+        if (self::stringify($query) !== self::stringify($expectedQuery)) {
+            $problems[] = 'query '.\json_encode($query).' != '.\json_encode($expectedQuery);
         }
         $expectedBody = $expected['body'] ?? null;
         if ($expectedBody !== null) {
