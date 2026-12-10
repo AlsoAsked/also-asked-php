@@ -22,7 +22,7 @@ cat > composer.json << 'JSON'
         {"type": "path", "url": "../dist", "options": {"symlink": false, "versions": {"alsoasked/also-asked-php": "2.0.0"}}}
     ],
     "require": {"alsoasked/also-asked-php": "2.0.0", "guzzlehttp/guzzle": "^7.17.4 || ^8.0"},
-    "config": {"allow-plugins": {}, "policy": {"cooldown": {"period": "7 days"}}}
+    "config": {"allow-plugins": {}, "policy": {"cooldown": {"period": "3 days"}}}
 }
 JSON
 composer install --no-interaction --no-progress --quiet

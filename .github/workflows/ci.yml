@@ -17,7 +17,7 @@ concurrency:
 # The Composer cooldown comes from here, the CI install step, so contributors' local runs aren't held to it.
 # ci/run.sh passes it on to the container.
 env:
-  COMPOSER_POLICY_COOLDOWN_PERIOD: 7 days
+  COMPOSER_POLICY_COOLDOWN_PERIOD: 3 days
 
 jobs:
   lint:
