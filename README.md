@@ -433,8 +433,8 @@ echo "Credits: {$account->credits}\n";
 ## Large bodies
 
 A search of 1,000 terms is about 67 MB at depth 2 and about 250 MB at depth 3. Decoding needs several times the body
-size in memory. Decoding a generated 1,000-term depth-3 body of 45 MB peaked at about 130 MB, with the body itself in
-memory, taking under a second (`tools/memory-budget.php`). Set `memory_limit` to about three times the largest body
+size in memory. Decoding a generated 45 MB depth-3 body peaked at about 130 MB, with the body itself in memory, taking
+under a second. Set `memory_limit` to about three times the largest body
 you expect, so about 750 MB for a 250 MB search, or use `notifyWebhooks: false` and split the terms across several searches.
 
 ## Blocking times
@@ -513,8 +513,8 @@ The SDK never follows redirects. With no `httpClient`, it builds Guzzle when ins
 HttpClient, and sets timeouts and no-redirect on each request. Any other PSR-18 client owns its timeouts and
 redirects, and a client that follows redirects would send your API key to the new host.
 
-Proxy settings and the CA store come from the HTTP client; to change them, pass your own `httpClient`. The conformance
-proxy case showed that every client the SDK builds or takes sends `CONNECT` to the proxy named by `HTTPS_PROXY`: Guzzle
+Proxy settings and the CA store come from the HTTP client; to change them, pass your own `httpClient`. Every client the
+SDK builds or takes sends `CONNECT` to the proxy named by `HTTPS_PROXY`: Guzzle
 reads it when its client is created, and Symfony reads `HTTPS_PROXY` or `https_proxy` from `$_SERVER`. Guzzle on curl
 and Symfony's curl client trust libcurl's CA store; Guzzle's stream handler and Symfony's native client use PHP's
 `openssl.cafile` and `openssl.capath`.
