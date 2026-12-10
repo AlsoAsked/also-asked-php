@@ -15,7 +15,7 @@
 - Dev tools live in `tools/` (own lockfile, PHP 8.5 only); the examples are their own Composer project in `examples/`.
 - Lint (`composer lint`, part of `composer check`): php-cs-fixer is the only formatter. PHP_CodeSniffer with the Slevomat
   sniffs (`phpcs.xml.dist`) holds `src/` and `tools/src/` to cognitive complexity 10, 40 lines a method, 300 a class,
-  nesting 3 and 120 columns (the generated `Language` and `Region` enums are left out, and `WebhookSigner::sampleBody()`
+  nesting 3 and 120 columns (the generated `Language` and `Region` enums are left out, and `WebhookSigner::SAMPLE_BODY`
   is one JSON line). PHPStan (`phpstan.neon.dist`) adds the phpat layering rules in `tools/src/Architecture/Layering.php`,
   spaze's disallowed calls (the clock and every date or time-parsing function that reads it, `createFromFormat()` outside
   the two files whose formats name every field, the environment and debug output each have one home), ShipMonk's
