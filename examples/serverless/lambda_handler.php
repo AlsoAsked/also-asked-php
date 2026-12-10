@@ -10,7 +10,7 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\SearchOptions;
 
-// No retry wait inside a function, and a deadline on each call; the webhook carries the result.
+// A 429 that asks for a wait is raised at once, and a deadline bounds each call; the webhook carries the result.
 $client = AlsoAskedClient::fromEnv(maxRetryWait: 0);
 
 return static function (array $event) use ($client): array {
