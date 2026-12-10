@@ -27,6 +27,9 @@
   in `src/` need text to parse that isn't empty, `now` or another relative text such as `today`, by position or by the
   name `datetime`).
   A variable that holds `now` isn't caught. Don't add a baseline or an ignore: change the code.
+  `composer rules` (part of `composer lint`) runs `tools/check-rules.php`, which analyses the fixtures of
+  `tools/rule-fixtures/<rule>/` with that rule alone: each `// expect: <text>` line at the top of a fixture is an
+  error the rule must report, and a fixture without one must stay clean. Change a rule together with its fixtures.
   The only ignores in `phpstan.neon.dist` (an unmatched one fails the run) are, by path: `tests/Conformance/*` (the
   runner reads untyped scenario JSON: the shipmonk `arithmeticOnNonNumber`, `comparingNonComparableTypes`,
   `forbiddenCast`, `stringInterpolationWithNull` and `unsafeArrayKey`, `publicPropertyNotReadonly` for its mutable test

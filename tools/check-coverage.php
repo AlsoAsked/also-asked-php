@@ -21,6 +21,7 @@ const CRITICAL = [
     'Webhooks.php',
     'AlsoAskedClient.php',
     'Internal/Config.php',
+    'Internal/Http/Transport/',
     'Testing/WebhookSigner.php',
     'Exception/',
     'Internal/Retry/',
