@@ -8,6 +8,8 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The conformance contract is pinned at v1.1.16, whose only contract change is wording: the README's webhook section
+  states the large-body rule and the literal limit setting, which it already does.
 - The README no longer names the conformance proxy case or `tools/memory-budget.php`, and its decode figure says a
   generated 45 MB depth-3 body, not a 1,000-term one (that is about 250 MB).
 - The README's webhook section opens with the large-body rule and the literal `php.ini` lines, as the draft contract
