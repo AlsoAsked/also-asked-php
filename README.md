@@ -309,9 +309,17 @@ final class RunSearch implements ShouldQueue
 
 ## Webhooks
 
-Verify a webhook request inside the request handler, then queue the search ID. In Laravel, do two things before you
-deploy: raise `post_max_size` above PHP's 8M default, because a larger delivery gets a 413 before your handler runs,
-and keep the route out of CSRF protection, with `routes/api.php` (`php artisan install:api` creates it) or
+Verify a webhook request inside the request handler, then queue the search ID. A delivery can be hundreds of megabytes
+(a 1,000-term depth-3 search is about 250 MB), and PHP answers a body over `post_max_size` (8M by default) with a 413
+before your code runs. Set it in `php.ini` or the FPM pool, to more than your largest search, with `memory_limit` about
+three times that:
+
+```ini
+post_max_size = 512M
+memory_limit = 1536M
+```
+
+In Laravel, also keep the route out of CSRF protection, with `routes/api.php` (`php artisan install:api` creates it) or
 `preventRequestForgery(except: [...])`:
 
 <!-- snippet: webhook_laravel -->

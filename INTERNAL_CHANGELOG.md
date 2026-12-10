@@ -8,6 +8,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The README's webhook section opens with the large-body rule and the literal `php.ini` lines, as the draft contract
+  rule asks, because models that only read the prose left the 8M default and got a 413.
+
 - The sample webhook body of `WebhookSigner` is a class constant, because with the dependencies the three-day Composer
   cooldown picks (php-code-coverage 14.6.0), the coverage report counted two statements of the returned heredoc in
   `sampleBody()` as missed.
