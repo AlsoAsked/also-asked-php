@@ -1,4 +1,4 @@
-# AlsoAsked PHP SDK
+# alsoasked/also-asked-php
 
 > The AlsoAsked API v1.1 client for PHP 8.3 and later: People Also Ask questions for your search terms.
 
