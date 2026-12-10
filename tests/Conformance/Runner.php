@@ -229,6 +229,11 @@ final class Runner
 
                 continue;
             }
+            if ($outcome instanceof Cancelled) {
+                $outcomes[$id] = ['cancelled' => true];
+
+                continue;
+            }
             $error = Normaliser::error($outcome);
             $outcomes[$id] = ['error' => $error['class'], 'retryable' => $error['retryable'] ?? null, 'attempts' => $error['attempts'] ?? null];
         }
