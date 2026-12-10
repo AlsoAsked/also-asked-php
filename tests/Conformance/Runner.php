@@ -203,8 +203,41 @@ final class Runner
             }
         }
         $client->close();
+        $result = $note === null ? Support::result($failures, $pass) : [...Support::result($failures, $pass), 'note' => $note];
+        if ($scripted !== null && $failures === []) {
+            $result['trace'] = self::trace($scripted->log, $startedAt, $elapsed, $steps);
+        }
 
-        return $note === null ? Support::result($failures, $pass) : [...Support::result($failures, $pass), 'note' => $note];
+        return $result;
+    }
+
+    /**
+     * The normalised trace of an in-process run (CONTRACT.md, "Runners"): the requests in order with their virtual
+     * time, each step's outcome, and the total virtual time.
+     *
+     * @param list<array{request: string, at: float}> $log
+     * @param array<string, mixed> $steps
+     *
+     * @return array<string, mixed>
+     */
+    private static function trace(array $log, float $startedAt, float $elapsed, array $steps): array
+    {
+        $outcomes = [];
+        foreach ($steps as $id => $outcome) {
+            if (!$outcome instanceof \Throwable) {
+                $outcomes[$id] = ['ok' => true];
+
+                continue;
+            }
+            $error = Normaliser::error($outcome);
+            $outcomes[$id] = ['error' => $error['class'], 'retryable' => $error['retryable'] ?? null, 'attempts' => $error['attempts'] ?? null];
+        }
+
+        return [
+            'elapsed' => \round($elapsed, 2),
+            'requests' => \array_map(static fn (array $entry): array => ['request' => $entry['request'], 'at' => \round($entry['at'] - $startedAt, 2)], $log),
+            'steps' => $outcomes,
+        ];
     }
 
     /**

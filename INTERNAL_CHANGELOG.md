@@ -8,6 +8,10 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The in-process conformance run writes the normalised `trace` of each passed result (elapsed virtual time, the
+  requests in order with their virtual time, each step's outcome), which the cross-SDK review compares; the scripted
+  transport logs each request for it. The submodule stays at v1.1.16: the trace is described in the unreleased
+  "Runners" text.
 - The conformance contract is pinned at v1.1.16, whose only contract change is wording: the README's webhook section
   states the large-body rule and the literal limit setting, which it already does.
 - The README no longer names the conformance proxy case or `tools/memory-budget.php`, and its decode figure says a
