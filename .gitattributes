@@ -29,6 +29,7 @@
 /conformance export-ignore
 /conformance-skips.json export-ignore
 /AGENTS.md export-ignore
+/INTERNAL_CHANGELOG.md export-ignore
 /CONTRIBUTING.md export-ignore
 /examples/ export-ignore
 /llms.txt export-ignore
