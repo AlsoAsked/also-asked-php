@@ -215,7 +215,7 @@ final class Runner
      * The normalised trace of an in-process run (CONTRACT.md, "Runners"): the requests in order with their virtual
      * time, each step's outcome, and the total virtual time.
      *
-     * @param list<array{request: string, at: float}> $log
+     * @param list<array{request: string, at: float, origin: null|float}> $log
      * @param array<string, mixed> $steps
      *
      * @return array<string, mixed>
@@ -240,7 +240,7 @@ final class Runner
 
         return [
             'elapsed' => \round($elapsed, 2),
-            'requests' => \array_map(static fn (array $entry): array => ['request' => $entry['request'], 'at' => \round($entry['at'] - $startedAt, 2)], $log),
+            'requests' => \array_map(static fn (array $entry): array => ['request' => $entry['request'], 'at' => \round($entry['at'] - ($entry['origin'] ?? $startedAt), 2)], $log),
             'steps' => $outcomes,
         ];
     }

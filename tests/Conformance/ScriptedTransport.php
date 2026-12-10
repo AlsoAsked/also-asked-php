@@ -20,7 +20,7 @@ final class ScriptedTransport implements Transport
     /** @var list<string> */
     public array $unexpected = [];
 
-    /** @var list<array{request: string, at: float}> */
+    /** @var list<array{request: string, at: float, origin: null|float}> */
     public array $log = [];
 
     private int $index = 0;
@@ -67,10 +67,6 @@ final class ScriptedTransport implements Transport
         $query = [];
         \parse_str((string) \parse_url($request->url, PHP_URL_QUERY), $query);
         \ksort($query);
-        $this->log[] = [
-            'request' => $request->method.' '.$path.($query === [] ? '' : '?'.\http_build_query($query)),
-            'at' => $this->clock->monotonic(),
-        ];
         $position = $this->nextExchange($request, $path);
         if ($position === null) {
             $this->unexpected[] = $request->method.' '.$path;
@@ -78,6 +74,11 @@ final class ScriptedTransport implements Transport
             return new Reply(418, [['Content-Type', 'application/json']], new ScriptedBody(['{"message":"unexpected"}']));
         }
         $exchange = &$this->exchanges[$position];
+        $this->log[] = [
+            'request' => $request->method.' '.$path.($query === [] ? '' : '?'.\http_build_query($query)),
+            'at' => $this->clock->monotonic(),
+            'origin' => isset($exchange['lane']) ? ($this->laneStarted[(int) $exchange['lane']] ?? 0.0) : null,
+        ];
         $expected = $exchange['request'];
         $problems = [];
         $window = $expected['window'] ?? null;
