@@ -159,7 +159,10 @@ request ID, or the Ray ID when there is none.
 
 The SDK already retries connection failures, 5xx responses and short 429 waits. For your own retry loop, create the
 idempotency key once, outside the loop, and pass it in `SearchOptions(idempotencyKey: ...)` on every attempt with the
-same terms in the same order. A repeat within 24 hours returns the search the key created, without charging again.
+same terms in the same order. A search exists under its key for 24 hours, counted from the first request; the 24 hours
+restart when a request takes over a claim that was abandoned. Keys are per team member and per API (live or sandbox),
+and are shared across that member's API keys. A repeat within that time returns the search the key created, without
+charging again.
 
 <!-- snippet: retry_loop -->
 ```php
@@ -378,9 +381,12 @@ Delivery facts:
 - Answer with an empty or tiny body: a response body over 1 MiB fails the delivery.
 - Redirects aren't followed, and HTTPS endpoints need a valid certificate from a public CA.
 - There are up to 10 attempts over about 45 minutes. Each retry has a new timestamp and signature and the same event
-  ID, so deduplicate on `$event->eventId` and branch on `$event->search->status`.
+  ID, so deduplicate on `$event->eventId`, process idempotently on `$event->search->id` and `$event->search->status`
+  (the SDK keeps no dedupe store), and branch on `$event->search->status`, never on the event type.
 - Never queue the raw request to verify later: a queue that lags more than 5 minutes fails the timestamp check after
   your 2xx has stopped the retries.
+- Regenerating the signing key replaces it at once for every endpoint; deliveries signed with the new key fail until the
+  handler has it, and the retries over about 45 minutes cover the change.
 
 ## Rate limits
 
