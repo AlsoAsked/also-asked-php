@@ -135,18 +135,45 @@ final class GuzzleTransport implements Transport
             // Guzzle 7's stream handler reads `timeout` as the idle limit of the header phase.
             $options['timeout'] = $request->timeToHeaders;
         }
+
         // Guzzle 8 stops a transfer of either handler when its `progress` callback throws, so a client of unknown
-        // handler gets that bound too; Guzzle 7 ignores what `progress` returns, which only the curl options can use.
-        if ($this->curl === true || ($this->curl === null && $this->major >= 8)) {
-            if ($this->major >= 8) {
-                $options['progress'] = self::progressCallback($transfer);
-            }
-            if ($this->curl === true) {
-                $options['curl'] = $this->curlOptions($request, $transfer);
-            }
+        // handler gets that bound too. Guzzle 7 ignores what `progress` returns, so a client of unknown handler or a
+        // curl one gets the curl options instead, which the stream handler ignores.
+        return $options + $this->boundOptions($request, $transfer);
+    }
+
+    /**
+     * The options that stop a transfer outliving its limits, as far as the client's handler can hold them.
+     *
+     * @return array{progress?: \Closure(mixed, mixed): void, curl?: array<int, mixed>}
+     */
+    private function boundOptions(Request $request, GuzzleTransfer $transfer): array
+    {
+        $bound = [];
+        if ($this->major >= 8 && $this->curl !== false) {
+            $bound['progress'] = self::progressCallback($transfer);
+        }
+        $curl = $this->curl === true || ($this->curl === null && $this->major < 8 && \extension_loaded('curl'));
+        if ($curl) {
+            $bound['curl'] = $this->curlOptions($request, $transfer) + $this->clientCurlOptions();
         }
 
-        return $options;
+        return $bound;
+    }
+
+    /**
+     * The `curl` option the client was built with, which a request's own `curl` option would replace.
+     *
+     * @return array<int, mixed>
+     */
+    private function clientCurlOptions(): array
+    {
+        if (!\method_exists($this->client, 'getConfig')) {
+            return [];
+        }
+        $own = $this->client->getConfig('curl');
+
+        return \is_array($own) ? \array_filter($own, 'is_int', ARRAY_FILTER_USE_KEY) : [];
     }
 
     /**

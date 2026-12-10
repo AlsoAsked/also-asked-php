@@ -115,8 +115,8 @@ final readonly class Config
         $requestTimeout = $tuning->requestTimeout;
         $maxRetryWait = $tuning->maxRetryWait;
         $userAgentSuffix = $tuning->userAgentSuffix;
-        if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout < 0)) {
-            throw new ConfigurationException('requestTimeout must be a finite number of seconds, at least zero.');
+        if ($requestTimeout !== null && (!\is_finite($requestTimeout) || $requestTimeout <= 0)) {
+            throw new ConfigurationException('requestTimeout must be a finite number of seconds, greater than zero.');
         }
         if ($tuning->maxRetries < 0) {
             throw new ConfigurationException('maxRetries must be a non-negative integer.');

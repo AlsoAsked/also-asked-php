@@ -9,8 +9,11 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
+use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\Exception\SearchWaitTimeoutException;
 use AlsoAsked\Api\Exception\UnexpectedResponseException;
+use AlsoAsked\Api\Exception\ValidationException;
 use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
@@ -92,6 +95,112 @@ final class RetryPathsTest extends TestCase
         } catch (ApiException $error) {
             self::assertStringContainsString("Content-Encoding 'br'", $error->getMessage());
         }
+    }
+
+    public function testAWaitTimeoutRightAfterThePostCarriesThePostsMetadata(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(
+            200,
+            [['Content-Type', 'application/json'], ['X-Request-Id', 'req_1'], ['CF-Ray', 'ray-1-LHR'], ['X-AlsoAsked-Credits', '9']],
+            '{"id":"s-1","status":"running","queries":[]}',
+        ));
+
+        try {
+            $client->performSearch(['a', 'b'], waitTimeout: 3);
+            self::fail('A running search outlasts the wait timeout');
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertSame('req_1', $error->requestId);
+            self::assertSame('ray-1-LHR', $error->rayId);
+            self::assertSame(9, $error->credits);
+        }
+    }
+
+    public function testAPollThatKeepsGetting429WithoutARetryAfterBacksOffLongerEachTime(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $times = [];
+        $client = $this->client(static function () use ($clock, &$times): Reply {
+            $times[] = $clock->monotonic();
+
+            return self::reply(429, [['Content-Type', 'application/json']], '{"status":"rate_limit_exceeded"}');
+        }, clock: $clock);
+
+        try {
+            $client->waitForSearch('s1', waitTimeout: 60);
+            self::fail('A poll that is always rate limited ends at the wait timeout');
+        } catch (RateLimitException|SearchWaitTimeoutException) {
+        }
+
+        $gaps = \array_map(static fn (float $later, float $earlier): float => $later - $earlier, \array_slice($times, 1), \array_slice($times, 0, -1));
+        self::assertGreaterThan(3, \count($gaps));
+        self::assertGreaterThan(\min($gaps), \max($gaps));
+        self::assertSame(\max($gaps), \max(\array_slice($gaps, 2)));
+    }
+
+    public function testNoJitterIsDrawnForTheAttemptThatEndsTheCall(): void
+    {
+        $draws = 0;
+        $client = $this->client(
+            static fn (): Reply => self::reply(503, [['Content-Type', 'application/json']], '{"status":"service_unavailable"}'),
+            draw: static function () use (&$draws): float {
+                ++$draws;
+
+                return 0.0;
+            },
+        );
+
+        try {
+            $client->getAccount();
+            self::fail('Three 503s end the call');
+        } catch (ApiException) {
+        }
+
+        self::assertSame(2, $draws);
+    }
+
+    public function testTheErrorsKeepTheStatusOfTheResponse(): void
+    {
+        $validation = $this->client(static fn (): Reply => self::reply(400, [['Content-Type', 'application/json']], '{"status":"validation","message":"bad","errors":[]}'), maxRetries: 0);
+        $limited = $this->client(static fn (): Reply => self::reply(503, [['Content-Type', 'application/json']], '{"status":"rate_limit_exceeded"}'), maxRetries: 0);
+
+        try {
+            $validation->getAccount();
+            self::fail('A validation error is raised');
+        } catch (ValidationException $error) {
+            self::assertSame(400, $error->statusCode);
+        }
+
+        try {
+            $limited->getAccount();
+            self::fail('A rate limit error is raised');
+        } catch (RateLimitException $error) {
+            self::assertSame(503, $error->statusCode);
+        }
+    }
+
+    public function testAWaitTimeoutThatIsNotAFiniteNonNegativeNumberIsRefusedBeforeAnythingIsSent(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(200, [], '{}');
+        });
+
+        foreach ([NAN, INF, -1] as $bad) {
+            foreach ([
+                static fn () => $client->performSearch('a', waitTimeout: $bad),
+                static fn () => $client->waitForSearch('s1', waitTimeout: $bad),
+            ] as $call) {
+                try {
+                    $call();
+                    self::fail('A bad waitTimeout is refused');
+                } catch (InvalidArgumentException $error) {
+                    self::assertSame('waitTimeout', $error->argument);
+                }
+            }
+        }
+        self::assertSame(0, $sent);
     }
 
     public function testIterateSearchesBoundsEachPageByItsDeadline(): void
@@ -308,8 +417,9 @@ final class RetryPathsTest extends TestCase
 
     /**
      * @param \Closure(Request): Reply $script
+     * @param null|\Closure(): float $draw
      */
-    private function client(\Closure $script, int $maxRetries = 2, ?VirtualClock $clock = null): AlsoAskedClient
+    private function client(\Closure $script, int $maxRetries = 2, ?VirtualClock $clock = null, ?\Closure $draw = null): AlsoAskedClient
     {
         $transport = new class($script) implements Transport {
             /**
@@ -325,7 +435,7 @@ final class RetryPathsTest extends TestCase
         };
         $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', new Tuning(null, $maxRetries, 60, null));
 
-        return ClientFactory::create($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), static fn (): float => 0.0));
+        return ClientFactory::create($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), $draw ?? static fn (): float => 0.0));
     }
 
     /**

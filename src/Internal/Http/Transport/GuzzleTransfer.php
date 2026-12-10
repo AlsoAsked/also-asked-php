@@ -97,10 +97,10 @@ final class GuzzleTransfer
     }
 
     /**
-     * Seconds of silence after which a limit is applied: the limit less one tick, unless that would leave under a tick.
+     * Seconds of silence after which a limit is applied: the limit less one tick, but never under half the limit.
      */
     private static function stopAfter(float $limit): float
     {
-        return $limit >= 2 * self::TICK ? $limit - self::TICK : $limit;
+        return \max($limit - self::TICK, $limit / 2);
     }
 }

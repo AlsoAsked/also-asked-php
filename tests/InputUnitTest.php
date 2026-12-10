@@ -280,21 +280,49 @@ final class InputUnitTest extends TestCase
             return $next($request, $options);
         });
         $request = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, null);
+        $guzzle8 = (int) \constant(GuzzleClient::class.'::MAJOR_VERSION') >= 8;
 
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), null, new SystemClock()))->send($request);
-        self::assertArrayNotHasKey('stream', $seen->getArrayCopy());
+        $unknown = $seen->getArrayCopy();
+        self::assertArrayNotHasKey('stream', $unknown);
+        // A client of unknown handler is bounded by the progress callback on Guzzle 8 and by curl options on Guzzle 7.
+        self::assertSame($guzzle8, \array_key_exists('progress', $unknown));
+        self::assertSame(!$guzzle8 && \extension_loaded('curl'), \array_key_exists('curl', $unknown));
 
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), false, new SystemClock()))->send($request);
-        self::assertArrayHasKey('stream', $seen->getArrayCopy());
+        $stream = $seen->getArrayCopy();
+        self::assertArrayHasKey('stream', $stream);
+        self::assertArrayNotHasKey('curl', $stream);
     }
 
-    public function testAGuzzleTransferWithASmallLimitIsNotStoppedEarly(): void
+    public function testTheIdempotencyKeyRetentionOfTheOutcomeUnknownExceptionMatchesTheDefault(): void
     {
         self::assertSame(
             Defaults::IDEMPOTENCY_KEY_RETENTION,
             (new \ReflectionClassConstant(SearchOutcomeUnknownException::class, 'KEY_RETENTION_SECONDS'))->getValue(),
         );
+    }
 
+    public function testAGuzzleTransferStopsEarlierAsItsLimitGrows(): void
+    {
+        $stopsAt = static function (float $limit): float {
+            $clock = new VirtualClock(1.0);
+            $transfer = new GuzzleTransfer($clock, $limit, $limit);
+            $elapsed = 0.0;
+            while (!$transfer->shouldStop(0)) {
+                $clock->sleep(0.005);
+                $elapsed += 0.005;
+            }
+
+            return $elapsed;
+        };
+
+        self::assertLessThanOrEqual($stopsAt(1.0), $stopsAt(0.99));
+        self::assertLessThanOrEqual($stopsAt(1.5), $stopsAt(1.0));
+    }
+
+    public function testAGuzzleTransferWithASmallLimitIsNotStoppedEarly(): void
+    {
         $clock = new VirtualClock(1.0);
         $transfer = new GuzzleTransfer($clock, 0.4, 0.4);
 

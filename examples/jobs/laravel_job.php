@@ -20,7 +20,10 @@ final class RunSearch implements ShouldQueue
 
     public int $tries = 5;
 
-    /** performSearch() can block for 20 minutes, and a Laravel worker stops a job after 60 seconds by default. */
+    /**
+     * performSearch() can block for 20 minutes, and a Laravel worker stops a job after 60 seconds by default.
+     * Keep the queue connection's `retry_after` above this, or the job is redelivered while it still runs.
+     */
     public int $timeout = 1500;
 
     /**

@@ -9,11 +9,11 @@ use AlsoAsked\Api\Client;
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
-use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -40,12 +40,16 @@ final class AlsoAskedClientTest extends TestCase
     {
         /** @var \ArrayObject<int, RequestInterface> $sent */
         $sent = new \ArrayObject();
-        $stack = HandlerStack::create(new MockHandler([new Response(503, ['Content-Type' => 'application/json'], '{"status":"internal_server"}')]));
-        $stack->push(Middleware::mapRequest(static function (RequestInterface $request) use ($sent): RequestInterface {
-            $sent->append($request);
 
-            return $request;
-        }));
+        /** @var \ArrayObject<string, mixed> $options */
+        $options = new \ArrayObject();
+        $stack = HandlerStack::create(new MockHandler([new Response(503, ['Content-Type' => 'application/json'], '{"status":"internal_server"}')]));
+        $stack->unshift(static fn (callable $next): callable => static function (RequestInterface $request, array $given) use ($next, $sent, $options) {
+            $sent->append($request);
+            $options->exchangeArray($given);
+
+            return $next($request, $given);
+        });
         $client = new AlsoAskedClient(
             self::SANDBOX_KEY,
             Environment::Sandbox,
@@ -67,6 +71,16 @@ final class AlsoAskedClientTest extends TestCase
         $request = $sent->getArrayCopy()[0] ?? self::fail('No request was sent');
         self::assertSame('http://127.0.0.1:9/custom/v1.1/account', (string) $request->getUri());
         self::assertStringContainsString('my-app/1.0', $request->getHeaderLine('User-Agent'));
+        self::assertEqualsWithDelta(7.0, $options->getArrayCopy()['connect_timeout'] ?? null, 0.0001);
+    }
+
+    public function testTheMaxRetryWaitIsTheLongestRetryAfterThatIsSlept(): void
+    {
+        $stack = HandlerStack::create(new MockHandler([new Response(429, ['Retry-After' => '5', 'Content-Type' => 'application/json'], '{"status":"rate_limit_exceeded"}')]));
+        $client = new AlsoAskedClient(self::SANDBOX_KEY, maxRetries: 1, maxRetryWait: 3, httpClient: new \GuzzleHttp\Client(['handler' => $stack]));
+
+        $this->expectException(RateLimitException::class);
+        $client->getAccount();
     }
 
     public function testAKeyFromTheOtherEnvironmentFailsLocallyWithoutShowingTheKey(): void
@@ -102,6 +116,7 @@ final class AlsoAskedClientTest extends TestCase
         $http = new \GuzzleHttp\Client();
         $cases = [
             'requestTimeout' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, requestTimeout: -1, httpClient: $http),
+            'a zero requestTimeout' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, requestTimeout: 0, httpClient: $http),
             'maxRetries' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, maxRetries: -1, httpClient: $http),
             'maxRetryWait' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, maxRetryWait: NAN, httpClient: $http),
             'userAgentSuffix' => static fn (): AlsoAskedClient => new AlsoAskedClient(self::SANDBOX_KEY, userAgentSuffix: "a\nb", httpClient: $http),

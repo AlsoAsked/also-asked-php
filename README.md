@@ -256,7 +256,10 @@ final class RunSearch implements ShouldQueue
 
     public int $tries = 5;
 
-    /** performSearch() can block for 20 minutes, and a Laravel worker stops a job after 60 seconds by default. */
+    /**
+     * performSearch() can block for 20 minutes, and a Laravel worker stops a job after 60 seconds by default.
+     * Keep the queue connection's `retry_after` above this, or the job is redelivered while it still runs.
+     */
     public int $timeout = 1500;
 
     /**
@@ -464,7 +467,7 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\SearchOptions;
 
-// No retry wait inside a function, and a deadline on each call; the webhook carries the result.
+// A 429 that asks for a wait is raised at once, and a deadline bounds each call; the webhook carries the result.
 $client = AlsoAskedClient::fromEnv(maxRetryWait: 0);
 
 return static function (array $event) use ($client): array {
@@ -515,7 +518,8 @@ way. Guzzle and Symfony's native client don't do it.
 Not every HTTP client PHP uses can limit the wait for response headers on its own, so `requestTimeout` is the longest
 wait for the next bytes from the API until the headers arrive, and the body inactivity limit is the longest gap after
 them. An injected Guzzle 7 client, on the curl or the stream handler, has no limit on the wait for the headers except
-`deadline`; an injected Guzzle 8 client gets the SDK's.
+`deadline`, and on its stream handler no body limit either, so set `timeout` on the client you inject; an injected
+Guzzle 8 client gets the SDK's.
 
 To inject a client, turn redirects off in it:
 
