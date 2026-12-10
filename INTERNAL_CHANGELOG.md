@@ -14,8 +14,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 - The README says what the contract asks of it: the scope of an idempotency key, and in its webhook facts that
   regenerating the signing key replaces it at once, that a handler that answers late gets the event again, that the
   certificate needs its full chain, that a retry's body is rebuilt from the current search state, and that an event is
-  processed idempotently on the search ID and status and never branched on by the event type header. `llms.txt` opens
-  with the package name.
+  processed idempotently on the search ID and status and never branched on by the event type header. It also glosses
+  "claim" for an idempotency key, and gives the late-delivery bandwidth figure (a 250 MB depth-3 body needs about
+  67 Mbit/s) and that there is no redelivery after the last attempt. `llms.txt` opens with the package name.
 - The default transport's choice of Guzzle handler, Symfony client and PSR-17 factory is split into small methods, so the
   branches that need a missing extension or package carry a coverage ignore and the rest are tested in
   `tests/TransportTest.php`.
