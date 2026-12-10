@@ -8,6 +8,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The default transport's choice of Guzzle handler, Symfony client and PSR-17 factory is split into small methods, so the
+  branches that need a missing extension or package carry a coverage ignore and the rest are tested in
+  `tests/TransportTest.php`.
 - The conformance contract is pinned at v1.1.15. An untyped 409 on `POST /search` (a proxy's HTML, or JSON without `status` `idempotency_key_in_progress`) is no longer waited out as an idempotency conflict (`Policy::isConflict()`), and any earlier attempt without a response or with a 5xx lets a retried DELETE's typed `not_found` confirm the deletion, whatever order a 429 came in.
 - Fixes from the pre-release review:
   - `resultsDepthFirst()` yields running integer keys, so `iterator_to_array()` keeps every result.

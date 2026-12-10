@@ -168,10 +168,7 @@ final class GuzzleTransport implements Transport
      */
     private function clientCurlOptions(): array
     {
-        if (!\method_exists($this->client, 'getConfig')) {
-            return [];
-        }
-        $own = $this->client->getConfig('curl');
+        $own = \method_exists($this->client, 'getConfig') ? $this->client->getConfig('curl') : null;
 
         return \is_array($own) ? \array_filter($own, 'is_int', ARRAY_FILTER_USE_KEY) : [];
     }
@@ -237,12 +234,12 @@ final class GuzzleTransport implements Transport
             return $body;
         }
         $resource = $body->detach();
-        if (!\is_resource($resource)) {
-            return $body;
+        if (\is_resource($resource)) {
+            // The handler may already have closed the socket, which warns; the body's own read then fails the transfer.
+            @\stream_set_timeout($resource, (int) \floor($limit), (int) (\fmod($limit, 1.0) * 1_000_000));
+            $body = Utils::streamFor($resource);
         }
-        // The handler may already have closed the socket, which warns; the body's own read then fails the transfer.
-        @\stream_set_timeout($resource, (int) \floor($limit), (int) (\fmod($limit, 1.0) * 1_000_000));
 
-        return Utils::streamFor($resource);
+        return $body;
     }
 }

@@ -65,14 +65,37 @@ final class TransportFactory
      */
     private static function build(Clock $clock): Transport
     {
-        if (\class_exists(Client::class)) {
-            $curl = \extension_loaded('curl');
-            $handler = $curl && \class_exists(CurlHandler::class)
-                ? new CurlHandler()
-                : new StreamHandler();
-
-            return new GuzzleTransport(new Client(['handler' => HandlerStack::create($handler)]), $curl, $clock);
+        if (!\class_exists(Client::class)) {
+            return self::withoutGuzzle($clock);
         }
+        $handler = self::handler();
+
+        return new GuzzleTransport(
+            new Client(['handler' => HandlerStack::create($handler)]),
+            $handler instanceof CurlHandler,
+            $clock,
+        );
+    }
+
+    /**
+     * Guzzle's curl handler, or its stream handler where ext-curl is missing.
+     *
+     * @codeCoverageIgnore The stream handler is chosen only without ext-curl, which the test images always have.
+     */
+    private static function handler(): CurlHandler|StreamHandler
+    {
+        return \extension_loaded('curl') ? new CurlHandler() : new StreamHandler();
+    }
+
+    /**
+     * The default transport where Guzzle isn't installed: Symfony HttpClient, or else a configuration error.
+     *
+     * @throws ConfigurationException
+     *
+     * @codeCoverageIgnore Reached only without Guzzle, which every install of the test suite has.
+     */
+    private static function withoutGuzzle(Clock $clock): Transport
+    {
         if (\class_exists(HttpClient::class)) {
             return new SymfonyTransport(HttpClient::create(), $clock);
         }
@@ -90,9 +113,18 @@ final class TransportFactory
      */
     private static function factory(): RequestFactoryInterface&StreamFactoryInterface
     {
-        if (\class_exists(HttpFactory::class)) {
-            return new HttpFactory();
-        }
+        return \class_exists(HttpFactory::class) ? new HttpFactory() : self::otherFactory();
+    }
+
+    /**
+     * Nyholm's PSR-17 factory, or else a configuration error.
+     *
+     * @throws ConfigurationException
+     *
+     * @codeCoverageIgnore Reached only without guzzlehttp/psr7, which every install of the test suite has.
+     */
+    private static function otherFactory(): RequestFactoryInterface&StreamFactoryInterface
+    {
         if (\class_exists(Psr17Factory::class)) {
             return new Psr17Factory();
         }
