@@ -6,104 +6,37 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
-Version 2.0.0 replaces the generated v1 client with a hand-written SDK for API v1.1. The `1.x` branch keeps v1.
+Version 2.0.0 replaces the generated version 1 client with a hand-written SDK for API v1.1. Version 1 stays on the
+`1.x` branch. [UPGRADE.md](UPGRADE.md) maps version 1 to version 2.
 
 ### Added
 
-- The SDK, in `AlsoAsked\Api`:
-  - `AlsoAskedClient` with `getAccount`, `listSearches`, `getSearch`, `deleteSearch`, `performSearch`, `startSearch`,
-    `waitForSearch` and `iterateSearches`, the retry, conflict, idempotency and deadline rules of the contract, and
-    `newIdempotencyKey()`;
-  - `SearchOptions` and `SearchInputs`, the type of `SearchOutcomeUnknownException::$searchInputs`;
-  - read-only models in `Model`, the `Language` and `Region` enums generated from the contract's `locales.json`, and
-    value objects for the statuses, so a value this SDK version doesn't know still reads;
-  - the exceptions in `Exception`, which all extend `AlsoAskedException`, with messages that name the request ID or
-    Ray ID, and a serialised form that keeps every error field and drops `getPrevious()` and the trace, which can hold
-    the request with its `X-Api-Key`; a connection error's cause is a copy whose message starts with the failure's class
-    name (`GuzzleHttp\Exception\ConnectException: cURL error 7`) and keeps its message and code, so `instanceof` on the
-    client's exception class no longer works on `getPrevious()`; the copy holds no request. The client holds its key in a
-    `SensitiveParameterValue`, so `print_r`, `var_dump`,
-    `var_export` and `json_encode` of the client and of every error show no key;
-  - `Webhooks::verify()` and `Testing\WebhookSigner`, with the tolerance checked against the clock's fraction;
-  - transports for Guzzle 7 and 8 (curl and stream handlers), Symfony HttpClient and any PSR-18 client, with no
-    redirects, per-request timeouts and the limits the README's Network section lists.
-- Input checks before anything is sent: a term, language or region that isn't valid UTF-8 raises
-  `InvalidArgumentException` naming it. The `deadline` of `iterateSearches()` bounds each page request, and a point in
-  time bounds the whole walk. An integer field reads any JSON number: `110.0` and `1.1e2` are 110, a fraction is cut and
-  a value outside the integer range stops at the limit, never a silent 0. `SearchOutcomeUnknownException::$searchInputs`
-  keeps the options without the idempotency key, which the exception carries on its own. A failed keyed `POST /search`
-  counts as proof that no search exists only for a typed
-  400 `invalid_body`, 402 `insufficient_credits` or 422 response; a typed body on another status ends in
-  `SearchOutcomeUnknownException` after an ambiguous attempt. A model's `serialize()` and `json_encode()` forms leave
-  out `meta`, which describes one call; PHP's `==` can't skip a property, so two reads of one search differ under `==`
-  by their `meta`.
-- An injected Guzzle 8 client gets the SDK's limit on the wait for response headers, so a server that accepts a
-  connection and never answers ends a call after `requestTimeout`. An injected Guzzle 7 client has no such limit
-  except `deadline`, and the README says so.
-- The README, `llms.txt` and `UPGRADE.md`, with example regions copied from CI-run examples.
-  Every public client method, `Webhooks::verify()`, `Testing\WebhookSigner` and `Search::resultsDepthFirst()` has a code
-  example in its doc comment, and the client's doc comments give the worst-case blocking times under the defaults and
-  warn that an injected client that follows redirects sends the API key to the new host.
-  The README's Network section says how each client picks up a proxy and a CA store (every client uses
-  `HTTPS_PROXY`), which limits each client enforces, and that Symfony's curl client can send up to 9 requests for one
-  call.
-- `examples/`, its own Composer project with Laravel 13: every core operation, a Laravel job and a Symfony Messenger
-  message, a Lambda-style handler, a Symfony controller, the README's Laravel webhook handler and a test with
-  `Testing\WebhookSigner`.
-- CI:
-  - the shared checks (actionlint, zizmor, shellcheck, typos, rumdl, Vale, Biome, the README and snippet checks and
-    the shared-file drift check) and `composer check` on PHP 8.5, through mise tasks that run the same way locally;
-  - PHP 8.3 to 8.6 on the lowest and highest dependencies, with every conformance scenario in process and through the
-    mock server on Guzzle (curl and stream), Symfony HttpClient (curl and native) and a Symfony client wrapped as
-    `Psr18Client`, each with the client a scenario names injected through the constructor's own transport choice. Some
-    scenarios are reported not applicable, each with its reason: six that count `GET` requests after a reset, on
-    Symfony's curl client and on the `Psr18Client` over it, which resend a `GET`; `wire/injected-client-timeouts`
-    where the client owns its timeouts (`Psr18Client`) or has no header-phase limit (an injected Guzzle 7 client); and,
-    on the `Psr18Client` stack, every scenario that injects no client;
-  - the results gate: `mise run results` merges the in-process and socket passes and checks every scenario with
-    `check_results.py` against the committed, empty `conformance-skips.json`;
-  - a coverage floor of 90 % of `src/` and 100 % of the exception, webhook, retry, error and body files, over the
-    highest and the lowest dependencies;
-  - the packaging test on PHP 8.3, and the names check against the contract's names table;
-  - the examples job: every example against its mock session, and each webhook handler served with `php -S` and sent
-    the mock server's six deliveries (valid, tampered, stale, empty, other environment and a body above PHP's default
-    `post_max_size`), with its own test using `Testing\WebhookSigner`;
-  - the sandbox smoke test, which runs a keyed start, the wait and a replay through
-    `startSearch()` and `performSearch()` on the SDK-built client, the request counts and keys of `[server_error]`,
-    `[unexpected_error]` and `[rate_limit]`, the free 402, `[error]`, `[no_results]`, `[delay 1]` and `[timeout]`, the
-    negotiated HTTP version in its log, and a cleanup of its searches. A run that skips for low credits writes a
-    `sandbox-smoke-skipped` warning annotation.
-- `mise run release vX.Y.Z`, which runs the contract's release script and refuses a tag unless the push run is green
-  and the smoke job ran its cases, and a release workflow on a `v*` tag that checks the CI run on the tagged commit,
-  waits for Packagist's `p2` data to name this repository and that commit, then publishes the GitHub release with the
-  source archive's hash.
-- The development tools, in `tools/` with their own lockfile under a 7-day Composer cooldown: PHPStan at level 10
-  with bleedingEdge, every strict rule, the deprecation and PHPUnit rules, checked exceptions and a rule that every
-  public symbol has a summary; php-cs-fixer; shipmonk/composer-dependency-analyser. `ci/run.sh` runs them, PHPUnit,
-  `composer validate --strict` and `composer audit` in a digest-pinned PHP 8.5 image.
+- `AlsoAsked\Api\AlsoAskedClient`, with `getAccount`, `listSearches`, `getSearch`, `deleteSearch`, `performSearch`
+  (which waits until the search is complete), `startSearch`, `waitForSearch` and `iterateSearches`, plus
+  `newIdempotencyKey()`. It retries, waits and resends safely under the rules of the SDK contract, and a
+  `SearchOutcomeUnknownException` carries the idempotency key to get the search without paying twice.
+- Read-only models, the `Language` and `Region` enums, and value objects for statuses, so a value this SDK version
+  doesn't know still reads.
+- Exceptions that all extend `AlsoAskedException`, with messages that name the request ID or Ray ID. The API key
+  never appears in a dump, a serialised form or an exception.
+- `Webhooks::verify()` for version 1 and version 1.1 webhook bodies, and `Testing\WebhookSigner` to sign a test
+  delivery.
+- Transports for Guzzle 7 and 8, Symfony HttpClient and any PSR-18 client. Redirects are never followed.
+- A README, `UPGRADE.md`, `llms.txt` and an `examples/` project for Laravel and Symfony.
 
 ### Changed
 
-- `composer.json` requires PHP 8.3 (version 1 said 7.4), ext-hash, ext-json and the PSR-18, PSR-17 and PSR-7
-  interfaces only, and suggests Guzzle, or Symfony HttpClient with `nyholm/psr7`. It has no `version` field. The README
-  says `nyholm/psr7` is needed only to wrap a Symfony client as `Psr18Client`, and that its redirects must be off.
-- The API version moves from v1 to v1.1: the default `depth` is 2, where API v1 defaulted to 3, so pass `depth: 3` in
-  `SearchOptions` to keep the old results (a depth of 3 costs four credits per term without stored results). Searches
-  made through API v1 still deliver webhook events in the version 1 format, which `Webhooks::verify()` reads.
-- The conformance contract is a git submodule at `conformance/`, at `contract-v1.1.11`, with its shared
-  `.editorconfig` and `.gitattributes` blocks and its Vale and Biome configs. `.gitattributes` keeps everything but
-  `src/` and the docs out of the Composer dist.
-- The README's Laravel webhook handler now opens with two "before you deploy" steps: raise `post_max_size` above PHP's
-  8M default (a larger delivery gets a 413 before the handler runs), and keep the route out of CSRF protection, with
-  `routes/api.php` or `preventRequestForgery(except: [...])`. In Laravel 13 `withoutMiddleware([ValidateCsrfToken::class])`
-  doesn't remove it. The eval's PHP runs failed on both.
+- **Breaking:** the package requires PHP 8.3 (version 1 said 7.4).
+- **Breaking:** the SDK calls API v1.1, whose default `depth` is 2 where API v1 defaulted to 3. Pass `depth: 3` in
+  `SearchOptions` to keep the old results; a depth of 3 costs four credits per term without stored results.
+  Searches made through API v1 still deliver webhook events in the version 1 format, which `Webhooks::verify()` reads.
+- `composer.json` requires only `ext-hash`, `ext-json` and the PSR-18, PSR-17 and PSR-7 interfaces, and suggests
+  Guzzle, or Symfony HttpClient with `nyholm/psr7`.
 
 ### Removed
 
-- **Breaking:** the version 1 client, `AlsoAsked\Api\Client`, with its generated models and normalisers. The Jane
-  OpenAPI code, `generate.sh`, `openapi.yaml`, its php-cs-fixer config and the API specification submodule go with it,
-  and stay on the `1.x` branch. `Client::create()` throws a `LogicException` that points to `UPGRADE.md`, which maps
-  version 1 to version 2.
+- **Breaking:** the version 1 client, `AlsoAsked\Api\Client`, with its generated models and normalisers.
+  `Client::create()` throws a `LogicException` that points to `UPGRADE.md`.
 
 ## [1.1.0] - 2023-09-06
 
