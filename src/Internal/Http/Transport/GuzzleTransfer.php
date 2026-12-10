@@ -75,12 +75,12 @@ final class GuzzleTransfer
     {
         $now = $this->clock->monotonic();
         if ($this->headersAt === null) {
-            $this->stopped = $now - $this->started >= $this->timeToHeaders - self::TICK;
+            $this->stopped = $now - $this->started >= self::stopAfter($this->timeToHeaders);
         } elseif ($downloaded !== $this->lastBytes) {
             $this->lastBytes = $downloaded;
             $this->lastChange = $now;
         } else {
-            $this->stopped = $now - $this->lastChange >= $this->bodyInactivityLimit - self::TICK;
+            $this->stopped = $now - $this->lastChange >= self::stopAfter($this->bodyInactivityLimit);
         }
 
         return $this->stopped;
@@ -94,5 +94,13 @@ final class GuzzleTransfer
         $limit = $this->headersAt === null ? $this->timeToHeaders : $this->bodyInactivityLimit;
 
         return $this->stopped || Wire::looksLikeTimeout($failure, $this->clock->monotonic() - $this->started, $limit);
+    }
+
+    /**
+     * Seconds of silence after which a limit is applied: the limit less one tick, unless that would leave under a tick.
+     */
+    private static function stopAfter(float $limit): float
+    {
+        return $limit >= 2 * self::TICK ? $limit - self::TICK : $limit;
     }
 }

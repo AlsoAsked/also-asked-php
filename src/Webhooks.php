@@ -22,7 +22,8 @@ final class Webhooks
      * Verify a webhook request's signature and timestamp, then parse its body into a WebhookEvent.
      *
      * Pass the raw body exactly as received: in Laravel and Symfony `$request->getContent()` and
-     * `$request->headers->all()`, with PSR-7 `(string) $request->getBody()` and `$request->getHeaders()`. Call it
+     * `$request->headers->all()`, with PSR-7 `(string) $request->getBody()` and `$request->getHeaders()`, and in plain
+     * PHP `file_get_contents('php://input')` and `$_SERVER`. Call it
      * inside the request handler, then queue the event or its search ID, never the raw request.
      *
      * ```php
@@ -38,7 +39,8 @@ final class Webhooks
      * ```
      *
      * @param string $rawBody the request body, byte for byte
-     * @param array<null|list<null|string>|string> $headers the request headers; names match in any case
+     * @param array<null|list<null|string>|string> $headers the request headers; names match in any case, and PHP's
+     *                                                      `$_SERVER` keys (`HTTP_X_ALSOASKED_SIGNATURE`) work too
      * @param string $signingKey the webhook signing key, for example from `ALSOASKED_WEBHOOK_SIGNING_KEY`
      *
      * @throws WebhookVerificationException when the request isn't authentic or is too old: answer 401

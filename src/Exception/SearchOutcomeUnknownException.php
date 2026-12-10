@@ -16,6 +16,9 @@ use AlsoAsked\Api\SearchInputs;
  */
 final class SearchOutcomeUnknownException extends AlsoAskedException
 {
+    /** The API keeps an idempotency key for 24 hours; a test holds this equal to Defaults::IDEMPOTENCY_KEY_RETENTION. */
+    private const KEY_RETENTION_SECONDS = 86_400;
+
     /** The idempotency key every attempt sent; resend with it. */
     public readonly string $idempotencyKey;
 
@@ -60,7 +63,7 @@ final class SearchOutcomeUnknownException extends AlsoAskedException
         $this->idempotencyKey = $idempotencyKey;
         $this->searchInputs = $searchInputs;
         $this->firstSentAt = $firstSentAt;
-        $this->retryBefore = $firstSentAt->add(new \DateInterval('PT24H'));
+        $this->retryBefore = $firstSentAt->add(new \DateInterval('PT'.self::KEY_RETENTION_SECONDS.'S'));
         $this->attempts = $context->attempts;
         $this->requestIds = $context->requestIds;
         $this->rayIds = $context->rayIds;

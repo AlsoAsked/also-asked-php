@@ -22,6 +22,7 @@ $controller = new AlsoAskedWebhookController(
     (string) getenv('ALSOASKED_WEBHOOK_SIGNING_KEY'),
     Environment::Sandbox,
     static function (string $searchId): void {},
+    static fn (string $searchId): bool => false,
     $logger,
 );
 $controller(Request::createFromGlobals())->send();

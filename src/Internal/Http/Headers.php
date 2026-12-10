@@ -35,14 +35,15 @@ final class Headers
      * The first value of a header in a header map as web frameworks give it.
      *
      * Each name holds a string or a list of strings. The name is matched without regard to case and the value trimmed
-     * of spaces and tabs.
+     * of spaces and tabs. The CGI form of the name, as in PHP's `$_SERVER` (`HTTP_X_ALSOASKED_SIGNATURE`), matches too.
      *
      * @param array<array-key, mixed> $headers
      */
     public static function lookup(array $headers, string $name): ?string
     {
+        $cgi = 'HTTP_'.\str_replace('-', '_', $name);
         foreach ($headers as $key => $value) {
-            if (\is_string($key) && \strcasecmp($key, $name) === 0) {
+            if (\is_string($key) && (\strcasecmp($key, $name) === 0 || \strcasecmp($key, $cgi) === 0)) {
                 return self::trimmedFirst($value);
             }
         }

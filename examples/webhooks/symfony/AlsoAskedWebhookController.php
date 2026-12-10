@@ -16,11 +16,14 @@ final readonly class AlsoAskedWebhookController
 {
     /**
      * @param \Closure(string): void $dispatch queues the search ID, never the raw request
+     * @param \Closure(string): bool $isOwnSearch whether this app started the search; a v1 body has no environment,
+     *                                            so it is accepted only for a search this app made
      */
     public function __construct(
         private string $signingKey,
         private Environment $environment,
         private \Closure $dispatch,
+        private \Closure $isOwnSearch,
         private LoggerInterface $logger,
     ) {}
 
@@ -42,8 +45,12 @@ final readonly class AlsoAskedWebhookController
             return new Response(status: Response::HTTP_NO_CONTENT);
         }
 
-        // One signing key signs live and sandbox events: ignore the other environment's.
-        if ($event->environment === null || $event->environment->is($this->environment)) {
+        // One signing key signs live and sandbox events: ignore the other environment's. A v1 body has no
+        // environment: accept it only for a search this app made.
+        $accepted = $event->environment === null
+            ? ($this->isOwnSearch)($event->search->id)
+            : $event->environment->is($this->environment);
+        if ($accepted) {
             ($this->dispatch)($event->search->id);
         }
 

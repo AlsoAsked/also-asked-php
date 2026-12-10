@@ -44,6 +44,15 @@ jobs:
             exit 1
           fi
       # END template: tag-form
+      - name: Check the tag against the version constant
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n "s/^ *public const VERSION = '\([^']*\)';.*/\1/p" src/Internal/Defaults.php)"
+          if [ -z "$version" ] || [ "v$version" != "$TAG" ]; then
+            echo "::error::$TAG doesn't match Defaults::VERSION ('$version')"
+            exit 1
+          fi
       # BEGIN template: install-mise
       - name: Install mise
         env:
@@ -91,11 +100,19 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           git archive --format=tar.gz --prefix="also-asked-php-${TAG}/" -o "also-asked-php-${TAG}.tar.gz" "$GITHUB_SHA"
-          sha256sum "also-asked-php-${TAG}.tar.gz" > SHA256SUMS
+          # A failed earlier run leaves a draft behind: replace it, but never a published release.
+          if state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$state" != "true" ]; then
+              echo "::error::$TAG is already published"
+              exit 1
+            fi
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
           prerelease=()
           case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$TAG" \
             --notes "Draft" "${prerelease[@]}" "also-asked-php-${TAG}.tar.gz"
+      # No SHA256SUMS file exists on purpose: notes.py then points users at `gh release verify`, as the header says.
       # BEGIN template: finish-notes
       - name: Write the release notes
         env:

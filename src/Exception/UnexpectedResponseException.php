@@ -33,7 +33,7 @@ final class UnexpectedResponseException extends AlsoAskedException
     /** The number of attempts sent. */
     public readonly int $attempts;
 
-    /** The idempotency key the call sent, for errors from performSearch(), startSearch() and waitForSearch(). */
+    /** The idempotency key the call sent, for errors from performSearch() and startSearch(). */
     public readonly ?string $idempotencyKey;
 
     /** The response's `Content-Type`. */

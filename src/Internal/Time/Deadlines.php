@@ -39,6 +39,23 @@ final readonly class Deadlines
     }
 
     /**
+     * The seconds of a wait timeout, which must be a finite number of at least zero.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function waitSeconds(float|int $waitTimeout): float
+    {
+        if (!\is_finite($waitTimeout) || $waitTimeout < 0) {
+            throw new InvalidArgumentException(
+                'waitTimeout must be a finite number of seconds, at least zero.',
+                'waitTimeout',
+            );
+        }
+
+        return (float) $waitTimeout;
+    }
+
+    /**
      * The client's clock, which the bounds and the sleeps of a call share.
      */
     public function clock(): Clock

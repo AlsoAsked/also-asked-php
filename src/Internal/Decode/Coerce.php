@@ -137,7 +137,9 @@ final class Coerce
      */
     public static function dateOrEpoch(mixed $value): \DateTimeImmutable
     {
-        return self::date($value) ?? new \DateTimeImmutable(self::EPOCH);
+        $utc = new \DateTimeZone('UTC');
+
+        return self::date($value) ?? (new \DateTimeImmutable(self::EPOCH, $utc))->setTimezone($utc);
     }
 
     /**

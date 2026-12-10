@@ -62,7 +62,7 @@ final class HttpClients
         $clock = new SystemClock();
 
         return match ($name) {
-            'guzzle-curl' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new CurlHandler())]), true, $clock),
+            'guzzle-curl' => TransportFactory::create(null),
             'guzzle-stream' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new StreamHandler())]), false, $clock),
             'symfony-curl' => new SymfonyTransport(new CurlHttpClient(), $clock),
             'symfony-native' => new SymfonyTransport(new NativeHttpClient(), $clock),

@@ -163,14 +163,23 @@ final class WebhookV1Normaliser
      */
     private static function canonical(mixed $value): string
     {
-        if (\is_array($value)) {
-            if (!\array_is_list($value)) {
-                \ksort($value);
-            }
-            $value = \array_map(static fn (mixed $item): string => self::canonical($item), $value);
-        }
-        $encoded = \json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $encoded = \json_encode(self::sorted($value), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         return $encoded === false ? '' : $encoded;
+    }
+
+    /**
+     * A value with the keys of every object sorted.
+     */
+    private static function sorted(mixed $value): mixed
+    {
+        if (!\is_array($value)) {
+            return $value;
+        }
+        if (!\array_is_list($value)) {
+            \ksort($value);
+        }
+
+        return \array_map(self::sorted(...), $value);
     }
 }

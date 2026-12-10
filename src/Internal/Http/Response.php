@@ -133,6 +133,9 @@ final class Response
         if (!Headers::isDigits($limit) || !Headers::isDigits($remaining) || !Headers::isDigits($reset)) {
             return null;
         }
+        if (\strlen($limit) > 18 || \strlen($remaining) > 18 || \strlen($reset) > 11) {
+            return null;
+        }
 
         return new RateLimit((int) $limit, (int) $remaining, new \DateTimeImmutable('@'.$reset));
     }
@@ -148,7 +151,10 @@ final class Response
             return null;
         }
         $date = \DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $value, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format('D, d M Y H:i:s \G\M\T') !== $value) {
+            return null;
+        }
 
-        return $date === false ? null : $date->getTimestamp();
+        return $date->getTimestamp();
     }
 }

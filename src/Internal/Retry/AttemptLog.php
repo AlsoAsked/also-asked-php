@@ -23,9 +23,11 @@ final class AttemptLog
 
     private int $retries = 0;
 
+    private int $rateLimitWaits = 0;
+
     private int $conflicts = 0;
 
-    private bool $lastFailureRetryable = false;
+    private bool $hadRetryableFailure = false;
 
     private ?float $lastAttemptAt = null;
 
@@ -97,7 +99,15 @@ final class AttemptLog
      */
     public function tries(): Tries
     {
-        return new Tries($this->retries + 1, $this->conflicts + 1);
+        return new Tries($this->retries + $this->rateLimitWaits + 1, $this->conflicts + 1);
+    }
+
+    /**
+     * Note a 429 that a poll waits out, which spends no retry but makes the next backoff longer.
+     */
+    public function countRateLimitWait(): void
+    {
+        ++$this->rateLimitWaits;
     }
 
     /**
@@ -125,27 +135,19 @@ final class AttemptLog
     }
 
     /**
-     * Note that the last attempt failed in a way that sending the request again can fix.
+     * Note that an attempt failed in a way that sending the request again can fix: no response, or a 5xx.
      */
     public function retryableFailure(): void
     {
-        $this->lastFailureRetryable = true;
+        $this->hadRetryableFailure = true;
     }
 
     /**
-     * Note that the last attempt was rate limited, which says nothing about whether the request itself would succeed.
+     * Whether any attempt failed in a way that sending the request again can fix, in whatever order a 429 came.
      */
-    public function rateLimitFailure(): void
+    public function hadRetryableFailure(): bool
     {
-        $this->lastFailureRetryable = false;
-    }
-
-    /**
-     * Whether the last attempt failed in a way that sending the request again can fix.
-     */
-    public function lastFailureRetryable(): bool
-    {
-        return $this->lastFailureRetryable;
+        return $this->hadRetryableFailure;
     }
 
     /**

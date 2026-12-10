@@ -64,7 +64,7 @@ to the constructor or to `fromEnv()`. Durations are in seconds.
 | `baseUrl` | from the key | The origin plus the version path, for example a mock server's; turns off the key-prefix check. `fromEnv()` also reads `ALSOASKED_BASE_URL`. |
 | `requestTimeout` | 130 for a synchronous search, else 30 | Per attempt, until the response headers arrive (see Network for how each HTTP client applies it). |
 | `maxRetries` | 2 | Retries after no response, a 5xx or a 429; 0 turns them off. |
-| `maxRetryWait` | 60 | The longest 429 `Retry-After` to sleep before a retry; 0 throws at once. |
+| `maxRetryWait` | 60 | The longest 429 `Retry-After` to sleep before a retry; a longer one raises at once. |
 | `httpClient` | Guzzle or Symfony, whichever is installed | A PSR-18 client or a Symfony `HttpClientInterface`. |
 | `userAgentSuffix` | none | Appended to the User-Agent. |
 
@@ -237,7 +237,7 @@ echo "Search {$search->id}: {$search->status?->value}\n";
 
 Store the idempotency key with the job, so a redelivered job or a re-run gets the search it already paid for. This is
 the Laravel job; the Symfony Messenger handler is in
-[`examples/jobs/symfony_messenger.php`](examples/jobs/symfony_messenger.php):
+[`examples/jobs/symfony_messenger.php`](https://github.com/AlsoAsked/also-asked-php/blob/main/examples/jobs/symfony_messenger.php):
 
 <!-- snippet: queue_job_laravel -->
 ```php
@@ -255,6 +255,9 @@ final class RunSearch implements ShouldQueue
     use Queueable;
 
     public int $tries = 5;
+
+    /** performSearch() can block for 20 minutes, and a Laravel worker stops a job after 60 seconds by default. */
+    public int $timeout = 1500;
 
     /**
      * Keep the idempotency key with the job, so a retry or a redelivery can't charge twice.
@@ -343,7 +346,8 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
     if ($event->environment !== null && !$event->environment->is($expected)) {
         return response()->noContent();
     }
-    // A v1 body has no environment: accept it only for a search this app made.
+    // A v1 body has no environment: accept it only for a search this app made. Record each one when you start it, for
+    // example `Cache::put("alsoasked:search:{$search->id}", true, now()->addDay())` after startSearch().
     if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
         return response()->noContent();
     }
@@ -356,12 +360,12 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
 ```
 
 The signing key comes from `ALSOASKED_WEBHOOK_SIGNING_KEY` through `config/services.php`. Handlers for other
-frameworks are in [`examples/webhooks/`](examples/webhooks/):
+frameworks are in [`examples/webhooks/`](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks):
 
 | Framework | Raw body | Body size limit |
 |---|---|---|
-| [Laravel](examples/webhooks/laravel/) | `$request->getContent()` | `ValidatePostSize` answers 413 above PHP's `post_max_size` (8M by default); raise it before you deploy. |
-| [Symfony](examples/webhooks/symfony/) | `$request->getContent()` | None in Symfony; PHP's `memory_limit` and your web server's limit apply (nginx `client_max_body_size`). |
+| [Laravel](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks/laravel) | `$request->getContent()` | `ValidatePostSize` answers 413 above PHP's `post_max_size` (8M by default); raise it before you deploy. |
+| [Symfony](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks/symfony) | `$request->getContent()` | None in Symfony; PHP's `memory_limit` and your web server's limit apply (nginx `client_max_body_size`). |
 
 Delivery facts:
 
@@ -409,7 +413,7 @@ echo "Credits: {$account->credits}\n";
 A search of 1,000 terms is about 67 MB at depth 2 and about 250 MB at depth 3. Decoding needs several times the body
 size in memory. Decoding a generated 1,000-term depth-3 body of 45 MB peaked at about 130 MB, with the body itself in
 memory, taking under a second (`tools/memory-budget.php`). Set `memory_limit` to about three times the largest body
-you expect, so about 750 MB for a 250 MB search, or use `notifyWebhooks: false` and read the search in smaller parts.
+you expect, so about 750 MB for a 250 MB search, or use `notifyWebhooks: false` and split the terms across several searches.
 
 ## Blocking times
 
@@ -550,6 +554,6 @@ problems as [SECURITY.md](SECURITY.md) describes.
 ## Links
 
 - [API reference](https://developers.alsoasked.com) and its [`llms.txt`](https://developers.alsoasked.com/llms.txt)
-- This repository's [`llms.txt`](llms.txt)
-- [Examples](examples/)
+- This repository's [`llms.txt`](https://github.com/AlsoAsked/also-asked-php/blob/main/llms.txt)
+- [Examples](https://github.com/AlsoAsked/also-asked-php/tree/main/examples)
 - [CHANGELOG.md](CHANGELOG.md), and [UPGRADE.md](UPGRADE.md) for moving from version 1

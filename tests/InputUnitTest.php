@@ -8,20 +8,30 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Enum\Language;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
+use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Http\BodyFailure;
 use AlsoAsked\Api\Internal\Http\GzipBody;
+use AlsoAsked\Api\Internal\Http\Request as HttpRequest;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransfer;
+use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
 use AlsoAsked\Api\Internal\Operation\Arguments;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Time\Deadlines;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * The checked arguments and options, the gzip decoder and the Guzzle transfer state, each on its own.
@@ -30,6 +40,7 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(Arguments::class)]
 #[CoversClass(Config::class)]
+#[CoversClass(Deadlines::class)]
 #[CoversClass(GuzzleTransfer::class)]
 #[CoversClass(GzipBody::class)]
 #[CoversClass(SearchRequest::class)]
@@ -144,6 +155,9 @@ final class InputUnitTest extends TestCase
             static fn () => $make(baseUrl: 'https://example.test'),
             static fn () => $make(baseUrl: 'http://example.test/v1.1'),
             static fn () => $make(baseUrl: 'http://10.0.0.1/v1.1'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1?x=1'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1#top'),
+            static fn () => $make(baseUrl: 'https://user:pass@example.test/v1.1'),
             static fn () => $make(baseUrl: 'http://[fe80::1]/v1.1'),
             static fn () => $make(baseUrl: 'http://nonsense host/v1.1'),
         ];
@@ -242,6 +256,52 @@ final class InputUnitTest extends TestCase
         self::assertTrue($second->shouldStop(100));
         self::assertFalse((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('reset')));
         self::assertTrue((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('Operation timed out')));
+    }
+
+    public function testAWaitTimeoutMustBeAFiniteNumberOfAtLeastZero(): void
+    {
+        $deadlines = new Deadlines(new VirtualClock(1.0));
+
+        self::assertSame(0.0, $deadlines->waitSeconds(0));
+        self::assertSame(2.5, $deadlines->waitSeconds(2.5));
+        foreach ([NAN, INF, -1, -0.5] as $bad) {
+            $this->expectRefused(static fn () => $deadlines->waitSeconds($bad), 'waitTimeout');
+        }
+    }
+
+    public function testAnInjectedGuzzleClientIsNotAskedToStream(): void
+    {
+        /** @var \ArrayObject<string, mixed> $seen */
+        $seen = new \ArrayObject();
+        $stack = HandlerStack::create(new MockHandler([new Response(200, [], '{}'), new Response(200, [], '{}')]));
+        $stack->unshift(static fn (callable $next): callable => static function (RequestInterface $request, array $options) use ($next, $seen) {
+            $seen->exchangeArray($options);
+
+            return $next($request, $options);
+        });
+        $request = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, null);
+
+        (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), null, new SystemClock()))->send($request);
+        self::assertArrayNotHasKey('stream', $seen->getArrayCopy());
+
+        (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), false, new SystemClock()))->send($request);
+        self::assertArrayHasKey('stream', $seen->getArrayCopy());
+    }
+
+    public function testAGuzzleTransferWithASmallLimitIsNotStoppedEarly(): void
+    {
+        self::assertSame(
+            Defaults::IDEMPOTENCY_KEY_RETENTION,
+            (new \ReflectionClassConstant(SearchOutcomeUnknownException::class, 'KEY_RETENTION_SECONDS'))->getValue(),
+        );
+
+        $clock = new VirtualClock(1.0);
+        $transfer = new GuzzleTransfer($clock, 0.4, 0.4);
+
+        $clock->sleep(0.1);
+        self::assertFalse($transfer->shouldStop(0));
+        $clock->sleep(0.31);
+        self::assertTrue($transfer->shouldStop(0));
     }
 
     /**

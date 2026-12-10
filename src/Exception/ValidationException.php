@@ -22,7 +22,8 @@ final class ValidationException extends ApiException
         ErrorContext $context,
         /** The problems the API found, by wire field name; empty when the body listed none. */
         public readonly array $fieldErrors,
+        int $statusCode = 422,
     ) {
-        parent::__construct($message, 422, 'validation', false, $context);
+        parent::__construct($message, $statusCode, 'validation', false, $context);
     }
 }

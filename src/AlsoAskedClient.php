@@ -53,7 +53,8 @@ final class AlsoAskedClient
      * @param null|float|int $requestTimeout seconds per attempt; the default is 130 for a synchronous performSearch()
      *                                       POST and 30 for the rest
      * @param int $maxRetries retries after no response, a 5xx or a 429; 0 turns them off
-     * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a retry, in seconds; 0 raises at once.
+     * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a retry, in seconds; a longer one
+     *                                raises at once, and 0 raises on any Retry-After.
      *                                Under the defaults a call blocks up to about 2.5 minutes (4.2 for a one-term
      *                                performSearch() POST); each method's doc gives its own. Each earlier attempt costs
      *                                up to the larger of its requestTimeout plus the backoff cap and this wait plus 1

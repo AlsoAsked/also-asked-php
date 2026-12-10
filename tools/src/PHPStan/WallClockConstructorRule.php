@@ -16,8 +16,9 @@ use PHPStan\Rules\RuleErrorBuilder;
 /**
  * Keeps the wall clock behind the Clock seam: a date made in src/ needs the text to parse.
  *
- * `new DateTime` and `new DateTimeImmutable` take it as the first argument or the one named `datetime`, and it may not
- * be empty or `now`: a call with only a time zone, or with `'now'`, reads the clock. The tests and the tools are left
+ * `new DateTime` and `new DateTimeImmutable` take it as the first argument or the one named `datetime`, and a literal
+ * may not be empty, `now` or another text relative to the clock, such as `today` or `+1 day`: a call with only a time
+ * zone, or with one of those, reads the clock. The tests and the tools are left
  * out, as is any code that isn't in a class of the SDK.
  *
  * @implements Rule<New_>
@@ -76,12 +77,13 @@ final class WallClockConstructorRule implements Rule
     }
 
     /**
-     * Whether the text is one that parses to the current time: `''` or `now`, in any case.
+     * Whether the text is one that can parse to a time relative to the clock: a string that isn't a Unix timestamp
+     * (`@…`) or a date that starts with a digit, such as `''`, `now`, `today` or `+1 day`.
      */
     private static function readsTheClock(Arg $text): bool
     {
         $value = $text->value;
 
-        return $value instanceof String_ && \in_array(\strtolower(\trim($value->value)), ['', 'now'], true);
+        return $value instanceof String_ && \preg_match('/^\s*[@0-9]/', $value->value) !== 1;
     }
 }

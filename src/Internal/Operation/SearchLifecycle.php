@@ -48,9 +48,10 @@ final readonly class SearchLifecycle
         float|int $waitTimeout,
         \DateTimeInterface|float|int|null $deadline,
     ): Search {
+        $waitSeconds = $this->deadlines->waitSeconds($waitTimeout);
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), $request->termCount() > 1);
         $bound = $this->deadlines->bound($deadline);
-        $waitBound = new Deadline($this->deadlines->clock(), (float) $waitTimeout);
+        $waitBound = new Deadline($this->deadlines->clock(), $waitSeconds);
         $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
         $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, null);
         $search = $this->reader->started($done, $request->key, $state);
@@ -100,13 +101,14 @@ final readonly class SearchLifecycle
         float|int $waitTimeout,
         \DateTimeInterface|float|int|null $deadline,
     ): Search {
+        $waitSeconds = $this->deadlines->waitSeconds($waitTimeout);
         $state = SearchState::waiting($this->now());
 
         return $this->poll(
             $searchId,
             $state,
             $this->deadlines->bound($deadline),
-            new Deadline($this->deadlines->clock(), (float) $waitTimeout),
+            new Deadline($this->deadlines->clock(), $waitSeconds),
             $this->gapsFromNow(),
         );
     }
@@ -191,14 +193,11 @@ final readonly class SearchLifecycle
      */
     private function pollOnce(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound): ?Search
     {
-        $left = CallBounds::of($bound, $waitBound)->remaining();
+        $bounds = CallBounds::of($bound, $waitBound);
         $call = new SearchPoll(
             $searchId,
-            Limits::from($this->config)->cappedAt($left),
-            CallBounds::of(
-                new Deadline($this->deadlines->clock(), $left === null ? null : \max(0.0, $left)),
-                $waitBound,
-            ),
+            Limits::from($this->config)->cappedAt($bounds->remaining()),
+            $bounds,
             $state,
         );
         $done = $this->requester->execute($call);

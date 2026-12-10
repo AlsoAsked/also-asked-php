@@ -15,6 +15,7 @@ use AlsoAsked\Api\Internal\Decode\WebhookEventHydrator;
 use AlsoAsked\Api\Internal\Decode\WebhookV1Normaliser;
 use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Model\ResponseMeta;
+use AlsoAsked\Api\Model\Result;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -132,6 +133,25 @@ final class DecodeTest extends TestCase
         self::assertFalse(SearchHydrator::isDeleted('x'));
         $this->expectException(DecodeFailure::class);
         SearchHydrator::hydrate([]);
+    }
+
+    public function testResultsDepthFirstKeepsEveryResultWhenCollectedWithKeys(): void
+    {
+        $leaf = static fn (string $question): array => ['question' => $question, 'results' => []];
+        $search = SearchHydrator::hydrate([
+            'id' => 's-1',
+            'status' => 'success',
+            'queries' => [
+                ['term' => 'a', 'status' => 'success', 'results' => [['question' => 'a1', 'results' => [$leaf('a1x'), $leaf('a1y')]], $leaf('a2')]],
+                ['term' => 'b', 'status' => 'success', 'results' => [['question' => 'b1', 'results' => [$leaf('b1x')]]]],
+            ],
+        ]);
+
+        $questions = static fn (iterable $results): array => \array_map(static fn (Result $result): string => $result->question, \iterator_to_array($results, true));
+
+        self::assertSame(['a1', 'a1x', 'a1y', 'a2', 'b1', 'b1x'], $questions($search->resultsDepthFirst()));
+        self::assertSame(['a1', 'a1x', 'a1y', 'a2'], $questions(self::at($search->queries, 0)->resultsDepthFirst()));
+        self::assertSame(['a1x', 'a1y'], $questions(self::at(self::at($search->queries, 0)->results, 0)->resultsDepthFirst()));
     }
 
     public function testFieldErrorsKeepTheirFieldAndMessage(): void

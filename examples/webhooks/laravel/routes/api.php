@@ -40,7 +40,8 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
     if ($event->environment !== null && !$event->environment->is($expected)) {
         return response()->noContent();
     }
-    // A v1 body has no environment: accept it only for a search this app made.
+    // A v1 body has no environment: accept it only for a search this app made. Record each one when you start it, for
+    // example `Cache::put("alsoasked:search:{$search->id}", true, now()->addDay())` after startSearch().
     if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
         return response()->noContent();
     }

@@ -34,6 +34,9 @@ foreach ($search->queries as $query) {
 echo 'Credits left: ', $search->meta->credits ?? 'unknown', "\n";
 ```
 
+`performSearch()` blocks until the search is complete: up to 20 minutes (`waitTimeout`), so run it in a queue job with a
+long timeout, or use `startSearch()` and a webhook. Pass `deadline` to bound a call in total.
+
 ### Safe resend
 
 If `performSearch()` or `startSearch()` throws `SearchOutcomeUnknownException`, the search may exist and be charged.
@@ -120,7 +123,8 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
     if ($event->environment !== null && !$event->environment->is($expected)) {
         return response()->noContent();
     }
-    // A v1 body has no environment: accept it only for a search this app made.
+    // A v1 body has no environment: accept it only for a search this app made. Record each one when you start it, for
+    // example `Cache::put("alsoasked:search:{$search->id}", true, now()->addDay())` after startSearch().
     if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
         return response()->noContent();
     }
@@ -142,7 +146,8 @@ Every exception extends `AlsoAsked\Api\Exception\AlsoAskedException`; alias the 
 `ValidationException`, `IdempotencyKeyMismatchException`, `RateLimitException`, `ServerException`, `ApiException`,
 `UnexpectedResponseException`, `ApiConnectionException`, `ApiTimeoutException`, `SearchOutcomeUnknownException`,
 `SearchWaitTimeoutException`, `SearchDeletedException`, `WebhookVerificationException`,
-`WebhookMalformedBodyException` and `WebhookBodyTooLargeException`. Each class in one `catch`:
+`WebhookMalformedBodyException`. The SDK never throws `WebhookBodyTooLargeException`: cap the body you read and
+answer 413 yourself. Each class in one `catch`:
 
 <!-- snippet: handle_errors -->
 ```php

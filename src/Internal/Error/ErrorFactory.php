@@ -218,9 +218,20 @@ final class ErrorFactory
         $type = $response->errorBody()->type();
 
         return match ($classified->class) {
-            RateLimitException::class => new RateLimitException($message, $type, $context, $resumePage),
+            RateLimitException::class => new RateLimitException(
+                $message,
+                $type,
+                $context,
+                $resumePage,
+                $response->status,
+            ),
             MethodNotAllowedException::class => new MethodNotAllowedException($message, $context, $classified->allow),
-            ValidationException::class => new ValidationException($message, $context, $classified->fieldErrors),
+            ValidationException::class => new ValidationException(
+                $message,
+                $context,
+                $classified->fieldErrors,
+                $response->status,
+            ),
             ApiException::class => new ApiException(
                 $message,
                 $response->status,
