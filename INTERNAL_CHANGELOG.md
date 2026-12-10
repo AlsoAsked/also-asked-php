@@ -8,6 +8,9 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The README no longer names the conformance proxy case or `tools/memory-budget.php`, and its decode figure says a
+  generated 45 MB depth-3 body, not a 1,000-term one (that is about 250 MB).
+
 - The README's webhook section opens with the large-body rule and the literal `php.ini` lines, as the draft contract
   rule asks, because models that only read the prose left the 8M default and got a 413.
 - The sample webhook body of `WebhookSigner` is a class constant, because with the dependencies the three-day Composer
