@@ -303,7 +303,7 @@ final class InputUnitTest extends TestCase
         );
     }
 
-    public function testAGuzzleTransferStopsEarlierAsItsLimitGrows(): void
+    public function testAGuzzleTransferStopsLaterAsItsLimitGrows(): void
     {
         $stopsAt = static function (float $limit): float {
             $clock = new VirtualClock(1.0);

@@ -9,7 +9,7 @@ set -euo pipefail
 
 cd /app
 work="$(mktemp -d)"
-trap 'kill "${mock_pid:-0}" 2> /dev/null || true; rm -rf "$work"' EXIT
+trap 'if [ -n "${mock_pid:-}" ]; then kill "$mock_pid" 2> /dev/null || true; fi; rm -rf "$work"' EXIT
 
 mkdir "$work/dist" "$work/app"
 git archive --format=tar HEAD | tar -x -C "$work/dist"
@@ -21,7 +21,7 @@ cat > composer.json << 'JSON'
     "repositories": [
         {"type": "path", "url": "../dist", "options": {"symlink": false, "versions": {"alsoasked/also-asked-php": "2.0.0"}}}
     ],
-    "require": {"alsoasked/also-asked-php": "2.0.0", "guzzlehttp/guzzle": "^7.10 || ^8.0"},
+    "require": {"alsoasked/also-asked-php": "2.0.0", "guzzlehttp/guzzle": "^7.17.4 || ^8.0"},
     "config": {"allow-plugins": {}, "policy": {"cooldown": {"period": "7 days"}}}
 }
 JSON
