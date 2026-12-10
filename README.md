@@ -12,7 +12,8 @@ for the AlsoAsked API v1.1. Version 1 targets API v1, is no longer maintained, a
 composer require alsoasked/also-asked-php guzzlehttp/guzzle
 ```
 
-Needs PHP 8.3 or later and an HTTP client: Guzzle or `symfony/http-client`. A Symfony client you wrap as `Psr18Client`
+Needs PHP 8.3 or later and an HTTP client: Guzzle 7.17.4 or later (or 8), or `symfony/http-client` 7.4 or later. A
+Symfony client you wrap as `Psr18Client`
 also needs `nyholm/psr7` (or `guzzlehttp/psr7`), and you turn redirects off in it (`'max_redirects' => 0`): a default
 `Psr18Client` follows them and would send your API key to the new host.
 
@@ -517,9 +518,9 @@ way. Guzzle and Symfony's native client don't do it.
 
 Not every HTTP client PHP uses can limit the wait for response headers on its own, so `requestTimeout` is the longest
 wait for the next bytes from the API until the headers arrive, and the body inactivity limit is the longest gap after
-them. An injected Guzzle 7 client, on the curl or the stream handler, has no limit on the wait for the headers except
-`deadline`, and on its stream handler no body limit either, so set `timeout` on the client you inject; an injected
-Guzzle 8 client gets the SDK's.
+them. An injected Guzzle 7 client on its stream handler has no limit on the wait for the headers except `deadline`, so
+set `timeout` on the client you inject; on curl, and on Guzzle 8, it gets the SDK's limits. On curl a timeout that isn't
+a whole number of seconds can stop the transfer up to half a second early.
 
 To inject a client, turn redirects off in it:
 

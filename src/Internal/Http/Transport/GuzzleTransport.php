@@ -21,8 +21,9 @@ use Psr\Http\Message\StreamInterface;
  * Guzzle option bounds the time to the response headers apart from the body, so a curl request carries a progress
  * callback that stops it when no headers have arrived after `requestTimeout` or no body bytes after the inactivity
  * limit, and a stream request sets the body's inactivity limit on its socket once the headers are in. An injected
- * client gets the options every handler accepts, plus the header-phase `progress` callback on Guzzle 8; on Guzzle 7
- * only `deadline` bounds its wait for the headers.
+ * client gets the options every handler accepts, plus the header-phase `progress` callback on Guzzle 8 and the curl
+ * options on Guzzle 7, which the stream handler ignores; so an injected Guzzle 7 client on its stream handler has
+ * only `deadline` to bound its wait for the headers.
  *
  * @internal
  */

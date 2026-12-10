@@ -40,8 +40,8 @@ long timeout, or use `startSearch()` and a webhook. Pass `deadline` to bound a c
 ### Safe resend
 
 If `performSearch()` or `startSearch()` throws `SearchOutcomeUnknownException`, the search may exist and be charged.
-Call `performSearch()` again with the same terms in the same order, the same options and
-`new SearchOptions(idempotencyKey: $e->idempotencyKey)` before `$e->retryBefore`: it returns the search without
+Call `performSearch()` again with the same terms in the same order and the same options, plus
+`idempotencyKey: $e->idempotencyKey` in your `SearchOptions`, before `$e->retryBefore`: it returns the search without
 charging again. Never call it again with a new key.
 
 <!-- snippet: safe_resend -->
