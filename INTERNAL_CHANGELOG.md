@@ -8,6 +8,17 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The conformance contract is pinned at v1.1.15. An untyped 409 on `POST /search` (a proxy's HTML, or JSON without `status` `idempotency_key_in_progress`) is no longer waited out as an idempotency conflict (`Policy::isConflict()`), and any earlier attempt without a response or with a 5xx lets a retried DELETE's typed `not_found` confirm the deletion, whatever order a 429 came in.
+- Fixes from the pre-release review:
+  - `resultsDepthFirst()` yields running integer keys, so `iterator_to_array()` keeps every result.
+  - `waitTimeout` is validated like `deadline`: a NAN, infinite or negative value throws `InvalidArgumentException`.
+  - An `X-RateLimit-Reset` too long to be a timestamp gives no rate limit instead of throwing.
+  - A wait timeout straight after the POST carries that response's metadata.
+  - `GuzzleTransfer` no longer stops a transfer a tick early when the limit is under one second, and an injected Guzzle client is no longer sent `stream => true`, which moved its default stack to the stream handler.
+  - A poll's 429 without `Retry-After` backs off longer each time; `ValidationException` and `RateLimitException` report the response's status; no jitter is drawn for an attempt that ends the call; a `Retry-After` date must round-trip (a wrong weekday or "31 Feb" is refused); a missing date defaults to the epoch in UTC; a base URL with a query, fragment or user information is refused; `Webhooks::verify()` takes `$_SERVER` header keys.
+  - The release workflow checks the tag against `Defaults::VERSION`, replaces a leftover draft release, and leaves out `SHA256SUMS` so the notes point at `gh release verify`; `composer.json` conflicts with Guzzle below 7.10 and Symfony HttpClient below 7.4.
+  - Docblocks, the README, `llms.txt` and the Laravel and Symfony examples are corrected where the code contradicted them; the Symfony webhook controller takes a v1 body only for a search the app started.
+- The coverage floors hold `AlsoAskedClient.php` and `Config.php` at 100 %, `WallClockConstructorRule` also refuses relative texts such as `today`, and the socket suite builds its default Guzzle transport through `TransportFactory::create(null)`.
 - The development history moved from `CHANGELOG.md` to this file. `CHANGELOG.md` now lists only the changes users of the SDK need to know about, starting with "Initial release".
 - `CHANGELOG.md`'s 2.0.0 entry is rewritten for users of the package; the notes it replaced are the 2.0.0 build log below.
 

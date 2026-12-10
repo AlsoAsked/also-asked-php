@@ -209,9 +209,26 @@ final readonly class Config
                 .'Include the API version, for example https://alsoaskedapi.com/v1.1.',
             );
         }
+        if (self::hasExtras($parts, $candidate)) {
+            throw new ConfigurationException(
+                'The base URL must not have a query string, a fragment or a user name or password.',
+            );
+        }
         if ($scheme === 'http' && !self::isLoopback($host)) {
             throw new ConfigurationException('Plain http base URLs are allowed only to a loopback host.');
         }
+    }
+
+    /**
+     * Whether a base URL carries a query string, a fragment or user information, which would corrupt the paths.
+     *
+     * @param array<string, int|string> $parts
+     */
+    private static function hasExtras(array $parts, string $candidate): bool
+    {
+        $keys = \array_intersect(['query', 'fragment', 'user', 'pass'], \array_keys($parts));
+
+        return $keys !== [] || \str_contains($candidate, '?') || \str_contains($candidate, '#');
     }
 
     /**

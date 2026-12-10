@@ -20,6 +20,9 @@ final class RunSearch implements ShouldQueue
 
     public int $tries = 5;
 
+    /** performSearch() can block for 20 minutes, and a Laravel worker stops a job after 60 seconds by default. */
+    public int $timeout = 1500;
+
     /**
      * Keep the idempotency key with the job, so a retry or a redelivery can't charge twice.
      *

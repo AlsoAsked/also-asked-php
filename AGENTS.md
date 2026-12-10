@@ -24,7 +24,8 @@
   public type's public members), `InternalMethodShapeRule` (at most five parameters, waived only for the constructor of
   a readonly value object that has no method but returns, so a service with injected collaborators stays at five; and
   no boolean that selects what a method does) and `WallClockConstructorRule` (`new DateTime` and `new DateTimeImmutable`
-  in `src/` need text to parse that isn't empty or `now`, by position or by the name `datetime`).
+  in `src/` need text to parse that isn't empty, `now` or another relative text such as `today`, by position or by the
+  name `datetime`).
   A variable that holds `now` isn't caught. Don't add a baseline or an ignore: change the code.
   The only ignores in `phpstan.neon.dist` (an unmatched one fails the run) are, by path: `tests/Conformance/*` (the
   runner reads untyped scenario JSON: the shipmonk `arithmeticOnNonNumber`, `comparingNonComparableTypes`,

@@ -126,10 +126,12 @@ final class RetryUnitTest extends TestCase
         self::assertFalse($classify($post, 500, '{"status":"internal_server"}')->ambiguous);
         self::assertFalse($classify($get, 502)->ambiguous);
 
-        $conflict = $classify($post, 409, '', 1.0);
+        $conflict = $classify($post, 409, '{"status":"idempotency_key_in_progress"}', 1.0);
         self::assertTrue($conflict->conflict);
         self::assertTrue($conflict->ambiguous);
         self::assertSame(4.5, $conflict->delay);
+        self::assertSame(ActionKind::Raise, $classify($post, 409, '<html>409</html>', 1.0)->kind);
+        self::assertSame(ActionKind::Raise, $classify($post, 409, '{"message":"conflict"}')->kind);
         self::assertSame(ActionKind::Raise, $classify($get, 409)->kind);
 
         self::assertTrue($classify($get, 429, '', 3.0)->rateLimited);
@@ -163,9 +165,7 @@ final class RetryUnitTest extends TestCase
         self::assertSame(1, $log->countRetry());
         self::assertSame(1, $log->retries());
         self::assertSame([2, 2], [$log->tries()->retry, $log->tries()->conflict]);
-        self::assertTrue($log->lastFailureRetryable());
-        $log->rateLimitFailure();
-        self::assertFalse($log->lastFailureRetryable());
+        self::assertTrue($log->hadRetryableFailure());
         self::assertTrue($log->ambiguous());
         self::assertTrue($post->search()->ambiguous());
         self::assertTrue($log->sendsAsync());

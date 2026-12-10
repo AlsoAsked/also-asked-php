@@ -229,6 +229,7 @@ final class ErrorClassificationTest extends TestCase
         self::assertTrue(Headers::isDigits('0123'));
         self::assertFalse(Headers::isDigits('12a'));
         self::assertFalse(Headers::isDigits(''));
+        self::assertSame('abc', Headers::lookup(['HTTP_X_ALSOASKED_SIGNATURE' => 'abc'], 'X-AlsoAsked-Signature'));
     }
 
     public function testAResponseReadsItsContentTypeAndRateLimit(): void
@@ -240,7 +241,10 @@ final class ErrorClassificationTest extends TestCase
         self::assertSame('application/json', (new Response(200, [['Content-Type', 'application/json']], ''))->contentType());
         self::assertSame(9, (new Response(200, [['X-RateLimit-Limit', '10'], ['X-RateLimit-Remaining', '9'], ['X-RateLimit-Reset', '1796126400']], ''))->meta()->rateLimit?->remaining);
         self::assertNull((new Response(200, [['X-RateLimit-Limit', '10']], ''))->meta()->rateLimit);
+        self::assertNull((new Response(200, [['X-RateLimit-Limit', '10'], ['X-RateLimit-Remaining', '9'], ['X-RateLimit-Reset', '99999999999999999999999']], ''))->meta()->rateLimit);
         self::assertNull((new Response(200, [['Retry-After', 'someday']], ''))->retryAfter(0.0));
+        self::assertNull((new Response(200, [['Retry-After', 'Mon, 01 Dec 2026 12:00:30 GMT']], ''))->retryAfter(1_796_126_400.0));
+        self::assertNull((new Response(200, [['Retry-After', 'Tue, 31 Feb 2026 12:00:30 GMT']], ''))->retryAfter(1_796_126_400.0));
         self::assertNull((new Response(200, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT']], ''))->meta()->credits);
     }
 }

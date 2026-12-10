@@ -28,7 +28,7 @@ final readonly class ResponseMeta
         /**
          * The idempotency key the search was sent with.
          *
-         * Null outside performSearch(), startSearch() and waitForSearch().
+         * Null outside performSearch() and startSearch().
          */
         public ?string $idempotencyKey = null,
         /** Whether the API returned an existing search for the idempotency key instead of creating one. */

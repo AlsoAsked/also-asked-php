@@ -44,7 +44,7 @@ final class Policy
         if (Status::isSuccess($status)) {
             return Action::done();
         }
-        if ($status === 409 && $call->createsSearch()) {
+        if (self::isConflict($response, $call)) {
             return self::conflict($tries, $retryAfter, $draw);
         }
         if ($status === 429) {
@@ -58,6 +58,16 @@ final class Policy
         }
 
         return Action::raise();
+    }
+
+    /**
+     * Whether a response is the API's own 409 for a key that another request holds: only that one is waited out.
+     */
+    public static function isConflict(Response $response, Call $call): bool
+    {
+        return $response->status === 409
+            && $call->createsSearch()
+            && $response->errorBody()->type() === 'idempotency_key_in_progress';
     }
 
     /**

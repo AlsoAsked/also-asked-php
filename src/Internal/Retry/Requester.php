@@ -137,8 +137,24 @@ final class Requester
             $log->call(),
             $log->tries(),
             $response->retryAfter($this->seams->clock->now()),
-            fn (): float => $this->seams->draw(),
+            fn (): float => $this->canRetry($log, $response) ? $this->seams->draw() : 0.0,
         );
+    }
+
+    /**
+     * Whether a response could be followed by another attempt, so that a delay needs its jitter.
+     */
+    private function canRetry(AttemptLog $log, Response $response): bool
+    {
+        $call = $log->call();
+        if (Policy::isConflict($response, $call)) {
+            return true;
+        }
+        if ($call->waitsOutRateLimit() && $response->status === 429) {
+            return true;
+        }
+
+        return $log->retries() < $call->limits()->maxRetries;
     }
 
     /**
@@ -150,9 +166,7 @@ final class Requester
      */
     private function retry(AttemptLog $log, Action $action, Response $response): void
     {
-        if ($action->rateLimited) {
-            $log->rateLimitFailure();
-        } else {
+        if (!$action->rateLimited) {
             $log->retryableFailure();
         }
         if ($action->ambiguous) {
@@ -180,6 +194,8 @@ final class Requester
             return;
         }
         if ($call->waitsOutRateLimit() && $action->rateLimited) {
+            $log->countRateLimitWait();
+
             return;
         }
         if ($log->countRetry() > $call->limits()->maxRetries) {
@@ -310,7 +326,7 @@ final class Requester
         return $confirmation !== null
             && $response->status === 404
             && $log->attempts() > 1
-            && $log->lastFailureRetryable()
+            && $log->hadRetryableFailure()
             && $response->errorBody()->type() === 'not_found'
             && $this->isDeleted($confirmation);
     }

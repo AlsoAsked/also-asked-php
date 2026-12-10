@@ -19,6 +19,8 @@ const TOTAL_FLOOR = 90.0;
  */
 const CRITICAL = [
     'Webhooks.php',
+    'AlsoAskedClient.php',
+    'Internal/Config.php',
     'Testing/WebhookSigner.php',
     'Exception/',
     'Internal/Retry/',

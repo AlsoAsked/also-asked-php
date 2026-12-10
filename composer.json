@@ -26,6 +26,10 @@
     "psr/http-factory": "^1.1",
     "psr/http-message": "^1.1 || ^2.0"
   },
+  "conflict": {
+    "guzzlehttp/guzzle": "<7.10",
+    "symfony/http-client": "<7.4"
+  },
   "require-dev": {
     "guzzlehttp/guzzle": "^7.10 || ^8.0",
     "nyholm/psr7": "^1.8.3",

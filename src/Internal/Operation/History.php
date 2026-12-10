@@ -6,7 +6,6 @@ namespace AlsoAsked\Api\Internal\Operation;
 
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Internal\Config;
-use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Retry\GetCall;
 use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
@@ -54,7 +53,7 @@ final readonly class History
         $call = new GetCall(
             '/search',
             '/search'.($query === [] ? '' : '?'.\implode('&', $query)),
-            Limits::from($this->config, Defaults::REQUEST_TIMEOUT_OTHER),
+            Limits::from($this->config),
             CallBounds::of($this->deadlines->bound($deadline)),
             $resumePage,
         );

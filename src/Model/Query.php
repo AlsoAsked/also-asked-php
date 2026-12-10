@@ -63,10 +63,13 @@ final readonly class Query
      */
     public function resultsDepthFirst(): iterable
     {
+        $index = 0;
         foreach ($this->results as $result) {
-            yield $result;
+            yield $index++ => $result;
 
-            yield from $result->resultsDepthFirst();
+            foreach ($result->resultsDepthFirst() as $descendant) {
+                yield $index++ => $descendant;
+            }
         }
     }
 }

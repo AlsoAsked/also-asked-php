@@ -49,10 +49,13 @@ final readonly class Result
      */
     public function resultsDepthFirst(): iterable
     {
+        $index = 0;
         foreach ($this->results as $child) {
-            yield $child;
+            yield $index++ => $child;
 
-            yield from $child->resultsDepthFirst();
+            foreach ($child->resultsDepthFirst() as $descendant) {
+                yield $index++ => $descendant;
+            }
         }
     }
 }

@@ -7,11 +7,17 @@ namespace AlsoAsked\Api\Tests;
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Client;
 use AlsoAsked\Api\Enum\Environment;
+use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * @internal
@@ -28,6 +34,39 @@ final class AlsoAskedClientTest extends TestCase
     {
         self::assertSame(Environment::Sandbox, (new AlsoAskedClient(self::SANDBOX_KEY, httpClient: new \GuzzleHttp\Client()))->environment());
         self::assertSame(Environment::Live, (new AlsoAskedClient('aa-live-conformance0000000000000000000000000000', httpClient: new \GuzzleHttp\Client()))->environment());
+    }
+
+    public function testThePublicConstructorPassesEachOptionToItsPlace(): void
+    {
+        /** @var \ArrayObject<int, RequestInterface> $sent */
+        $sent = new \ArrayObject();
+        $stack = HandlerStack::create(new MockHandler([new Response(503, ['Content-Type' => 'application/json'], '{"status":"internal_server"}')]));
+        $stack->push(Middleware::mapRequest(static function (RequestInterface $request) use ($sent): RequestInterface {
+            $sent->append($request);
+
+            return $request;
+        }));
+        $client = new AlsoAskedClient(
+            self::SANDBOX_KEY,
+            Environment::Sandbox,
+            'http://127.0.0.1:9/custom/v1.1',
+            7,
+            0,
+            3,
+            new \GuzzleHttp\Client(['handler' => $stack]),
+            'my-app/1.0',
+        );
+
+        try {
+            $client->getAccount();
+            self::fail('A 503 with no retries is an error');
+        } catch (AlsoAskedException) {
+        }
+
+        self::assertCount(1, $sent);
+        $request = $sent->getArrayCopy()[0] ?? self::fail('No request was sent');
+        self::assertSame('http://127.0.0.1:9/custom/v1.1/account', (string) $request->getUri());
+        self::assertStringContainsString('my-app/1.0', $request->getHeaderLine('User-Agent'));
     }
 
     public function testAKeyFromTheOtherEnvironmentFailsLocallyWithoutShowingTheKey(): void

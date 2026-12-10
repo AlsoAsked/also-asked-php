@@ -117,6 +117,7 @@ final class SearchState implements SearchLedger
     public function started(Search $search, bool $replayed): void
     {
         $this->lastSearch = $search;
+        $this->lastMeta = $search->meta ?? $this->lastMeta;
         $this->replayed = $replayed;
     }
 

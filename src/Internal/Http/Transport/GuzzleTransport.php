@@ -90,6 +90,16 @@ final class GuzzleTransport implements Transport
     }
 
     /**
+     * The `stream` option, set only for the stream handler so that a client of unknown handler stays on curl.
+     *
+     * @return array{stream: true}|array{}
+     */
+    private function streamOption(): array
+    {
+        return $this->curl === false ? ['stream' => true] : [];
+    }
+
+    /**
      * The Guzzle options of one request.
      *
      * The ones every handler accepts, then the limits this client's handler can hold.
@@ -97,7 +107,7 @@ final class GuzzleTransport implements Transport
      * @return array{
      *     allow_redirects: false,
      *     http_errors: false,
-     *     stream: true,
+     *     stream?: true,
      *     decode_content: false,
      *     connect_timeout: float,
      *     read_timeout: float,
@@ -112,7 +122,7 @@ final class GuzzleTransport implements Transport
         $options = [
             'allow_redirects' => false,
             'http_errors' => false,
-            'stream' => true,
+            ...$this->streamOption(),
             'decode_content' => false,
             'connect_timeout' => $request->timeToHeaders,
             'read_timeout' => $request->timeToHeaders,

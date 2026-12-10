@@ -33,6 +33,7 @@ $controller = new AlsoAskedWebhookController(
     static function (string $searchId) use ($recorder): void {
         $recorder->queued[] = $searchId;
     },
+    static fn (string $searchId): bool => $searchId === 'own-search',
     $recorder,
 );
 

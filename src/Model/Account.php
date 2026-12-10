@@ -10,7 +10,8 @@ use AlsoAsked\Api\Internal\ExcludesMeta;
 /**
  * The account the API key belongs to, as getAccount() returns it.
  *
- * Its debug form leaves out `email` and `name`, and its serialised and JSON forms leave out `meta`.
+ * Its debug form leaves out `email` and `name`, and its serialised and JSON forms leave out `meta`. The JSON form is
+ * the public properties under their own camelCase names, as `json_encode()` writes them.
  */
 final readonly class Account implements \JsonSerializable
 {
