@@ -22,7 +22,7 @@ Version 2.0.0 replaces the generated version 1 client with a hand-written SDK fo
 - `Webhooks::verify()` for version 1 and version 1.1 webhook bodies, and `Testing\WebhookSigner` to sign a test
   delivery.
 - Transports for Guzzle 7 and 8, Symfony HttpClient and any PSR-18 client. Redirects are never followed.
-- A README, `UPGRADE.md`, `llms.txt` and an `examples/` project for Laravel and Symfony.
+- A README, `UPGRADE.md` and an `examples/` project for Laravel and Symfony.
 
 ### Changed
 

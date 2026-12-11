@@ -32,7 +32,6 @@
 /INTERNAL_CHANGELOG.md export-ignore
 /CONTRIBUTING.md export-ignore
 /examples/ export-ignore
-/llms.txt export-ignore
 /mise.lock export-ignore
 /mise.toml export-ignore
 /phpcs.xml.dist export-ignore

@@ -8,6 +8,18 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The README follows the new template of the conformance contract (v1.1.18): eleven short sections
+  led by tasks, about half the length. The network and timeout notes, the blocking times, the large-body figures, the
+  webhook delivery facts and the retry, serverless and queue-job recipes leave it for the SDK's docs page and
+  `examples/`; the supported versions and the release verification move to SECURITY.md.
+- Every runnable README block is still an example region. New: `core/search_options.php`, `core/catch_errors.php`,
+  `core/configuration.php` and `core/sign_webhook.php`. `core/idempotency_key.php` reads as the README's recipe, and the
+  Laravel webhook route keeps its deploy notes above the region, so the README shows the handler without them.
+- `llms.txt` is removed, with its `export-ignore` line: nothing read it but the snippet sync and the eval.
+- The quick start matches the TypeScript SDK's: the term "how to brew coffee" with the language `en` and the region
+  `gb`, and the same printed lines (`status:` in lower case for a term that didn't succeed).
+- The conformance submodule moves from contract-v1.1.17 to the contract-v1.1.18 tag, which holds this template, its
+  README check and the mock sessions of the new examples.
 - The in-process conformance run writes the normalised `trace` of each passed result (elapsed virtual time, the
   requests in order with their virtual time, each step's outcome), which the cross-SDK review compares; the scripted
   transport logs each request for it. The submodule stays at v1.1.16: the trace is described in the unreleased

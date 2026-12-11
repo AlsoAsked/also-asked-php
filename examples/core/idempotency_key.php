@@ -9,12 +9,12 @@ use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\SearchOptions;
 
 $client = AlsoAskedClient::fromEnv();
-$key = $client->newIdempotencyKey();
-echo "Stored the key with the job\n";
+$terms = ['When to plant out broad beans?'];
 
-$search = $client->performSearch(
-    ['When to plant out broad beans?'],
-    new SearchOptions(idempotencyKey: $key),
-);
+// Once, when you create the job. Store it with the job.
+$key = $client->newIdempotencyKey();
+
+// Each time the job runs. A repeat returns the search the key created and doesn't charge again.
+$search = $client->performSearch($terms, new SearchOptions(idempotencyKey: $key));
 echo "Search {$search->id}: {$search->status?->value}\n";
 // snippet:end
