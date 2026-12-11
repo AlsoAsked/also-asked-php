@@ -6,6 +6,8 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-11
+
 Version 2.0.0 replaces the generated version 1 client with a hand-written SDK for API v1.1. Version 1 stays on the
 `1.x` branch. [UPGRADE.md](UPGRADE.md) maps version 1 to version 2.
 
