@@ -11,8 +11,8 @@ use AlsoAsked\Api\SearchOptions;
 
 $terms = array_map(static fn (int $number): string => "how to grow broad beans {$number}", range(0, 999));
 
-// Perform about 1,000 terms in batches of 100, and stop at the first rate limit.
-$client = AlsoAskedClient::fromEnv(maxRetryWait: 0);
+// About 1,000 terms in batches of 100; stop at a rate limit longer than the SDK waits out.
+$client = AlsoAskedClient::fromEnv();
 
 foreach (array_chunk($terms, 100) as $index => $batch) {
     try {

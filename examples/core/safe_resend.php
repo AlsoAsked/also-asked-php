@@ -9,6 +9,7 @@ use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\SearchOptions;
 
+// Production: leave maxRetries at its default; 0 shows the unknown outcome at once.
 $client = AlsoAskedClient::fromEnv(maxRetries: 0);
 
 try {
