@@ -60,6 +60,8 @@ jobs:
       # END template: install-tools
       - name: Lint
         run: mise run lint:shared
+      - name: Docs check
+        run: mise run docs:check
 
   php:
     name: php (8.5)
