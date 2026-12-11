@@ -75,9 +75,13 @@ run = "ci/run.sh composer check"
 
 [tasks.check]
 description = "Run every check CI runs on a push: the shared checks, check:php, then the names check and the conformance results"
-depends = ["lint:shared", "check:php"]
+depends = ["lint:shared", "docs:check", "check:php"]
 # After check:php, not beside it: both install the Composer projects in the same checkout.
 run = ["mise run names", "mise run results"]
+
+[tasks."docs:check"]
+description = "List the developer docs blocks the next docs sync changes, and fail on a docs marker whose region is gone"
+run = '''tmp=$(mktemp -d) && git clone --quiet --depth 1 https://github.com/AlsoAsked/also-asked-api-specification.git "$tmp/spec" && python3 conformance/tools/snippets.py docs-check --language php --pages "$tmp/spec/docs"; status=$?; rm -rf "$tmp"; exit $status'''
 
 [tasks.fmt]
 description = "Regenerate the locale enums, apply php-cs-fixer and format JSON"
