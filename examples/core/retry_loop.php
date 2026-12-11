@@ -11,6 +11,7 @@ use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\SearchOptions;
 
 $terms = ['When to plant out broad beans?'];
+// The loop below does the retrying, so the client's own retries are off.
 $client = AlsoAskedClient::fromEnv(maxRetries: 0);
 $options = new SearchOptions(idempotencyKey: $client->newIdempotencyKey());
 $search = null;

@@ -8,6 +8,8 @@ require __DIR__.'/../vendor/autoload.php';
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Exception\RateLimitException;
 
+// Production: leave maxRetryWait at its default; 0 throws at the first rate limit to show
+// the resume below.
 $client = AlsoAskedClient::fromEnv(maxRetryWait: 0);
 $page = 1;
 $seen = [];

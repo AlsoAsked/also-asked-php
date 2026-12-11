@@ -8,6 +8,11 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- Every example that turns retries off says why, because readers and the developer docs copy examples as the
+  recommended setup: `safe_resend` and `iterate_searches` say to keep the default in production, `retry_loop` that
+  its loop does the retrying, and `configuration` (and so the README) what `maxRetries: 0` does. `bulk_search` no
+  longer turns them off: its mock session never needed it, and a bulk job should let the SDK wait out a short rate
+  limit.
 - The README follows the new template of the conformance contract (v1.1.18): eleven short sections
   led by tasks, about half the length. The network and timeout notes, the blocking times, the large-body figures, the
   webhook delivery facts and the retry, serverless and queue-job recipes leave it for the SDK's docs page and

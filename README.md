@@ -267,6 +267,7 @@ a [Laravel job](https://github.com/AlsoAsked/also-asked-php/blob/main/examples/j
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
 
+// maxRetries: 0 turns the automatic retries off, for example in a test; the default is 2.
 $client = AlsoAskedClient::fromEnv(environment: Environment::Sandbox, maxRetries: 0);
 echo "Credits: {$client->getAccount()->credits}\n";
 ```
