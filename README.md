@@ -6,7 +6,7 @@
 The official PHP client for the [AlsoAsked API](https://developers.alsoasked.com). Give it a list of terms and get back
 the People Also Ask questions for each one, as a tree of typed objects.
 
-> Version 2 is a pre-release; names may change before 2.0.0. Moving from version 1? See [UPGRADE.md](UPGRADE.md).
+> Moving from version 1? See [UPGRADE.md](UPGRADE.md).
 
 ## Install
 

@@ -32,7 +32,7 @@ run = [
   "git ls-files -z --cached --others --exclude-standard -- '*.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",
-  "python3 conformance/tools/readme_check.py README.md --language php --pre-release",
+  "python3 conformance/tools/readme_check.py README.md --language php",
   "python3 conformance/tools/snippets.py check --language php",
   "python3 -B -m unittest discover -s ci",
 ]
