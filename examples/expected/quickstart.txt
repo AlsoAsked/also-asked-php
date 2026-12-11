@@ -6,7 +6,7 @@ When to plant out broad beans?
   How to grow broad beans in a greenhouse?
   Do broad beans need to be dried before planting?
 How to grow broad beans?
-  Status: no_results
+  status: no_results
 When to harvest broad beans?
-  Status: error
+  status: error
 Credits left: 995

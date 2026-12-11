@@ -11,13 +11,16 @@ const RUNNABLE = [
     'core/quickstart.php' => 'quickstart',
     'core/get_account.php' => 'get_account',
     'core/perform_search.php' => 'perform_search',
+    'core/search_options.php' => 'search_options',
     'core/start_and_wait.php' => 'start_and_wait',
     'core/get_search.php' => 'get_search',
     'core/delete_search.php' => 'delete_search',
     'core/list_searches.php' => 'list_searches',
     'core/idempotency_key.php' => 'idempotency_key',
     'core/custom_http_client.php' => 'custom_http_client',
+    'core/configuration.php' => 'configuration',
     'core/handle_errors.php' => 'handle_errors',
+    'core/catch_errors.php' => 'catch_errors',
     'core/safe_resend.php' => 'safe_resend',
     'core/retry_loop.php' => 'retry_loop',
     'core/wait_timeout.php' => 'wait_timeout',
@@ -26,6 +29,7 @@ const RUNNABLE = [
     'core/bulk_search.php' => 'bulk_search',
     'core/iterate_searches.php' => 'iterate_searches',
     'core/verify_webhook.php' => 'verify_webhook',
+    'core/sign_webhook.php' => 'sign_webhook',
     'jobs/queue_job.php' => 'queue_job',
     'jobs/run_messenger.php' => 'queue_job',
     'serverless/run_lambda.php' => 'serverless',
@@ -35,7 +39,7 @@ const RUNNABLE = [
 ];
 
 /** Names that run without an API session. */
-const NO_SERVER = ['verify_webhook', 'testing', 'webhook_laravel_test', 'webhook_symfony_test'];
+const NO_SERVER = ['verify_webhook', 'sign_webhook', 'testing', 'webhook_laravel_test', 'webhook_symfony_test'];
 
 /**
  * Run a command and report whether it passed.

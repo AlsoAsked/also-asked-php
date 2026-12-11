@@ -34,15 +34,19 @@ a sandbox key) and run `php examples/core/quickstart.php`.
 | `core/quickstart.php` | Perform a search and print its questions | `quickstart` |
 | `core/get_account.php` | Read the plan, credits and rate limit | `get_account` |
 | `core/perform_search.php` | Every search input: language, region, depth, fresh, webhooks, coordinates, key | `perform_search` |
+| `core/search_options.php` | A search with a language, a region and a depth | `search_options` |
 | `core/start_and_wait.php` | Start a search, then wait for it with a bound | `start_and_wait` |
 | `core/get_search.php` | Get one search and print every question depth-first | `get_search` |
 | `core/delete_search.php` | Delete a search from the history | `delete_search` |
 | `core/list_searches.php` | One page of history and the rate limit from its response | `list_searches` |
 | `core/iterate_searches.php` | The whole history, resuming after a `RateLimitException` | `iterate_searches` |
 | `core/verify_webhook.php` | Verify a delivery from its raw body and headers, no framework | `verify_webhook` (no server) |
+| `core/sign_webhook.php` | Sign a sample webhook body for a test of your handler | `sign_webhook` (no server) |
 | `core/idempotency_key.php` | Create the key before the call and keep it | `idempotency_key` |
 | `core/custom_http_client.php` | Inject a Guzzle or a Symfony HttpClient | `custom_http_client` |
+| `core/configuration.php` | `fromEnv()` with client options | `configuration` |
 | `core/handle_errors.php` | One `catch` per exception class | `handle_errors` |
+| `core/catch_errors.php` | The few catches most code needs, ending with the base class | `catch_errors` |
 | `core/safe_resend.php` | Resend after `SearchOutcomeUnknownException` with the same key | `safe_resend` |
 | `core/retry_loop.php` | Your own retry loop, the key created once outside it | `retry_loop` |
 | `core/rate_limits.php` | Wait out a short 429, then read the budget | `rate_limits` |
