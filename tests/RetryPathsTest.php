@@ -228,6 +228,30 @@ final class RetryPathsTest extends TestCase
         }
     }
 
+    public function testAWaitTimeoutDuringAPollThatGotNoResponseCarriesNoEarlierPollsMetadata(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $sent = 0;
+        $client = $this->client(static function () use ($clock, &$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(200, self::answeredHeaders(), '{"id":"s1","status":"running","queries":[]}');
+            }
+            $clock->sleep(9.0);
+
+            throw new TransportFailure('reset');
+        }, clock: $clock);
+
+        try {
+            $client->waitForSearch('s1', waitTimeout: 10);
+            self::fail('The wait timeout ends the call');
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertNull($error->requestId);
+            self::assertNull($error->rayId);
+            self::assertNull($error->credits);
+            self::assertNull($error->rateLimit);
+        }
+    }
+
     public function testAnUnknownOutcomeWithoutAResponseCarriesTheMetadataOfTheLastResponse(): void
     {
         $sent = 0;

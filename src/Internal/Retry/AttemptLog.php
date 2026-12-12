@@ -33,7 +33,7 @@ final class AttemptLog
 
     private ?float $lastResponseAt = null;
 
-    private ?ResponseMeta $lastMeta;
+    private ?ResponseMeta $pollMeta;
 
     private ?ResponseMeta $lastResponseMeta = null;
 
@@ -57,7 +57,7 @@ final class AttemptLog
      */
     public function __construct(private readonly Call $call, private readonly float $startedAt)
     {
-        $this->lastMeta = $call->search()?->lastMeta();
+        $this->pollMeta = $call->search()?->lastMeta();
     }
 
     /**
@@ -175,22 +175,6 @@ final class AttemptLog
     }
 
     /**
-     * Keep the metadata of the last error response, for the wait timeout that may follow.
-     */
-    public function rememberMeta(ResponseMeta $meta): void
-    {
-        $this->lastMeta = $meta;
-    }
-
-    /**
-     * The metadata of the last error response, or of the search's last poll when none came in this call.
-     */
-    public function lastMeta(): ?ResponseMeta
-    {
-        return $this->lastMeta;
-    }
-
-    /**
      * Note that the search may exist after the last attempt, when the call is one that creates it.
      */
     public function markAmbiguous(): void
@@ -257,6 +241,17 @@ final class AttemptLog
     public function lastResponseMeta(): ?ResponseMeta
     {
         return $this->lastResponseMeta;
+    }
+
+    /**
+     * The metadata a wait timeout carries when the bound runs out between responses.
+     *
+     * Once this request has sent an attempt, it is the request's last response, or none when no attempt got one; an
+     * earlier poll's response never stands in for it. Before then, it is the search's last poll.
+     */
+    public function waitMeta(): ?ResponseMeta
+    {
+        return $this->attempts > 0 ? $this->lastResponseMeta : $this->pollMeta;
     }
 
     /**

@@ -103,13 +103,12 @@ final class Requester
     }
 
     /**
-     * The error of a response, which also keeps the metadata it carried for the wait timeout that may follow.
+     * The error of a response.
      */
     private function responseError(AttemptLog $log, Response $response): AlsoAskedException
     {
         $facts = $log->facts();
         $seen = $this->errors->observe($response, $facts);
-        $log->rememberMeta($seen->meta);
 
         return $this->errors->forResponse($response, $facts, $seen);
     }
@@ -374,9 +373,7 @@ final class Requester
         $call = $log->call();
         $searchId = $call->searchId();
         if ($searchId !== null) {
-            // A response passed here is the request's last; without one, the last of this request's attempts that got
-            // one, or before any did, the search's last poll.
-            $meta = $response?->meta($call->idempotencyKey()) ?? $log->lastResponseMeta() ?? $log->lastMeta();
+            $meta = $response?->meta($call->idempotencyKey()) ?? $log->waitMeta();
             $retryAfter ??= $log->lastResponseRetryAfter();
             $attempts = $log->attempts();
             $identity = $attempts > 0 ? $facts->identity : null;

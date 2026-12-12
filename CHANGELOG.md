@@ -13,6 +13,8 @@ All notable changes to this package are documented in this file. The format is b
   `ApiConnectionException` after a `500` or a `429`, a `SearchOutcomeUnknownException` after a `500` then a lost
   response, and the timeout of a deadline or a wait that ends after an answered attempt. They come from that one
   response, so a field it lacks stays `null` even when an earlier response had it.
+- A `SearchWaitTimeoutException` raised during a poll now carries that poll's metadata: none when no attempt of the poll
+  got a response, instead of the previous poll's, whose request ID wasn't among the exception's `requestIds`.
 
 ## [2.0.1] - 2026-12-12
 

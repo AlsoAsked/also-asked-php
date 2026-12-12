@@ -148,6 +148,7 @@ final class RetryUnitTest extends TestCase
         $log = new AttemptLog($post, self::START);
 
         self::assertSame(0, $log->attempts());
+        self::assertNull($log->waitMeta(), 'before an attempt, the search\'s last poll, of which there is none');
         self::assertNull($log->unknownOutcome());
         self::assertSame(' No response; last attempt sent at 2026-12-01T12:00:00Z, POST /search.', $log->identity()->suffix());
         $log->beginAttempt();
@@ -180,9 +181,7 @@ final class RetryUnitTest extends TestCase
         self::assertTrue($unknown->conflictBudgetExhausted);
         self::assertSame(1, $log->facts()->attempts);
         self::assertSame($post, $log->call());
-        self::assertNull($log->lastMeta());
-        $log->rememberMeta((new Response(500, [], ''))->meta());
-        self::assertNotNull($log->lastMeta());
+        self::assertSame($log->lastResponseMeta(), $log->waitMeta(), 'after an attempt, the request\'s own last response');
     }
 
     public function testAGetNeverBecomesAmbiguous(): void
