@@ -157,6 +157,9 @@ final class RetryUnitTest extends TestCase
 
         self::assertSame(['r-1'], $log->identity()->requestIds);
         self::assertSame(['ray-1'], $log->identity()->rayIds);
+        self::assertNotNull($log->lastResponseMeta(), 'a lost attempt keeps the last response');
+        self::assertNull($log->lastResponseMeta()->rayId, 'the last response had no CF-Ray; an earlier one did');
+        self::assertNull($log->lastResponseRetryAfter());
         self::assertSame([1, 1], [$log->tries()->retry, $log->tries()->conflict]);
         $log->markAmbiguous();
         $log->markAsync();
