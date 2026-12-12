@@ -8,6 +8,12 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ### Changed
 
+- The conformance submodule moves to contract-v1.1.23, whose snippet tooling also fills and records the tables of
+  this SDK's page in the developer docs. Its reset scenarios now `require` that "the HTTP stack doesn't resend a
+  request after a connection reset", and a case can carry its own `requires`. The runner checks the case's condition
+  with the scenario's, and on the Symfony stacks skips a scenario only when the reset is on a GET, HEAD, OPTIONS,
+  TRACE or QUERY request, which Symfony's curl client resends: `idempotency/first-request-never-arrived`, a reset
+  POST, runs there and passes. Nothing in this SDK changes.
 - The conformance submodule moves to contract-v1.1.20, whose snippet tooling also fills and records the developer
   docs' shared tables of SDKs and methods. Nothing in this SDK changes.
 - The conformance submodule moves to contract-v1.1.19. The new `docs:check` task (in `mise run check`, and a CI

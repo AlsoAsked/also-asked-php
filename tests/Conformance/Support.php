@@ -148,6 +148,25 @@ final class Support
     }
 
     /**
+     * A case's own runtime condition, which applies with its scenario's, not in its place.
+     */
+    public static function caseRequires(string $id, ?string $case): ?string
+    {
+        if ($case === null) {
+            return null;
+        }
+        foreach (self::manifest()['scenarios'] as $entry) {
+            if ($entry['id'] === $id) {
+                $requires = self::json(self::root().'/'.$entry['file'])['cases'][$case]['requires'] ?? null;
+
+                return \is_string($requires) ? $requires : null;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @param array<string, mixed> $scenario
      * @param array<string, mixed> $case
      *

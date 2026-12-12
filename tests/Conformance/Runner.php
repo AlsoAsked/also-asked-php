@@ -63,8 +63,9 @@ final class Runner
         if ($inapplicable !== null) {
             return ['status' => 'not-applicable', 'reason' => "{$http}: {$inapplicable}", 'pass' => []];
         }
-        if ($socket && !self::requirementHolds($scenario['requires'] ?? null, $http)) {
-            return ['status' => 'not-applicable', 'reason' => "{$http}: {$scenario['requires']}", 'pass' => []];
+        $unmet = $socket ? self::unmetRequirement($scenario, Support::caseRequires($id, $case), $http) : null;
+        if ($unmet !== null) {
+            return ['status' => 'not-applicable', 'reason' => "{$http}: {$unmet}", 'pass' => []];
         }
         if ($socket) {
             \assert($server !== null);
@@ -285,13 +286,39 @@ final class Runner
     }
 
     /**
-     * Whether the HTTP stack meets the runtime condition a scenario requires. Symfony's curl client resends a GET
-     * itself, up to twice, when the connection resets before any response bytes (CurlResponse::perform), so the server
-     * sees more requests than the SDK made attempts; every other stack, and every in-process run, meets it.
+     * The first runtime condition, of the scenario's and then the case's, that this HTTP stack doesn't meet. Symfony's
+     * curl client resends a GET, HEAD, OPTIONS, TRACE or QUERY request itself, up to twice, when the connection resets
+     * before any response bytes (CurlResponse::perform), so the server sees more requests than the SDK made attempts;
+     * it doesn't resend a POST. Every other condition (a raw Retry-After text, no followed redirect from a default
+     * client) holds on every PHP stack, and a condition this runner doesn't know runs the scenario.
+     *
+     * @param array<string, mixed> $scenario
      */
-    private static function requirementHolds(mixed $requires, string $http): bool
+    private static function unmetRequirement(array $scenario, ?string $caseRequires, string $http): ?string
     {
-        return !\is_string($requires) || !\in_array($http, ['symfony-curl', 'symfony-psr18'], true) || !\str_contains($requires, 'resend a GET');
+        $symfony = \in_array($http, ['symfony-curl', 'symfony-psr18'], true);
+        foreach ([$scenario['requires'] ?? null, $caseRequires] as $requires) {
+            if ($symfony && \is_string($requires) && \str_contains($requires, 'resend a request') && self::resetsAnIdempotentRequest($scenario)) {
+                return $requires;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $scenario
+     */
+    private static function resetsAnIdempotentRequest(array $scenario): bool
+    {
+        foreach ($scenario['exchanges'] ?? [] as $exchange) {
+            $fault = $exchange['reply']['fault'] ?? null;
+            if (\is_string($fault) && \str_starts_with($fault, 'reset') && \in_array($exchange['request']['method'] ?? '', ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'QUERY'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
