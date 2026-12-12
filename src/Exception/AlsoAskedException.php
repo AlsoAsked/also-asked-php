@@ -22,7 +22,7 @@ abstract class AlsoAskedException extends \Exception
     /** Whether sending this exact call again is safe. */
     public readonly bool $retryable;
 
-    /** The last `X-Request-Id` that had a value, to give support. */
+    /** The request ID to give support: the last `X-Request-Id` the call saw, or null when no response had one. */
     public readonly ?string $requestId;
 
     /** The last `CF-Ray` header, or the Ray ID of a Cloudflare error body. */

@@ -51,12 +51,15 @@ final readonly class CallFacts
     /**
      * What every error of the call carries, with the metadata and `Retry-After` of the response that raised it.
      *
+     * The request ID is that response's, or else the last one the call saw, so a timeout after an answered attempt
+     * still carries one.
+     *
      * @param null|float $retryAfter seconds the response said to wait, or null
      */
     public function context(?ResponseMeta $meta, ?float $retryAfter): ErrorContext
     {
         return new ErrorContext(
-            $meta?->requestId,
+            $meta->requestId ?? $this->identity->lastRequestId(),
             $meta?->rayId,
             $meta?->credits,
             $meta?->rateLimit,

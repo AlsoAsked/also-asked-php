@@ -182,7 +182,10 @@ final class ErrorClassificationTest extends TestCase
         self::assertSame('k', $context->idempotencyKey);
         self::assertSame('s-1', $context->searchId);
         self::assertSame(['z'], $facts->withIdentity($identity->withRayIds(['z']))->identity->rayIds);
-        self::assertNull($facts->context(null, null)->requestId);
+        // Without a response of its own, an error carries the last request ID the call saw, or none.
+        self::assertSame('a', $facts->context(null, null)->requestId);
+        $unanswered = new CallFacts(new RequestIdentity([], [], 'GET /account', null, 1.0), 1, null, null, null, null);
+        self::assertNull($unanswered->context(null, null)->requestId);
 
         $wait = new WaitFacts('k', null, null, null, null, 0);
         self::assertSame([], $wait->context('s-1')->requestIds);

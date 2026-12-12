@@ -6,6 +6,20 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-12
+
+### Fixed
+
+- An exception for a call whose last attempt got no response, such as an `ApiTimeoutException` after a `500`, now
+  carries the last request ID the call saw in `requestId`, as its doc comment said, instead of `null`.
+- The README and the Laravel webhook example: from Laravel 13, the `TrimStrings` and `ConvertEmptyStringsToNull`
+  middleware answer `413` when the keys of a JSON body add up to more than 20 MB, which a webhook for a search of a
+  few hundred terms reaches. The example app skips both for the webhook route, and the README says to. The README no
+  longer says that PHP refuses a body over `post_max_size`: only Laravel's `ValidatePostSize` does, and plain PHP
+  still reads a JSON body over it.
+- The comment of the custom HTTP client example: the SDK turns redirects off on each request it sends through Guzzle
+  or Symfony.
+
 ## [2.0.0] - 2026-12-11
 
 Version 2.0.0 replaces the generated version 1 client with a hand-written SDK for API v1.1. Version 1 stays on the

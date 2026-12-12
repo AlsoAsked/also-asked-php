@@ -9,7 +9,7 @@ use AlsoAsked\Api\AlsoAskedClient;
 use GuzzleHttp\Client;
 use Symfony\Component\HttpClient\HttpClient;
 
-// The SDK still sets the URL and the timeouts; turn redirects off in the client you inject.
+// The SDK sets the URL, the timeouts and no redirects on each request it sends through Guzzle or Symfony.
 $guzzle = new Client(['allow_redirects' => false]);
 $client = AlsoAskedClient::fromEnv(httpClient: $guzzle);
 echo "Credits: {$client->getAccount()->credits}\n";
