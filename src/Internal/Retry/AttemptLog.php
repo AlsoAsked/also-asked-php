@@ -35,6 +35,10 @@ final class AttemptLog
 
     private ?ResponseMeta $lastMeta;
 
+    private ?ResponseMeta $lastResponseMeta = null;
+
+    private ?float $lastResponseRetryAfter = null;
+
     private bool $asyncRetry = false;
 
     /** @var list<string> */
@@ -81,7 +85,9 @@ final class AttemptLog
     }
 
     /**
-     * Keep what an attempt sent and received: its times and the IDs of its response.
+     * Keep what an attempt sent and received: its times, the IDs of its response and the rest of its metadata.
+     *
+     * `Retry-After` is read as the response arrives, so the wait it gives doesn't shrink while the call goes on.
      */
     public function recordSent(Sent $sent): void
     {
@@ -92,6 +98,8 @@ final class AttemptLog
         }
         $this->recordIds($response);
         $this->lastResponseAt = $response->arrivedAt;
+        $this->lastResponseMeta = $response->meta($this->call->idempotencyKey());
+        $this->lastResponseRetryAfter = $response->retryAfter($response->arrivedAt);
     }
 
     /**
@@ -238,7 +246,25 @@ final class AttemptLog
             $this->call->searchId(),
             $this->call->resumePage(),
             $this->unknownOutcome(),
+            $this->lastResponseMeta,
+            $this->lastResponseRetryAfter,
         );
+    }
+
+    /**
+     * The metadata of this request's last response, or null while none of its attempts got one.
+     */
+    public function lastResponseMeta(): ?ResponseMeta
+    {
+        return $this->lastResponseMeta;
+    }
+
+    /**
+     * The `Retry-After` of this request's last response in seconds, or null when it had none.
+     */
+    public function lastResponseRetryAfter(): ?float
+    {
+        return $this->lastResponseRetryAfter;
     }
 
     /**

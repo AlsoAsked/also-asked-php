@@ -136,6 +136,119 @@ final class RetryPathsTest extends TestCase
         }
     }
 
+    public function testAnErrorWithoutAResponseCarriesTheMetadataOfTheRequestsLastResponse(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(500, self::answeredHeaders(), '{"status":"internal_server"}');
+            }
+
+            throw new TransportFailure('reset');
+        });
+
+        try {
+            $client->getAccount();
+            self::fail('A reset on every retry is an error');
+        } catch (ApiConnectionException $error) {
+            self::assertSame('req_1', $error->requestId);
+            self::assertSame('ray-1', $error->rayId);
+            self::assertSame(995, $error->credits);
+            self::assertSame(200, $error->rateLimit?->limit);
+            self::assertSame(2.0, $error->retryAfter);
+        }
+    }
+
+    public function testTheMetadataOfAnErrorWithoutAResponseComesFromTheLastResponseAlone(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            return match (++$sent) {
+                1 => self::reply(500, self::answeredHeaders(), '{"status":"internal_server"}'),
+                2 => self::reply(500, [['Content-Type', 'application/json'], ['X-Request-Id', 'req_2']], '{"status":"internal_server"}'),
+                default => throw new TransportFailure('reset'),
+            };
+        });
+
+        try {
+            $client->getAccount();
+            self::fail('A reset on every retry is an error');
+        } catch (ApiConnectionException $error) {
+            self::assertSame('req_2', $error->requestId);
+            self::assertNull($error->rayId);
+            self::assertNull($error->credits);
+            self::assertNull($error->rateLimit);
+            self::assertNull($error->retryAfter);
+        }
+    }
+
+    public function testADeadlineAfterAnAnsweredAttemptCarriesItsMetadata(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $sent = 0;
+        $client = $this->client(static function () use ($clock, &$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(500, self::answeredHeaders(), '{"status":"internal_server"}');
+            }
+            $clock->sleep(1.0);
+
+            throw new TransportFailure('reset');
+        }, clock: $clock);
+
+        try {
+            $client->getAccount(deadline: 2);
+            self::fail('The deadline ends the call');
+        } catch (ApiTimeoutException $error) {
+            self::assertSame('req_1', $error->requestId);
+            self::assertSame('ray-1', $error->rayId);
+            self::assertSame(995, $error->credits);
+        }
+    }
+
+    public function testAWaitTimeoutAfterAnAnsweredPollAttemptCarriesThatPollsMetadata(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $sent = 0;
+        $client = $this->client(static function () use ($clock, &$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(500, self::answeredHeaders(), '{"status":"internal_server"}');
+            }
+            $clock->sleep(9.0);
+
+            throw new TransportFailure('reset');
+        }, clock: $clock);
+
+        try {
+            $client->waitForSearch('s1', waitTimeout: 10);
+            self::fail('The wait timeout ends the call');
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertSame('req_1', $error->requestId);
+            self::assertSame('ray-1', $error->rayId);
+            self::assertSame(995, $error->credits);
+        }
+    }
+
+    public function testAnUnknownOutcomeWithoutAResponseCarriesTheMetadataOfTheLastResponse(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(500, self::answeredHeaders(), '{"status":"internal_server"}');
+            }
+
+            throw new TransportFailure('reset');
+        }, maxRetries: 1);
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('A reset after a 500 leaves the outcome unknown');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertSame('req_1', $error->requestId);
+            self::assertSame('ray-1', $error->rayId);
+            self::assertSame(995, $error->credits);
+        }
+    }
+
     public function testAPollThatKeepsGetting429WithoutARetryAfterBacksOffLongerEachTime(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
@@ -457,6 +570,25 @@ final class RetryPathsTest extends TestCase
         $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', new Tuning(null, $maxRetries, 60, null));
 
         return ClientFactory::create($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), $draw ?? static fn (): float => 0.0));
+    }
+
+    /**
+     * The headers of an answered attempt: every ID and limit, and a `Retry-After`.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function answeredHeaders(): array
+    {
+        return [
+            ['Content-Type', 'application/json'],
+            ['X-Request-Id', 'req_1'],
+            ['CF-Ray', 'ray-1'],
+            ['X-AlsoAsked-Credits', '995'],
+            ['X-RateLimit-Limit', '200'],
+            ['X-RateLimit-Remaining', '199'],
+            ['X-RateLimit-Reset', '1796126700'],
+            ['Retry-After', '2'],
+        ];
     }
 
     /**

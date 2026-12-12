@@ -6,6 +6,14 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- An exception for a call whose last attempt got no response now carries the `rayId`, `credits`, `rateLimit` and
+  `retryAfter` of the request's last response, as the contract says, instead of `null`: an `ApiTimeoutException` or
+  `ApiConnectionException` after a `500` or a `429`, a `SearchOutcomeUnknownException` after a `500` then a lost
+  response, and the timeout of a deadline or a wait that ends after an answered attempt. They come from that one
+  response, so a field it lacks stays `null` even when an earlier response had it.
+
 ## [2.0.1] - 2026-12-12
 
 ### Fixed

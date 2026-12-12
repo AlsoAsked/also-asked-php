@@ -23,6 +23,8 @@ final readonly class CallFacts
      * @param null|string $searchId the search the call is about, or null when it names none
      * @param null|int $resumePage the history page a rate-limit error of the call carries
      * @param null|UnknownOutcome $unknownOutcome set when a search may exist because of the call
+     * @param null|ResponseMeta $lastMeta the metadata of the request's last response, or null when none came
+     * @param null|float $lastRetryAfter the seconds that response's `Retry-After` gave, or null
      */
     public function __construct(
         public RequestIdentity $identity,
@@ -31,6 +33,8 @@ final readonly class CallFacts
         public ?string $searchId,
         public ?int $resumePage,
         public ?UnknownOutcome $unknownOutcome,
+        public ?ResponseMeta $lastMeta = null,
+        public ?float $lastRetryAfter = null,
     ) {}
 
     /**
@@ -45,25 +49,27 @@ final readonly class CallFacts
             $this->searchId,
             $this->resumePage,
             $this->unknownOutcome,
+            $this->lastMeta,
+            $this->lastRetryAfter,
         );
     }
 
     /**
      * What every error of the call carries, with the metadata and `Retry-After` of the response that raised it.
      *
-     * The request ID is that response's, or else the last one the call saw, so a timeout after an answered attempt
-     * still carries one.
+     * An error without a response of its own, such as a timeout after an answered attempt, takes them from the
+     * request's last response. The request ID is the response's, or else the last one the call saw.
      *
      * @param null|float $retryAfter seconds the response said to wait, or null
      */
     public function context(?ResponseMeta $meta, ?float $retryAfter): ErrorContext
     {
         return new ErrorContext(
-            $meta->requestId ?? $this->identity->lastRequestId(),
-            $meta?->rayId,
-            $meta?->credits,
-            $meta?->rateLimit,
-            $retryAfter,
+            ($meta ?? $this->lastMeta)->requestId ?? $this->identity->lastRequestId(),
+            ($meta ?? $this->lastMeta)?->rayId,
+            ($meta ?? $this->lastMeta)?->credits,
+            ($meta ?? $this->lastMeta)?->rateLimit,
+            $meta === null ? $this->lastRetryAfter : $retryAfter,
             $this->searchId,
             $this->identity->requestIds,
             $this->identity->rayIds,

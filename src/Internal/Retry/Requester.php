@@ -374,7 +374,10 @@ final class Requester
         $call = $log->call();
         $searchId = $call->searchId();
         if ($searchId !== null) {
-            $meta = $response !== null ? $response->meta($call->idempotencyKey()) : $log->lastMeta();
+            // A response passed here is the request's last; without one, the last of this request's attempts that got
+            // one, or before any did, the search's last poll.
+            $meta = $response?->meta($call->idempotencyKey()) ?? $log->lastResponseMeta() ?? $log->lastMeta();
+            $retryAfter ??= $log->lastResponseRetryAfter();
             $attempts = $log->attempts();
             $identity = $attempts > 0 ? $facts->identity : null;
 
