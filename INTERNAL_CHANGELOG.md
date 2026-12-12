@@ -6,8 +6,21 @@ Anything a user of the SDK needs to know about goes in [CHANGELOG.md](CHANGELOG.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-12
+
 ### Changed
 
+- `run_webhooks.php` delivers a seventh body to each webhook handler: a depth-3 search of 320 terms with short values,
+  whose keys with their dotted paths add up to more than the 20 MiB that Laravel 13's `TransformsRequest` allows. It
+  checks the key bytes before it sends, and the handler servers get `memory_limit=1G`. The Laravel app answered it
+  with 413 until `bootstrap/app.php` skipped `TrimStrings` and `ConvertEmptyStringsToNull` for the route. The 9 MiB
+  body only ever tested `post_max_size`.
+- `RetryPathsTest` covers the request ID of an exception after a `500` and then a reset: it was `null` before the fix,
+  against CONTRACT.md's "the last value in `requestIds`". No conformance scenario asserts it, and the TypeScript SDK
+  1.0.0 has the same gap. `ErrorClassificationTest` asserted the old `null`; it now asserts the fallback to
+  `RequestIdentity::lastRequestId()`, and `null` when the call saw no request ID.
+- The `GuzzleTransport` doc comment says that an injected Guzzle 7 client on its stream handler waits for the headers
+  as long as `default_socket_timeout` allows, not that only `deadline` bounds it.
 - The conformance submodule moves to contract-v1.1.23, whose snippet tooling also fills and records the tables of
   this SDK's page in the developer docs. Its reset scenarios now `require` that "the HTTP stack doesn't resend a
   request after a connection reset", and a case can carry its own `requires`. The runner checks the case's condition

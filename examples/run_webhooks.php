@@ -5,12 +5,17 @@ declare(strict_types=1);
 /**
  * Serve each webhook handler on a loopback port with php -S and have the conformance mock server deliver to it.
  *
- * Every handler gets the six deliveries of the webhook examples: a valid body, a tampered one, a stale one, an empty one,
- * a valid one from the other environment and a body above PHP's default post_max_size, which the server is started
- * with a raised limit for. The empty body must also leave a log line.
+ * Every handler gets the seven deliveries of the webhook examples: a valid body, a tampered one, a stale one, an empty
+ * one, a valid one from the other environment, a body above PHP's default post_max_size, which the server is started
+ * with a raised limit for, and a search whose JSON keys, with their dotted paths, add up to more than the 20 MiB that
+ * Laravel 13's TrimStrings and ConvertEmptyStringsToNull allow. The empty body must also leave a log line.
  *
  * Usage: php run_webhooks.php
  */
+use AlsoAsked\Api\Testing\WebhookSigner;
+
+require __DIR__.'/vendor/autoload.php';
+
 require __DIR__.'/mock_server.php';
 
 const SIGNING_KEY = '000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
@@ -23,10 +28,17 @@ const EXPECTED = [
     'empty' => 204,
     'other-environment' => 204,
     'large' => 204,
+    'many-keys' => 204,
 ];
 
 /** Above PHP's default post_max_size of 8 MiB, below the 16 MiB the server is started with. */
 const LARGE_BYTES = 9 * 1024 * 1024;
+
+/** The key bytes Laravel 13's TransformsRequest middleware allows in a JSON body before it answers 413. */
+const LARAVEL_MAX_KEY_BYTES = 20 * 1024 * 1024;
+
+/** Terms of the many-keys search, each shaped like the mock server's large searches: 4 roots, 8 and then 3 children. */
+const MANY_KEYS_TERMS = 320;
 
 /** Each handler: its document root and the environment its app needs. */
 const HANDLERS = [
@@ -89,6 +101,78 @@ function waitForPort(int $port): void
 }
 
 /**
+ * One generated result with its children, with short values, so the keys make up most of the body.
+ *
+ * @param list<int> $position
+ *
+ * @return array<string, mixed>
+ */
+function generatedResult(array $position, int $level): array
+{
+    $children = [];
+    if ($level < 3) {
+        for ($index = 1; $index <= ($level === 1 ? 8 : 3); ++$index) {
+            $children[] = generatedResult([...$position, $index], $level + 1);
+        }
+    }
+
+    return [
+        'question' => 'Question '.implode('.', $position).'?',
+        'position' => $position,
+        'answer_excerpt' => 'An answer.',
+        'answer_href' => 'https://example.com/'.implode('-', $position),
+        'answer_page_title' => 'Example',
+        'ai_overview' => false,
+        'ai_overview_hrefs' => null,
+        'ai_overview_page_titles' => null,
+        'results' => $children,
+    ];
+}
+
+/**
+ * The sample webhook event with a depth-3 search of MANY_KEYS_TERMS terms.
+ *
+ * @throws JsonException
+ * @throws RuntimeException
+ */
+function manyKeysBody(): string
+{
+    $event = json_decode(WebhookSigner::sampleBody(), true, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($event)) {
+        throw new RuntimeException('the sample webhook body is not an object');
+    }
+    $roots = [];
+    for ($index = 1; $index <= 4; ++$index) {
+        $roots[] = generatedResult([$index], 1);
+    }
+    $event['depth'] = 3;
+    $event['queries'] = [];
+    for ($term = 1; $term <= MANY_KEYS_TERMS; ++$term) {
+        $event['queries'][] = ['term' => "term {$term}", 'status' => 'success', 'language_fallback' => false, 'region_fallback' => false, 'results' => $roots];
+    }
+
+    return json_encode($event, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+}
+
+/**
+ * The key bytes of a decoded body as Laravel counts them: each key with its dotted path.
+ *
+ * @param array<array-key, mixed> $data
+ */
+function keyBytes(array $data, string $prefix = ''): int
+{
+    $bytes = 0;
+    foreach ($data as $key => $value) {
+        $bytes += strlen($prefix) + strlen((string) $key);
+        if (is_array($value)) {
+            $bytes += keyBytes($value, $prefix.$key.'.');
+        }
+    }
+
+    return $bytes;
+}
+
+/**
  * Ask the mock server to sign and deliver one webhook, and return its record of the delivery.
  *
  * @return array{status: int, bytes: int}
@@ -100,6 +184,14 @@ function deliver(string $mock, string $url, string $kind): array
     $spec = ['url' => $url, 'signingKey' => SIGNING_KEY, 'kind' => $kind, 'environment' => 'sandbox'];
     if ($kind === 'large') {
         $spec['bytes'] = LARGE_BYTES;
+    }
+    if ($kind === 'many-keys') {
+        $body = manyKeysBody();
+        $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded) || keyBytes($decoded) <= LARAVEL_MAX_KEY_BYTES) {
+            throw new RuntimeException("the many-keys body doesn't reach Laravel's limit on key bytes");
+        }
+        $spec['base64'] = base64_encode($body);
     }
     $context = stream_context_create(['http' => [
         'method' => 'POST',
@@ -131,7 +223,7 @@ function check(string $name, array $handler, string $mock): array
     $port = freePort();
     $root = __DIR__.'/'.$handler['root'];
     $process = proc_open(
-        [PHP_BINARY, '-d', 'post_max_size=16M', '-d', 'memory_limit=512M', '-S', "127.0.0.1:{$port}", '-t', $root, $root.'/index.php'],
+        [PHP_BINARY, '-d', 'post_max_size=16M', '-d', 'memory_limit=1G', '-S', "127.0.0.1:{$port}", '-t', $root, $root.'/index.php'],
         [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
         $pipes,
         null,

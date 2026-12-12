@@ -22,8 +22,9 @@ use Psr\Http\Message\StreamInterface;
  * callback that stops it when no headers have arrived after `requestTimeout` or no body bytes after the inactivity
  * limit, and a stream request sets the body's inactivity limit on its socket once the headers are in. An injected
  * client gets the options every handler accepts, plus the header-phase `progress` callback on Guzzle 8 and the curl
- * options on Guzzle 7, which the stream handler ignores; so an injected Guzzle 7 client on its stream handler has
- * only `deadline` to bound its wait for the headers.
+ * options on Guzzle 7, which the stream handler ignores; so an injected Guzzle 7 client on its stream handler waits
+ * for the headers as long as PHP's `default_socket_timeout` allows (60 seconds without bytes by default), or its own
+ * `timeout`, within `deadline`.
  *
  * @internal
  */

@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 // Before you deploy:
-// 1. Raise post_max_size (php.ini or the FPM pool) above your largest search. PHP's 8M default answers a larger
-//    delivery with a 413 from Laravel's ValidatePostSize, and this handler never runs.
+// 1. Raise post_max_size (php.ini or the FPM pool) above your largest search. Over PHP's 8M default, Laravel's
+//    ValidatePostSize answers a delivery with a 413, and this handler never runs. Skip TrimStrings and
+//    ConvertEmptyStringsToNull for this route, as bootstrap/app.php does: from Laravel 13 they answer a 413 when the
+//    keys of a JSON body add up to more than 20 MiB.
 // 2. Keep the route out of CSRF protection. Put it in routes/api.php (run `php artisan install:api` if your app has
 //    none), or exempt it with `$middleware->preventRequestForgery(except: ['alsoasked/webhook'])`. In Laravel 13
 //    `withoutMiddleware([ValidateCsrfToken::class])` doesn't remove it.

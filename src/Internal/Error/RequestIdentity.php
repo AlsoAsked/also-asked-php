@@ -29,6 +29,17 @@ final readonly class RequestIdentity
     ) {}
 
     /**
+     * The last request ID seen, or null when no response had one.
+     */
+    public function lastRequestId(): ?string
+    {
+        $requestIds = $this->requestIds;
+        $last = \end($requestIds);
+
+        return $last === false ? null : $last;
+    }
+
+    /**
      * The request-ID sentence every message ends with, with its leading space.
      */
     public function suffix(): string

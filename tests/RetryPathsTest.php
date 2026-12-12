@@ -6,6 +6,7 @@ namespace AlsoAsked\Api\Tests;
 
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
+use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
@@ -112,6 +113,26 @@ final class RetryPathsTest extends TestCase
             self::assertSame('req_1', $error->requestId);
             self::assertSame('ray-1-LHR', $error->rayId);
             self::assertSame(9, $error->credits);
+        }
+    }
+
+    public function testAnErrorWithoutAResponseCarriesTheLastRequestIdTheCallSaw(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(500, [['Content-Type', 'application/json'], ['X-Request-Id', 'req_1']], '{"status":"internal_server"}');
+            }
+
+            throw new TransportFailure('reset');
+        });
+
+        try {
+            $client->getAccount();
+            self::fail('A reset on every retry is an error');
+        } catch (ApiConnectionException $error) {
+            self::assertSame(['req_1'], $error->requestIds);
+            self::assertSame('req_1', $error->requestId);
         }
     }
 

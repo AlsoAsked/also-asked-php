@@ -180,9 +180,15 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
   once. Deduplicate on `$event->eventId`, and let the job check `isComplete()` on the search it fetches.
 - One signing key signs live and sandbox events, so the handler ignores the events of the other environment.
 - An event carries the whole search, so a large search is a large request: about 250 MB for 1,000 terms at depth 3.
-  PHP refuses a body over `post_max_size` (8 MB by default) before your code runs. Raise it, or pass
-  `notifyWebhooks: false` for large searches and collect them with `getSearch()`.
-- In Laravel, put the route in `routes/api.php` so CSRF protection doesn't reject it.
+  Raise the body limits in front of your handler (nginx's `client_max_body_size` is 1 MB by default) and
+  `memory_limit` to about three times your largest search, or pass `notifyWebhooks: false` for large searches and
+  collect them with `getSearch()`.
+- In Laravel, put the route in `routes/api.php` so CSRF protection doesn't reject it, and raise `post_max_size`
+  (8 MB by default): above it, Laravel's `ValidatePostSize` answers 413. From Laravel 13, `TrimStrings` and
+  `ConvertEmptyStringsToNull` also answer 413 when the keys of a JSON body add up to more than 20 MB, which a search
+  of a few hundred terms reaches, so skip them for the route as
+  [`bootstrap/app.php`](https://github.com/AlsoAsked/also-asked-php/blob/main/examples/webhooks/laravel/bootstrap/app.php)
+  does.
 
 Complete handlers for [Laravel](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks/laravel) and
 [Symfony](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks/symfony) are in the examples.
