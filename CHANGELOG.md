@@ -6,6 +6,15 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- The examples handle what a real program meets. The bulk search waits the default 20 minutes for each batch, keeps a
+  batch that is still running and moves on, and sends a batch with an unknown outcome once more with the same key. The
+  Lambda handler takes the caller's `Idempotency-Key` header, returns the key, and answers an unknown outcome with
+  `503` so the caller sends the same request again. `performSearch()` no longer makes a key inline, which protected
+  nothing. The Laravel example keeps Laravel's default `api/` prefix, so its webhook route is `/api/alsoasked/webhook`
+  as in a new Laravel app.
+
 ### Fixed
 
 - An exception for a call whose last attempt got no response now carries the `rayId`, `credits`, `rateLimit` and

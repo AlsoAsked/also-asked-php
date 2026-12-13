@@ -51,7 +51,7 @@ const HANDLERS = [
             'QUEUE_CONNECTION' => 'null',
             'LOG_CHANNEL' => 'errorlog',
         ],
-        'path' => '/alsoasked/webhook',
+        'path' => '/api/alsoasked/webhook',
     ],
     'symfony' => [
         'root' => 'webhooks/symfony/public',

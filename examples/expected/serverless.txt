@@ -1,1 +1,1 @@
-{"statusCode":202,"body":"9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba"}
+{"statusCode":202,"headers":{"Idempotency-Key":"lambda-example-request-1"},"body":"9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba"}

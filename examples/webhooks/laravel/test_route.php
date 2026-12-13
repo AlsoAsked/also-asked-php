@@ -29,7 +29,7 @@ $kernel->bootstrap();
  */
 $deliver = static function (string $body, array $headers) use ($kernel): int {
     Bus::fake();
-    $request = Request::create('/alsoasked/webhook', 'POST', content: $body);
+    $request = Request::create('/api/alsoasked/webhook', 'POST', content: $body);
     $request->headers->add($headers);
 
     return $kernel->handle($request)->getStatusCode();

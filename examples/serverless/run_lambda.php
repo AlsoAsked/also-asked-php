@@ -9,4 +9,4 @@ if (!$handler instanceof Closure) {
     throw new LogicException('lambda_handler.php must return a closure');
 }
 
-echo json_encode($handler([]), JSON_THROW_ON_ERROR), "\n";
+echo json_encode($handler(['headers' => ['Idempotency-Key' => 'lambda-example-request-1']]), JSON_THROW_ON_ERROR), "\n";
