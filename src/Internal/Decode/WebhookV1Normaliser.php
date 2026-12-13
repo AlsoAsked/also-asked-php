@@ -8,7 +8,7 @@ namespace AlsoAsked\Api\Internal\Decode;
  * Rebuilds a version 1 webhook body as version 1.1.
  *
  * It derives query statuses from their results and positions from the tree, and removes the top-level copies of child
- * results by comparing subtrees.
+ * results by a multiset subtraction of subtrees.
  *
  * @internal
  */
@@ -18,6 +18,9 @@ final class WebhookV1Normaliser
 
     /**
      * The body of a version 1 webhook as the version 1.1 body of the same search.
+     *
+     * The server lists version 1 queries only for a search whose status is `success`, and then every one, a partial
+     * failure included. For any other status `queries` is null when the wire's is null and empty otherwise.
      *
      * @param array<array-key, mixed> $body
      *
@@ -32,14 +35,11 @@ final class WebhookV1Normaliser
             throw new DecodeFailure('queries is not a list');
         }
         $normalised = [];
-        $allSuccess = true;
         foreach ($queries ?? [] as $index => $query) {
-            $converted = self::query($query, $index);
-            $allSuccess = $allSuccess && ($converted['status'] ?? null) !== null;
-            $normalised[] = $converted;
+            $normalised[] = self::query($query, $index);
         }
-        $whole = ($body['status'] ?? null) === 'success' && $normalised !== [] && $allSuccess;
-        $body['queries'] = $whole ? $normalised : ($queries === null ? null : []);
+        $listed = ($body['status'] ?? null) === 'success';
+        $body['queries'] = $queries === null ? null : ($listed ? $normalised : []);
 
         return $body;
     }
@@ -87,7 +87,12 @@ final class WebhookV1Normaliser
     }
 
     /**
-     * The results that no other result holds, each numbered with its position in the tree.
+     * The root results of a query, each numbered with its position in the tree, without the top-level copies.
+     *
+     * Removal is a multiset subtraction. The top-level results are taken from the largest subtree down, and among equal
+     * sizes from the last listed back. One whose whole subtree a kept root still owes is a copy: it is removed and pays
+     * that occurrence. Any other is a root: it is kept and owes each of its strict descendants once. The kept roots
+     * stay in their order, and a body without copies keeps every result.
      *
      * @param list<array<array-key, mixed>> $results
      *
@@ -95,20 +100,27 @@ final class WebhookV1Normaliser
      */
     private static function roots(array $results): array
     {
-        $nested = [];
-        foreach ($results as $result) {
-            foreach (self::descendants($result) as $descendant) {
-                $nested[self::canonical($descendant)] = true;
-            }
+        $order = [];
+        foreach ($results as $index => $result) {
+            $order[] = [\count(self::descendants($result)), $index, $result];
         }
-        $roots = [];
-        foreach ($results as $result) {
-            if (!isset($nested[self::canonical($result)])) {
-                $roots[] = $result;
+        \usort($order, static fn (array $a, array $b): int => [$b[0], $b[1]] <=> [$a[0], $a[1]]);
+        $owed = [];
+        $kept = [];
+        foreach ($order as [, $index, $result]) {
+            $key = self::canonical($result);
+            if (($owed[$key] ?? 0) > 0) {
+                --$owed[$key];
+
+                continue;
+            }
+            $kept[$index] = true;
+            foreach (self::descendants($result) as $descendant) {
+                $owed[self::canonical($descendant)] = ($owed[self::canonical($descendant)] ?? 0) + 1;
             }
         }
 
-        return self::withPositions($roots, []);
+        return self::withPositions(\array_values(\array_intersect_key($results, $kept)), []);
     }
 
     /**

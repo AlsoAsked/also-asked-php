@@ -45,7 +45,8 @@ final class Webhooks
      *
      * @throws WebhookVerificationException when the request isn't authentic or is too old: answer 401
      * @throws WebhookMalformedBodyException when the body is authentic but unusable: answer 2xx and log it
-     * @throws ConfigurationException when the signing key is blank or has surrounding whitespace
+     * @throws ConfigurationException when the signing key is empty, or starts or ends with a space, a control character
+     *                                or a character that isn't printable ASCII
      */
     public static function verify(
         string $rawBody,

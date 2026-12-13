@@ -68,8 +68,11 @@ final class WebhookVerifier
         string $signingKey,
         float $now,
     ): WebhookEvent {
-        if ($signingKey === '' || \trim($signingKey) !== $signingKey) {
-            throw new ConfigurationException('The webhook signing key is empty or has leading or trailing whitespace.');
+        if (\preg_match('/^[\x21-\x7E](?:.*[\x21-\x7E])?$/sD', $signingKey) !== 1) {
+            throw new ConfigurationException(
+                'The webhook signing key is empty, or its first or last character is a space, a control character or '
+                ."isn't printable ASCII.",
+            );
         }
         [$timestamp, $signature] = self::signatureHeaders($headers);
         self::checkSignature($rawBody, $signingKey, $timestamp, $signature);
@@ -128,10 +131,14 @@ final class WebhookVerifier
 
     /**
      * The first element of a header value that joins several with commas, trimmed of spaces and tabs.
+     *
+     * It is null when the header is missing or empty after trimming, which counts as a missing header.
      */
     private static function firstElement(?string $value): ?string
     {
-        return $value === null ? null : \trim(\explode(',', $value, 2)[0], " \t");
+        $first = $value === null ? '' : \trim(\explode(',', $value, 2)[0], " \t");
+
+        return $first === '' ? null : $first;
     }
 
     /**

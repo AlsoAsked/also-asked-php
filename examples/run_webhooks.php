@@ -145,6 +145,7 @@ function manyKeysBody(): string
     for ($index = 1; $index <= 4; ++$index) {
         $roots[] = generatedResult([$index], 1);
     }
+    $event['environment'] = 'sandbox';
     $event['depth'] = 3;
     $event['queries'] = [];
     for ($term = 1; $term <= MANY_KEYS_TERMS; ++$term) {

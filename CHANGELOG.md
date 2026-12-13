@@ -30,6 +30,9 @@ All notable changes to this package are documented in this file. The format is b
   search that a `waitTimeout` of `0` returns.
 - The doc comments of `performSearch()` and `startSearch()` say that the terms are sent unchanged: identical terms are a
   `ValidationException`, and the API trims the others and merges those that become equal.
+- `WebhookSigner::sampleBody()` is the recorded `search_succeeded` event of a complete depth-3 search, byte for byte
+  the conformance contract's, so it is now a live event instead of a sandbox one. A test that needs a sandbox event
+  replaces `"environment":"live"` in it, as the testing and webhook examples do.
 
 ### Fixed
 
@@ -69,6 +72,13 @@ All notable changes to this package are documented in this file. The format is b
   attempt's error as its previous exception, as one that ran out of retries already had.
 - A retry draws its jitter for every sleep it starts, a sleep that a bound then cuts included, and draws nothing when
   the attempt ends the call, also when a bound had already passed when the response arrived.
+- `Webhooks::verify()` keeps every query of a v1 body whose search status is `success`, a partial failure included;
+  for another status, `queries` is empty, or `null` when the body's is. A live v1 body's top-level copies are removed
+  by multiset subtraction, largest subtree first and among equal sizes the last listed first, so a root equal to a
+  result nested under another root stays.
+- `Webhooks::verify()` refuses a signing key that is empty or whose first or last character is a space, a control
+  character or isn't printable ASCII, and a signature or timestamp header that is empty after trimming is
+  `missing_header`.
 
 ## [2.0.1] - 2026-12-12
 

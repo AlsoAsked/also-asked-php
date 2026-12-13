@@ -56,16 +56,16 @@ $check = static function (string $label, bool $ok) use (&$failures): void {
     }
 };
 
-$body = WebhookSigner::sampleBody();
+$live = WebhookSigner::sampleBody();
+$body = str_replace('"environment":"live"', '"environment":"sandbox"', $live);
 $signed = WebhookSigner::sign($body, $signingKey);
 $status = $deliver($body, $signed);
-$check('a valid delivery is queued by search ID', $status === 204 && $recorder->queued === ['9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba']);
+$check('a valid delivery is queued by search ID', $status === 204 && $recorder->queued === ['k3N8y7xBDvJMlXgY6JpzKr14jGZamoQg']);
 $status = $deliver($body.' ', $signed);
 $check('a tampered body is a 401 and not queued', $status === 401 && $recorder->queued === []);
 $check('a stale delivery is a 401', $deliver($body, WebhookSigner::sign($body, $signingKey, time() - 301)) === 401);
 $check('missing headers are a 401', $deliver($body, []) === 401);
 
-$live = str_replace('"environment":"sandbox"', '"environment":"live"', $body);
 $status = $deliver($live, WebhookSigner::sign($live, $signingKey));
 $check('another environment is acknowledged and not queued', $status === 204 && $recorder->queued === []);
 

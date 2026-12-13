@@ -219,11 +219,14 @@ final class DecodeTest extends TestCase
         WebhookEventHydrator::hydrate('[1]');
     }
 
-    public function testAVersionOneBodyWithAFailedQueryKeepsNoQueries(): void
+    public function testAVersionOneBodyKeepsItsQueriesOnlyForASuccessfulSearch(): void
     {
-        $body = WebhookV1Normaliser::normalise(['id' => 's', 'status' => 'success', 'queries' => [['term' => 'a', 'results' => []]]]);
+        $query = ['term' => 'a', 'results' => []];
+        $success = WebhookV1Normaliser::normalise(['id' => 's', 'status' => 'success', 'queries' => [$query]]);
+        $failed = WebhookV1Normaliser::normalise(['id' => 's', 'status' => 'error', 'queries' => [$query]]);
 
-        self::assertSame([], $body['queries'] ?? 'missing');
+        self::assertSame([['term' => 'a', 'results' => [], 'status' => null]], $success['queries'] ?? 'missing');
+        self::assertSame([], $failed['queries'] ?? 'missing');
         self::assertSame(['id' => 's', 'queries' => null], WebhookV1Normaliser::normalise(['id' => 's']));
     }
 

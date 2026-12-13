@@ -32,7 +32,7 @@ final class WebhooksTest extends TestCase
 
         $event = Webhooks::verify($body, $headers, self::KEY);
 
-        self::assertSame('4Jk2mQ9xVb7NzR1cT8yHp3LdWs6FgE0a', $event->eventId);
+        self::assertSame('k3N8y7xBDvJMlXgy19pzKr14jGZamoQg', $event->eventId);
         self::assertTrue($event->format->is(WebhookFormat::V11));
         self::assertTrue($event->search->isComplete());
     }

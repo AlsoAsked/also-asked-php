@@ -53,9 +53,9 @@ $body = WebhookSigner::sampleBody();
 $signed = WebhookSigner::sign($body, $signingKey);
 
 // A delivery without the signature headers is rejected.
-handle($body, ['Content-Type' => 'application/json'], $signingKey, Environment::Live);
+handle($body, ['Content-Type' => 'application/json'], $signingKey, Environment::Sandbox);
 // A signed delivery from another environment is acknowledged and ignored.
-handle($body, $signed, $signingKey, Environment::Live);
-// A signed delivery from this app's environment is accepted.
 handle($body, $signed, $signingKey, Environment::Sandbox);
+// A signed delivery from this app's environment is accepted.
+handle($body, $signed, $signingKey, Environment::Live);
 // snippet:end

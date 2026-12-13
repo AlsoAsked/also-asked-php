@@ -70,8 +70,8 @@ echo 'Credits: ', creditsLeft($client), "\n";
 
 // WebhookSigner signs the deliveries your handler receives in tests.
 $key = str_repeat('0', 96);
-$live = str_replace('"environment":"sandbox"', '"environment":"live"', WebhookSigner::sampleBody());
-$other = WebhookSigner::sampleBody();
+$live = WebhookSigner::sampleBody();
+$other = str_replace('"environment":"live"', '"environment":"sandbox"', $live);
 
 echo 'valid: ', answer($live, WebhookSigner::sign($live, $key), $key), "\n";
 echo 'tampered: ', answer($live.' ', WebhookSigner::sign($live, $key), $key), "\n";
