@@ -29,6 +29,10 @@ All notable changes to this package are documented in this file. The format is b
   lengthens the backoff of a later `5xx`, and the `GET` that confirms a `deleteSearch()` retried through `404` follows
   the `GET` retry policy with its own `maxRetries`. A `deadline` given as a point in time keeps its fraction of a
   second at the size of a Unix time.
+- A rate-limit or credits header beyond 2^53 - 1 (or a reset beyond the year 9999) now counts as missing, so the
+  `rateLimit` or `credits` of the metadata is `null`, and a negative credits header does too. An API key or
+  `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`, and the message of an unknown-endpoint
+  error no longer adds a base URL hint to the API's own.
 
 ## [2.0.1] - 2026-12-12
 

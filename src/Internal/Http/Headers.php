@@ -60,6 +60,23 @@ final class Headers
     }
 
     /**
+     * A header value as an integer, or null unless it is a run of ASCII digits no greater than `$max`.
+     */
+    public static function boundedInteger(?string $value, int $max): ?int
+    {
+        if ($value === null || !self::isDigits($value)) {
+            return null;
+        }
+        $significant = \ltrim($value, '0');
+        if (\strlen($significant) > 18) {
+            return null;
+        }
+        $number = (int) $significant;
+
+        return $number <= $max ? $number : null;
+    }
+
+    /**
      * A header's value as one string: the first of a list, trimmed of spaces and tabs; null when it is none.
      */
     private static function trimmedFirst(mixed $value): ?string

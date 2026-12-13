@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Error;
 
 use AlsoAsked\Api\Exception\RateLimitException;
-use AlsoAsked\Api\Exception\UnknownEndpointException;
 use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Internal\Time\Moment;
@@ -198,7 +197,7 @@ final class Messages
     }
 
     /**
-     * The sentence about when to retry that follows a rate-limit message, and the base URL hint of an unknown endpoint.
+     * The sentence about when to retry that follows a rate-limit message.
      *
      * @param class-string $class
      */
@@ -208,9 +207,6 @@ final class Messages
         Response $response,
         ?float $retryAfter,
     ): string {
-        if ($class === UnknownEndpointException::class) {
-            return ' Check that the base URL includes the API version, for example https://alsoaskedapi.com/v1.1.';
-        }
         if ($class !== RateLimitException::class) {
             return '';
         }

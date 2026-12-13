@@ -18,6 +18,11 @@ use AlsoAsked\Api\Model\ResponseMeta;
  */
 final class Response
 {
+    private const MAX_SAFE_INTEGER = 9_007_199_254_740_991;
+
+    /** The last second of the year 9999, the last date every language formats. */
+    private const MAX_RESET = 253_402_300_799;
+
     private ?ErrorBody $errorBody = null;
 
     /**
@@ -107,12 +112,10 @@ final class Response
      */
     public function meta(?string $idempotencyKey = null): ResponseMeta
     {
-        $credits = $this->header('X-AlsoAsked-Credits');
-
         return new ResponseMeta(
             $this->header('X-Request-Id'),
             $this->header('CF-Ray'),
-            $credits !== null && \preg_match('/^-?[0-9]+$/D', $credits) === 1 ? (int) $credits : null,
+            Headers::boundedInteger($this->header('X-AlsoAsked-Credits'), self::MAX_SAFE_INTEGER),
             $this->rateLimit(),
             $idempotencyKey,
             false,
@@ -124,20 +127,14 @@ final class Response
      */
     private function rateLimit(): ?RateLimit
     {
-        $limit = $this->header('X-RateLimit-Limit');
-        $remaining = $this->header('X-RateLimit-Remaining');
-        $reset = $this->header('X-RateLimit-Reset');
+        $limit = Headers::boundedInteger($this->header('X-RateLimit-Limit'), self::MAX_SAFE_INTEGER);
+        $remaining = Headers::boundedInteger($this->header('X-RateLimit-Remaining'), self::MAX_SAFE_INTEGER);
+        $reset = Headers::boundedInteger($this->header('X-RateLimit-Reset'), self::MAX_RESET);
         if ($limit === null || $remaining === null || $reset === null) {
             return null;
         }
-        if (!Headers::isDigits($limit) || !Headers::isDigits($remaining) || !Headers::isDigits($reset)) {
-            return null;
-        }
-        if (\strlen($limit) > 18 || \strlen($remaining) > 18 || \strlen($reset) > 11) {
-            return null;
-        }
 
-        return new RateLimit((int) $limit, (int) $remaining, new \DateTimeImmutable('@'.$reset));
+        return new RateLimit($limit, $remaining, new \DateTimeImmutable('@'.$reset));
     }
 
     /**

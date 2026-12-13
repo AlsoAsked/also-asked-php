@@ -136,7 +136,7 @@ final class ErrorClassificationTest extends TestCase
         self::assertSame('Slow down. Retry after 3 seconds. Request IDs: r-1.', $limited('Slow down.', 2.5));
         self::assertSame('Slow down. The response had no Retry-After; wait before retrying. Request IDs: r-1.', $limited('Slow down.', null));
         self::assertStringEndsWith('Retry after 3 seconds. Request IDs: r-1.', $limited(null, 2.5, '{"status":429}'));
-        self::assertStringContainsString('Check that the base URL includes the API version', Messages::forResponse(UnknownEndpointException::class, 'No such endpoint.', new Response(404, [], ''), null, $identity));
+        self::assertSame('No such endpoint. Request IDs: r-1.', Messages::forResponse(UnknownEndpointException::class, 'No such endpoint.', new Response(404, [], ''), null, $identity));
     }
 
     public function testTheMessagesOfTheSdksOwnErrors(): void
@@ -249,5 +249,21 @@ final class ErrorClassificationTest extends TestCase
         self::assertNull((new Response(200, [['Retry-After', 'Mon, 01 Dec 2026 12:00:30 GMT']], ''))->retryAfter(1_796_126_400.0));
         self::assertNull((new Response(200, [['Retry-After', 'Tue, 31 Feb 2026 12:00:30 GMT']], ''))->retryAfter(1_796_126_400.0));
         self::assertNull((new Response(200, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT']], ''))->meta()->credits);
+    }
+
+    public function testNumbersBeyondWhatEveryLanguageHoldsCountAsMissingHeaders(): void
+    {
+        $rate = static fn (string $limit, string $reset): Response => new Response(200, [['X-RateLimit-Limit', $limit], ['X-RateLimit-Remaining', '9'], ['X-RateLimit-Reset', $reset]], '');
+        $credits = static fn (string $value): ?int => (new Response(200, [['X-AlsoAsked-Credits', $value]], ''))->meta()->credits;
+
+        self::assertSame(9_007_199_254_740_991, $rate('9007199254740991', '1')->meta()->rateLimit?->limit);
+        self::assertNull($rate('9007199254740992', '1')->meta()->rateLimit);
+        self::assertSame(253_402_300_799, $rate('1', '253402300799')->meta()->rateLimit?->resetAt->getTimestamp());
+        self::assertNull($rate('1', '253402300800')->meta()->rateLimit);
+        self::assertNull($rate('1', \str_repeat('9', 20))->meta()->rateLimit);
+        self::assertSame(1, $rate('0000000000000000000001', '1')->meta()->rateLimit?->limit);
+        self::assertSame(9_007_199_254_740_991, $credits('9007199254740991'));
+        self::assertNull($credits('9007199254740992'));
+        self::assertNull($credits('-1'));
     }
 }

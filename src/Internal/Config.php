@@ -89,7 +89,7 @@ final readonly class Config
     }
 
     /**
-     * Refuse an API key that is empty or has whitespace or control characters.
+     * Refuse an API key that is empty or isn't printable ASCII without spaces, as a header can only carry that.
      *
      * @throws ConfigurationException
      */
@@ -100,8 +100,8 @@ final readonly class Config
         if ($apiKey === '') {
             throw new ConfigurationException('The API key is empty.');
         }
-        if (\preg_match('/[\s\p{Cc}]/u', $apiKey) === 1 || \preg_match('/[\x00-\x20\x7F]/', $apiKey) === 1) {
-            throw new ConfigurationException('The API key contains whitespace or control characters.');
+        if (\preg_match('/[^\x21-\x7E]/', $apiKey) === 1) {
+            throw new ConfigurationException('The API key must be printable ASCII without spaces.');
         }
     }
 
@@ -124,8 +124,8 @@ final readonly class Config
         if (!\is_finite($maxRetryWait) || $maxRetryWait < 0) {
             throw new ConfigurationException('maxRetryWait must be a finite number of seconds, at least zero.');
         }
-        if ($userAgentSuffix !== null && \preg_match('/[\x00-\x1F\x7F]/', $userAgentSuffix) === 1) {
-            throw new ConfigurationException('userAgentSuffix must be text without control characters.');
+        if ($userAgentSuffix !== null && \preg_match('/[^\x20-\x7E]/', $userAgentSuffix) === 1) {
+            throw new ConfigurationException('userAgentSuffix must be printable ASCII.');
         }
     }
 
