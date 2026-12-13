@@ -24,6 +24,11 @@ All notable changes to this package are documented in this file. The format is b
   response, so a field it lacks stays `null` even when an earlier response had it.
 - A `SearchWaitTimeoutException` raised during a poll now carries that poll's metadata: none when no attempt of the poll
   got a response, instead of the previous poll's, whose request ID wasn't among the exception's `requestIds`.
+- A poll that fails after a `POST` that was retried now raises its own error with the search ID, as the contract says,
+  not a `SearchOutcomeUnknownException` that invites a resend of a search that exists. A poll's `429` no longer
+  lengthens the backoff of a later `5xx`, and the `GET` that confirms a `deleteSearch()` retried through `404` follows
+  the `GET` retry policy with its own `maxRetries`. A `deadline` given as a point in time keeps its fraction of a
+  second at the size of a Unix time.
 
 ## [2.0.1] - 2026-12-12
 

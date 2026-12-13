@@ -97,7 +97,7 @@ final class Policy
         if (!$call->waitsOutRateLimit() && $retryAfter !== null && $retryAfter > $call->limits()->maxRetryWait) {
             return Action::raise();
         }
-        $delay = $retryAfter !== null ? $retryAfter + $draw() : self::backoff($tries->retry, $draw());
+        $delay = $retryAfter !== null ? $retryAfter + $draw() : self::backoff($tries->rateLimit, $draw());
 
         return Action::retryRateLimited($delay);
     }

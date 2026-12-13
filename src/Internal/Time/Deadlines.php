@@ -26,7 +26,9 @@ final readonly class Deadlines
             return null;
         }
         if ($deadline instanceof \DateTimeInterface) {
-            return \max(0.0, (float) $deadline->format('U.u') - $this->clock->now());
+            $micros = (int) $deadline->format('u');
+
+            return \max(0.0, $deadline->getTimestamp() - $this->clock->now() + $micros / 1_000_000);
         }
         if (!\is_finite($deadline) || $deadline < 0) {
             throw new InvalidArgumentException(

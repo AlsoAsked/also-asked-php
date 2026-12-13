@@ -103,15 +103,15 @@ final class AttemptLog
     }
 
     /**
-     * The numbers the next retry and the next conflict wait would have.
+     * The numbers the next retry, the next conflict wait and the next 429 wait would have.
      */
     public function tries(): Tries
     {
-        return new Tries($this->retries + $this->rateLimitWaits + 1, $this->conflicts + 1);
+        return new Tries($this->retries + 1, $this->conflicts + 1, $this->retries + $this->rateLimitWaits + 1);
     }
 
     /**
-     * Note a 429 that a poll waits out, which spends no retry but makes the next backoff longer.
+     * Note a 429 that a poll waits out, which spends no retry but lengthens the next 429's wait.
      */
     public function countRateLimitWait(): void
     {

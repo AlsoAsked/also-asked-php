@@ -26,7 +26,7 @@ final readonly class DeleteCall extends BaseCall
     #[\Override]
     public function confirmation(float $timeout): Call
     {
-        $limits = Limits::forConfirmation($timeout, $this->limits()->maxRetryWait);
+        $limits = Limits::forConfirmation($timeout, $this->limits()->maxRetries, $this->limits()->maxRetryWait);
 
         return new GetCall("/search/{$this->searchId}", "/search/{$this->searchId}", $limits, $this->bounds());
     }

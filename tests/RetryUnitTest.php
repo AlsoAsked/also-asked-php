@@ -67,7 +67,7 @@ final class RetryUnitTest extends TestCase
         $delete = new DeleteCall('s-1', $limits, $bounds);
         self::assertSame('DELETE', $delete->method());
         $confirmation = $delete->confirmation(5.0);
-        self::assertSame(['GET', '/search/s-1', 5.0, 0], [$confirmation->method(), $confirmation->target(), $confirmation->limits()->requestTimeout, $confirmation->limits()->maxRetries]);
+        self::assertSame(['GET', '/search/s-1', 5.0, $limits->maxRetries], [$confirmation->method(), $confirmation->target(), $confirmation->limits()->requestTimeout, $confirmation->limits()->maxRetries]);
         self::assertSame($bounds, $confirmation->bounds());
 
         $poll = new SearchPoll('s-1', $limits, $bounds, $this->context('k'));
@@ -113,7 +113,7 @@ final class RetryUnitTest extends TestCase
         $post = new SearchPost($limits, $bounds, ['terms' => ['a']], $this->context('k'), null);
         $poll = new SearchPoll('s-1', $limits, $bounds, $this->context('k'));
         $draw = static fn (): float => 0.5;
-        $classify = static fn (Call $call, int $status, string $body = '', ?float $retryAfter = null): Action => Policy::classify(new Response($status, [], $body), $call, new Tries(2, 3), $retryAfter, $draw);
+        $classify = static fn (Call $call, int $status, string $body = '', ?float $retryAfter = null): Action => Policy::classify(new Response($status, [], $body), $call, new Tries(2, 3, 2), $retryAfter, $draw);
 
         self::assertSame(ActionKind::Done, $classify($get, 204)->kind);
         self::assertSame(ActionKind::Raise, $classify($get, 302)->kind);

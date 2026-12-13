@@ -112,10 +112,11 @@ final class SearchState implements SearchLedger
     }
 
     /**
-     * Keep the search that a POST answered with, and whether the API replayed it.
+     * Keep the search that a POST answered with, which exists, so no later failure leaves its outcome unknown.
      */
     public function started(Search $search, bool $replayed): void
     {
+        $this->ambiguous = false;
         $this->lastSearch = $search;
         $this->lastMeta = $search->meta ?? $this->lastMeta;
         $this->replayed = $replayed;

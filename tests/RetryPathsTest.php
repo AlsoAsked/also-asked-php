@@ -316,6 +316,85 @@ final class RetryPathsTest extends TestCase
         self::assertSame(2, $draws);
     }
 
+    public function testAPollThatFailsAfterARetriedPostRaisesItsOwnError(): void
+    {
+        $posts = 0;
+        $client = $this->client(static function (Request $request) use (&$posts): Reply {
+            if ($request->method === 'POST') {
+                if (++$posts === 1) {
+                    throw new TransportFailure('reset');
+                }
+
+                return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s-1","status":"running","queries":[]}');
+            }
+
+            return self::reply(404, [['Content-Type', 'application/json']], '{"status":"not_found"}');
+        });
+
+        try {
+            $client->performSearch('one');
+            self::fail('A 404 poll is an error');
+        } catch (SearchOutcomeUnknownException) {
+            self::fail('The search was created, so its outcome is known');
+        } catch (ApiException $error) {
+            self::assertSame(404, $error->statusCode);
+        }
+    }
+
+    public function testAPollsRateLimitDoesNotAdvanceTheBackoffOfALater500(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $times = [];
+        $client = $this->client(static function (Request $request) use ($clock, &$times): Reply {
+            $times[] = $clock->monotonic();
+            $step = \count($times);
+            $json = [['Content-Type', 'application/json']];
+            if ($request->method === 'POST') {
+                return self::reply(200, $json, '{"id":"s-1","status":"running","queries":[]}');
+            }
+            if ($step === 2) {
+                return self::reply(429, [...$json, ['Retry-After', '0']], '{"status":"rate_limit_exceeded"}');
+            }
+            if ($step === 3) {
+                return self::reply(500, $json, '{"status":"internal_server"}');
+            }
+
+            return self::reply(200, $json, '{"id":"s-1","status":"success","queries":[]}');
+        }, clock: $clock);
+
+        $client->performSearch('one');
+
+        $gap = \array_map(static fn (float $later, float $earlier): float => $later - $earlier, \array_slice($times, 3, 1), \array_slice($times, 2, 1));
+
+        self::assertSame([0.5], \array_map(static fn (float $seconds): float => \round($seconds, 2), $gap));
+    }
+
+    public function testTheGetThatConfirmsADeleteFollowsTheGetRetryPolicy(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $calls = [];
+        $client = $this->client(static function (Request $request) use (&$calls): Reply {
+            $calls[] = $request->method;
+            $json = [['Content-Type', 'application/json']];
+            if ($request->method === 'DELETE') {
+                if (\count($calls) === 1) {
+                    throw new TransportFailure('reset');
+                }
+
+                return self::reply(404, $json, '{"status":"not_found"}');
+            }
+            if (\count(\array_keys($calls, 'GET', true)) === 1) {
+                return self::reply(500, $json, '{"status":"internal_server"}');
+            }
+
+            return self::reply(200, $json, '{"id":"s-1","status":"success","deleted":true}');
+        }, clock: $clock);
+
+        $client->deleteSearch('s1');
+
+        self::assertSame(['DELETE', 'DELETE', 'GET', 'GET'], $calls);
+    }
+
     public function testTheErrorsKeepTheStatusOfTheResponse(): void
     {
         $validation = $this->client(static fn (): Reply => self::reply(400, [['Content-Type', 'application/json']], '{"status":"validation","message":"bad","errors":[]}'), maxRetries: 0);
@@ -433,6 +512,14 @@ final class RetryPathsTest extends TestCase
         self::assertTrue($passed, 'A point in time that has passed ends the call');
         $this->expectException(InvalidArgumentException::class);
         $client->getAccount(deadline: -1);
+    }
+
+    public function testAPointInTimeKeepsItsFractionOfASecondAtTheSizeOfAUnixTime(): void
+    {
+        $deadlines = new Deadlines(new VirtualClock(1_796_126_400.0));
+
+        self::assertSame(0.3, $deadlines->seconds(new \DateTimeImmutable('@1796126400.300000')));
+        self::assertSame(0.0, $deadlines->seconds(new \DateTimeImmutable('@1796126399')));
     }
 
     public function testADeadlineThatPassesDuringARetrySleepEndsTheCall(): void
