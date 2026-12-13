@@ -7,12 +7,9 @@ namespace AlsoAsked\Api\Tests\Conformance;
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Internal\ClientFactory;
-use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
-use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Operation\WebhookVerifier;
 use AlsoAsked\Api\Internal\Seams;
-use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\SearchOptions;
@@ -68,19 +65,47 @@ final class Runner
     private static function execute(string $id, ?string $case, bool $socket, ?MockServer $server, string $http): array
     {
         $scenario = Support::scenario($id, $case);
+        if ($socket) {
+            $inapplicable = HttpClients::inapplicable($http, $scenario);
+            if ($inapplicable !== null) {
+                return ['status' => 'not-applicable', 'reason' => "{$http}: {$inapplicable}", 'pass' => []];
+            }
+            $unmet = self::unmetRequirement($scenario, Support::caseRequires($id, $case), $http);
+            if ($unmet !== null) {
+                // A runtime condition leaves out only the pass it affects, the socket pass (contract/requires.json):
+                // the whole result of a wire-only scenario, and otherwise only this pass beside the in-process one.
+                $reason = "{$http}: {$unmet}";
+
+                return \in_array('wire-only', $scenario['tags'], true)
+                    ? ['status' => 'not-applicable', 'reason' => $reason, 'pass' => []]
+                    : ['status' => 'passed', 'pass' => [], 'notApplicable' => ['socket' => $reason]];
+            }
+        }
+        $proxyEnv = $socket ? self::setProxyEnv($scenario['client']['env'] ?? []) : [];
+
+        try {
+            return self::executeScenario($id, $case, $scenario, $server, $socket ? $http : null);
+        } finally {
+            self::restoreEnv($proxyEnv);
+        }
+    }
+
+    /**
+     * Run a scenario that applies: build its client through the public constructor, run its steps and check them.
+     *
+     * @param array<string, mixed> $scenario
+     * @param null|string $http the stack of the socket pass, or null in process
+     *
+     * @return array{status: string, pass: list<string>, reason?: string, note?: string}
+     */
+    private static function executeScenario(string $id, ?string $case, array $scenario, ?MockServer $server, ?string $http): array
+    {
+        $socket = $http !== null;
         $clockSpec = $scenario['clock'] ?? [];
         $start = Support::parseTime($clockSpec['start'] ?? '2026-12-01T12:00:00Z');
         $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start, (float) ($clockSpec['sleepOverrun'] ?? 0));
         $pass = $socket ? 'socket' : 'in-process';
         $sessionId = null;
-        $inapplicable = $socket ? HttpClients::inapplicable($http, $scenario) : null;
-        if ($inapplicable !== null) {
-            return ['status' => 'not-applicable', 'reason' => "{$http}: {$inapplicable}", 'pass' => []];
-        }
-        $unmet = $socket ? self::unmetRequirement($scenario, Support::caseRequires($id, $case), $http) : null;
-        if ($unmet !== null) {
-            return ['status' => 'not-applicable', 'reason' => "{$http}: {$unmet}", 'pass' => []];
-        }
         if ($socket) {
             \assert($server !== null);
             $scale = \in_array('wire-only', $scenario['tags'], true) ? 1.0 : 0.01;
@@ -103,30 +128,34 @@ final class Runner
         }
         $expected = $scenario['expect'];
         $constructFailures = self::unknownExpectations($expected);
+        $form = (string) ($scenario['client']['options']['httpClient'] ?? 'sdk');
+        $injected = $socket ? HttpClients::injected($http, $form) : null;
+        $built = self::construct($scenario, $injected);
         if (isset($expected['construct'])) {
-            $constructFailures = [...$constructFailures, ...self::construct($scenario, $expected['construct'])];
+            $constructFailures = [...$constructFailures, ...self::checkConstruct($scenario, $expected['construct'], $built)];
             if (($scenario['steps'] ?? []) === [] || isset($expected['construct']['error'])) {
-                return Support::result($constructFailures, $socket ? $pass : 'in-process');
+                return Support::result($constructFailures, $pass);
             }
+        }
+        if ($built instanceof \Throwable) {
+            return Support::result([...$constructFailures, 'c1: unexpected construction error '.$built::class.': '.$built->getMessage()], $pass);
         }
 
         $keys = new KeySeam($scenario['keys'] ?? null);
         $random = self::sequence($scenario['random'] ?? [0]);
-        $limit = (float) ($scenario['client']['seams']['bodyInactivityLimit']['seconds'] ?? 30.0);
+        $limit = (float) ($scenario['client']['seams']['bodyInactivityLimit']['seconds'] ?? Defaults::BODY_INACTIVITY_LIMIT);
         $seams = new Seams($clock, $random, $keys->maker(), $limit);
         $scripted = null;
-        $proxyEnv = [];
         if ($socket) {
-            $proxyEnv = self::setProxyEnv($scenario['client']['env'] ?? []);
             \assert($server !== null);
             $server->request('DELETE', '/_mock/connects');
-            $transport = HttpClients::transport($http, (string) ($scenario['client']['options']['httpClient'] ?? 'sdk'));
+            $transport = HttpClients::transport($http, $form);
         } else {
-            $baseUrl = self::baseUrl($scenario);
-            $scripted = new ScriptedTransport($scenario, $clock, \rtrim((string) \parse_url($baseUrl, PHP_URL_PATH), '/'));
-            $transport = ($scenario['client']['options']['httpClient'] ?? 'sdk') === 'marker-header' ? MarkerClients::transport($scripted) : $scripted;
+            $basePath = \rtrim((string) \parse_url(ClientFactory::config($built)->baseUrl, PHP_URL_PATH), '/');
+            $scripted = new ScriptedTransport($scenario, $clock, $basePath, $limit);
+            $transport = $form === 'marker-header' ? MarkerClients::transport($scripted) : $scripted;
         }
-        $client = self::build($scenario, $transport, $seams);
+        $client = ClientFactory::withSeams($built, $transport, $seams);
 
         $steps = [];
         $cancels = [];
@@ -152,7 +181,6 @@ final class Runner
             }
         }
         $elapsed = $clock->monotonic() - $startedAt;
-        self::restoreEnv($proxyEnv);
         $note = null;
         if ($socket && ($scenario['expect']['proxySawConnect'] ?? null) === 'record') {
             \assert($server !== null);
@@ -188,7 +216,8 @@ final class Runner
                 $failures[] = "elapsed {$elapsed} outside ".\json_encode($bounds);
             }
         }
-        if ($scripted !== null && $cancels === []) {
+        // A cancelled step excuses neither an unconsumed reply nor an unexpected request (CONTRACT.md, "Runners").
+        if ($scripted !== null) {
             if ($scripted->remaining() > 0) {
                 $failures[] = 'unconsumed exchanges: '.$scripted->remaining();
             }
@@ -206,7 +235,7 @@ final class Runner
                 \fwrite(STDERR, \json_encode($verdict, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
             }
             \array_push($failures, ...($verdict['failures'] ?? []));
-            if (($verdict['unconsumed'] ?? []) !== [] && !($cancels !== [] && \array_reduce($cancels, static fn (bool $all, array $event): bool => $all && $event['at'] <= 0, true))) {
+            if (($verdict['unconsumed'] ?? []) !== []) {
                 $failures[] = 'unconsumed '.\json_encode($verdict['unconsumed']);
             }
             $unchecked = \array_filter(
@@ -325,19 +354,15 @@ final class Runner
     }
 
     /**
-     * The first runtime condition, of the scenario's and then the case's, that this HTTP stack doesn't meet. Symfony's
-     * curl client resends a GET, HEAD, OPTIONS, TRACE or QUERY request itself, up to twice, when the connection resets
-     * before any response bytes (CurlResponse::perform), so the server sees more requests than the SDK made attempts;
-     * it doesn't resend a POST. Every other condition (a raw Retry-After text, no followed redirect from a default
-     * client) holds on every PHP stack, and a condition this runner doesn't know runs the scenario.
+     * The first runtime condition, of the scenario's and then the case's (contract/requires.json), that this HTTP stack
+     * doesn't meet.
      *
      * @param array<string, mixed> $scenario
      */
     private static function unmetRequirement(array $scenario, ?string $caseRequires, string $http): ?string
     {
-        $symfony = \in_array($http, ['symfony-curl', 'symfony-psr18'], true);
         foreach ([$scenario['requires'] ?? null, $caseRequires] as $requires) {
-            if ($symfony && \is_string($requires) && \str_contains($requires, 'resend a request') && self::resetsAnIdempotentRequest($scenario)) {
+            if (\is_string($requires) && !HttpClients::meets($http, $requires, $scenario)) {
                 return $requires;
             }
         }
@@ -346,119 +371,93 @@ final class Runner
     }
 
     /**
+     * Build the scenario's client as a caller would: through the public constructor or `fromEnv()`, with only the
+     * options the scenario states and the HTTP client it injects. The construction error, if any, is returned.
+     *
      * @param array<string, mixed> $scenario
      */
-    private static function resetsAnIdempotentRequest(array $scenario): bool
-    {
-        foreach ($scenario['exchanges'] ?? [] as $exchange) {
-            $fault = $exchange['reply']['fault'] ?? null;
-            if (\is_string($fault) && \str_starts_with($fault, 'reset') && \in_array($exchange['request']['method'] ?? '', ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'QUERY'], true)) {
-                return true;
+    private static function construct(
+        #[\SensitiveParameter]
+        array $scenario,
+        ?object $httpClient,
+    ): AlsoAskedClient|\Throwable {
+        $client = $scenario['client'] ?? [];
+        $arguments = self::constructorOptions($client['options'] ?? []);
+        if ($httpClient !== null) {
+            $arguments['httpClient'] = $httpClient;
+        }
+
+        try {
+            if (($client['construct'] ?? null) !== 'fromEnv') {
+                return new AlsoAskedClient(Support::apiKey($scenario), ...$arguments);
             }
-        }
+            $previous = [\getenv('ALSOASKED_API_KEY'), \getenv('ALSOASKED_BASE_URL')];
+            \putenv('ALSOASKED_API_KEY='.Support::apiKey($scenario));
+            $envBase = $client['env']['ALSOASKED_BASE_URL'] ?? null;
+            \putenv($envBase !== null ? 'ALSOASKED_BASE_URL='.self::replaceMock((string) $envBase) : 'ALSOASKED_BASE_URL');
 
-        return false;
+            try {
+                return AlsoAskedClient::fromEnv(...$arguments);
+            } finally {
+                \putenv($previous[0] === false ? 'ALSOASKED_API_KEY' : 'ALSOASKED_API_KEY='.$previous[0]);
+                \putenv($previous[1] === false ? 'ALSOASKED_BASE_URL' : 'ALSOASKED_BASE_URL='.$previous[1]);
+            }
+        } catch (\Throwable $error) {
+            return $error;
+        }
     }
 
     /**
-     * @param array<string, mixed> $scenario
+     * The constructor's named arguments for the options a scenario states, and no others: a duration as its seconds
+     * (a `$number` tag resolved), anything else as given.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
      */
-    private static function baseUrl(array $scenario): string
+    private static function constructorOptions(array $options): array
     {
-        $client = $scenario['client'] ?? [];
-        $envBase = ($client['env']['ALSOASKED_BASE_URL'] ?? '') === '' ? null : $client['env']['ALSOASKED_BASE_URL'];
-        $raw = (string) ($client['options']['baseUrl'] ?? $envBase ?? 'http://127.0.0.1/v1.1');
+        $arguments = [];
+        foreach ($options as $name => $value) {
+            $arguments[$name] = match ($name) {
+                'environment' => Environment::tryFrom((string) $value),
+                'baseUrl' => \is_string($value) ? self::replaceMock($value) : $value,
+                'requestTimeout', 'maxRetryWait' => self::resolveOne($value, []),
+                default => $value,
+            };
+        }
+        unset($arguments['httpClient']);
 
-        return \str_replace(
-            ['$mockBaseUrl', '$mockSessionUrl', '$closedPortBaseUrl'],
-            ['http://127.0.0.1/s/inprocess/v1.1', 'http://127.0.0.1/s/inprocess', 'http://127.0.0.1:1/v1.1'],
-            $raw,
-        );
+        return $arguments;
     }
 
     /**
-     * @param array<string, mixed> $scenario
-     */
-    private static function build(array $scenario, Transport $transport, Seams $seams): AlsoAskedClient
-    {
-        $client = $scenario['client'] ?? [];
-        $options = $client['options'] ?? [];
-        $baseUrl = self::baseUrl($scenario);
-        if (($client['construct'] ?? null) === 'fromEnv' && !isset($options['baseUrl']) && !isset($client['env']['ALSOASKED_BASE_URL'])) {
-            $baseUrl = null;
-        }
-        if (($client['options']['baseUrl'] ?? null) === null && !isset($client['env']['ALSOASKED_BASE_URL']) && ($client['construct'] ?? null) !== 'fromEnv') {
-            $baseUrl = 'http://127.0.0.1/v1.1';
-        }
-        $config = new Config(
-            Support::apiKey($scenario),
-            isset($options['environment']) ? Environment::from($options['environment']) : null,
-            $baseUrl,
-            new Tuning(
-                isset($options['requestTimeout']) ? (float) $options['requestTimeout']['seconds'] : null,
-                (int) ($options['maxRetries'] ?? 2),
-                (float) ($options['maxRetryWait']['seconds'] ?? 60.0),
-                $options['userAgentSuffix'] ?? null,
-            ),
-        );
-
-        return ClientFactory::create($config, $transport, $seams);
-    }
-
-    /**
+     * Check a construction against `expect.construct`: the error, or the client's environment, base URL and the
+     * defaults read from the client it built.
+     *
      * @param array<string, mixed> $scenario
      * @param array<string, mixed> $expected
      *
      * @return list<string>
      */
-    private static function construct(
+    private static function checkConstruct(
         #[\SensitiveParameter]
         array $scenario,
-        #[\SensitiveParameter]
         array $expected,
+        AlsoAskedClient|\Throwable $built,
     ): array {
-        $client = $scenario['client'] ?? [];
-        $options = $client['options'] ?? [];
-        $key = Support::apiKey($scenario);
-        $baseUrl = isset($options['baseUrl']) ? self::replaceMock((string) $options['baseUrl']) : null;
-        $arguments = [
-            'environment' => isset($options['environment']) ? Environment::tryFrom((string) $options['environment']) : null,
-            'baseUrl' => $baseUrl,
-            'requestTimeout' => isset($options['requestTimeout']) ? (float) $options['requestTimeout']['seconds'] : null,
-            'maxRetries' => (int) ($options['maxRetries'] ?? 2),
-            'maxRetryWait' => (float) ($options['maxRetryWait']['seconds'] ?? 60.0),
-            'userAgentSuffix' => $options['userAgentSuffix'] ?? null,
-        ];
-
-        try {
-            if (($client['construct'] ?? null) === 'fromEnv') {
-                $previous = [\getenv('ALSOASKED_API_KEY'), \getenv('ALSOASKED_BASE_URL')];
-                \putenv('ALSOASKED_API_KEY='.$key);
-                $envBase = $client['env']['ALSOASKED_BASE_URL'] ?? null;
-                \putenv($envBase !== null ? 'ALSOASKED_BASE_URL='.self::replaceMock((string) $envBase) : 'ALSOASKED_BASE_URL');
-
-                try {
-                    $built = AlsoAskedClient::fromEnv(...$arguments);
-                } finally {
-                    \putenv($previous[0] === false ? 'ALSOASKED_API_KEY' : 'ALSOASKED_API_KEY='.$previous[0]);
-                    \putenv($previous[1] === false ? 'ALSOASKED_BASE_URL' : 'ALSOASKED_BASE_URL='.$previous[1]);
-                }
-            } else {
-                $built = new AlsoAskedClient($key, ...$arguments);
-            }
-        } catch (\Throwable $error) {
-            if (!isset($expected['error'])) {
-                return ["c1: unexpected construction error {$error->getMessage()}"];
-            }
-
-            return self::checkOutcome('c1', $error, $expected, $scenario);
+        if ($built instanceof \Throwable) {
+            return isset($expected['error'])
+                ? self::checkOutcome('c1', $built, $expected, $scenario)
+                : ["c1: unexpected construction error {$built->getMessage()}"];
         }
         if (isset($expected['error'])) {
             return ['c1: error expected, construction succeeded'];
         }
-        $value = ['environment' => $built->environment()?->value, 'baseUrl' => $built->__debugInfo()['baseUrl'], 'defaults' => Defaults::dump()];
+        $config = ClientFactory::config($built);
+        $value = ['environment' => $built->environment()?->value, 'baseUrl' => $config->baseUrl, 'defaults' => $config->defaults()];
         $failures = Normaliser::missing($value, $expected['value'], 'c1');
-        if (($expected['secretsAbsent'] ?? false) && $key !== '') {
+        if (($expected['secretsAbsent'] ?? false) && Support::apiKey($scenario) !== '') {
             $leak = Forms::leak($built, self::secrets($scenario));
             if ($leak !== null) {
                 $failures[] = "c1: secretsAbsent: a secret appears in the client's {$leak}";
@@ -535,7 +534,10 @@ final class Runner
         }
 
         try {
-            return self::dispatch($client, $call['call'], self::pointInTime(self::resolve($call['args'] ?? [], $steps), $clock));
+            $args = self::resolve($call['args'] ?? [], $steps);
+
+            // iterateSearches' deadline bounds each page, so it stays a number of seconds (CONTRACT.md, section 2.8).
+            return self::dispatch($client, $call['call'], $call['call'] === 'helper.iterateSearches' ? $args : self::pointInTime($args, $clock));
         } catch (Cancelled $cancelled) {
             return $cancelled;
         } catch (\Throwable $error) {
@@ -593,6 +595,8 @@ final class Runner
             'helper.newIdempotencyKey' => $client->newIdempotencyKey(),
             'helper.verifyWebhook' => self::verifyVector(Support::vector($args['vector'])),
             'helper.signWebhookForTesting' => self::signVector(Support::vector($args['vector'])),
+            'helper.sampleWebhookBody' => ['sha256' => \hash('sha256', WebhookSigner::sampleBody())],
+            'method.close' => $client->close(),
             default => throw new \LogicException("unknown call {$call}"),
         };
     }
@@ -686,7 +690,7 @@ final class Runner
             return ['NaN' => NAN, 'Infinity' => INF, '-Infinity' => -INF][$item['$number']];
         }
         if (\array_key_exists('seconds', $item) && \count($item) === 1) {
-            return $item['seconds'];
+            return self::resolveOne($item['seconds'], $steps);
         }
 
         return self::resolve($item, $steps);
@@ -711,7 +715,7 @@ final class Runner
                 $failures[] = "{$stepId}: error {$error['class']} != {$want['class']}";
             }
             foreach ($want as $key => $value) {
-                if (\in_array($key, ['class', 'messageContains', 'messageNotContains', 'present', 'absent', 'fields', 'secretsAbsent'], true)) {
+                if (\in_array($key, ['class', 'messageContains', 'messageNotContains', 'present', 'absent', 'fields', 'secretsAbsent', ...ErrorForms::KEYS], true)) {
                     continue;
                 }
                 if ($key === 'bodyExcerptLength') {
@@ -767,6 +771,9 @@ final class Runner
                 if (!Normaliser::match($error[$name] ?? null, $value)) {
                     $failures[] = "{$stepId}: fields {$name} mismatch";
                 }
+            }
+            foreach (ErrorForms::check($actual, $want) as $failure) {
+                $failures[] = "{$stepId}: {$failure}";
             }
 
             return $failures;

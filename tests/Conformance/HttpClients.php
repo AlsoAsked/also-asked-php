@@ -102,27 +102,60 @@ final class HttpClients
     }
 
     /**
-     * Why a stack can't meet what a scenario asks of its client, or null when it can. A PSR-18 client owns its
-     * timeouts, so the SDK can't hold it to the scenario's request timeout, and it only takes the scenarios that
-     * inject a client. An injected Guzzle 7 client has no header-phase limit except `deadline` (the README says so).
+     * Why a stack takes no part in a scenario, or null when it does: a PSR-18 client owns its timeouts, so the SDK
+     * can't hold it to the scenario's request timeout, and the stack only takes the scenarios that inject a client.
+     * This is the runner's choice of stacks, not a runtime condition of the contract; the results check runs only the
+     * Guzzle curl stack, which takes every scenario.
      *
      * @param array<string, mixed> $scenario
      */
     public static function inapplicable(string $name, array $scenario): ?string
     {
-        if (\str_starts_with((string) $scenario['id'], 'controls/')) {
+        if ($name !== 'symfony-psr18' || \str_starts_with((string) $scenario['id'], 'controls/')) {
             return null;
         }
         $form = $scenario['client']['options']['httpClient'] ?? 'sdk';
-        $timeouts = $scenario['id'] === 'wire/injected-client-timeouts';
-        if ($name === 'symfony-psr18') {
-            return $form === 'sdk' || $timeouts ? 'a PSR-18 client owns its timeouts, and the stack only takes the scenarios that inject a client' : null;
-        }
-        if (\str_starts_with($name, 'guzzle') && $timeouts && (int) \constant(GuzzleClient::class.'::MAJOR_VERSION') < 8) {
-            return 'an injected Guzzle 7 client has no limit on the wait for the headers except the deadline';
+
+        return $form === 'sdk' || $scenario['id'] === 'wire/injected-client-timeouts'
+            ? 'a PSR-18 client owns its timeouts, and the stack only takes the scenarios that inject a client'
+            : null;
+    }
+
+    /**
+     * Whether a stack meets a runtime condition of contract/requires.json for a scenario. Symfony's curl client
+     * resends a GET, HEAD, OPTIONS, TRACE or QUERY request itself, up to twice, when the connection resets before any
+     * response bytes (CurlResponse::perform), so the server sees more requests than the SDK made attempts; it doesn't
+     * resend a POST. An injected Guzzle 7 client has no header-phase bound except the deadline (CONTRACT.md, "PHP
+     * timeout options per client"). Every other condition holds on every PHP stack, and a condition this runner
+     * doesn't know holds, so the scenario runs.
+     *
+     * @param array<string, mixed> $scenario
+     */
+    public static function meets(string $name, string $requires, array $scenario): bool
+    {
+        return match ($requires) {
+            "the HTTP stack doesn't resend a request after a connection reset" => !\in_array($name, ['symfony-curl', 'symfony-psr18'], true)
+                || !self::resetsAnIdempotentRequest($scenario),
+            "the SDK can bound an injected client's time to headers per request" => !\str_starts_with($name, 'guzzle')
+                || ($scenario['client']['options']['httpClient'] ?? 'sdk') === 'sdk'
+                || (int) \constant(GuzzleClient::class.'::MAJOR_VERSION') >= 8,
+            default => true,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $scenario
+     */
+    private static function resetsAnIdempotentRequest(array $scenario): bool
+    {
+        foreach ($scenario['exchanges'] ?? [] as $exchange) {
+            $fault = $exchange['reply']['fault'] ?? null;
+            if (\is_string($fault) && \str_starts_with($fault, 'reset') && \in_array($exchange['request']['method'] ?? '', ['GET', 'HEAD', 'OPTIONS', 'TRACE', 'QUERY'], true)) {
+                return true;
+            }
         }
 
-        return null;
+        return false;
     }
 
     /**

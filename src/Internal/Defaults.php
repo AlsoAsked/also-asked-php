@@ -37,39 +37,4 @@ final class Defaults
     public const ITERATE_SEARCHES_COUNT = 100;
 
     private function __construct() {}
-
-    /**
-     * The values the conformance construction check compares with defaults.json.
-     *
-     * @return array<string, mixed>
-     */
-    public static function dump(): array
-    {
-        return [
-            'requestTimeout' => [
-                'synchronousPerformSearchPost' => self::REQUEST_TIMEOUT_SYNC_POST,
-                'other' => self::REQUEST_TIMEOUT_OTHER,
-            ],
-            'maxRetries' => self::MAX_RETRIES,
-            'maxRetryWait' => self::MAX_RETRY_WAIT,
-            'waitTimeout' => self::WAIT_TIMEOUT,
-            'backoffBase' => self::BACKOFF_BASE,
-            'backoffCap' => self::BACKOFF_CAP,
-            'retryAfterJitter' => [0, 1],
-            'conflictMinimumWait' => self::CONFLICT_MINIMUM_WAIT,
-            'conflictIntervalCap' => self::CONFLICT_INTERVAL_CAP,
-            'startSearchConflictBudget' => self::START_SEARCH_CONFLICT_BUDGET,
-            'bodyInactivityLimit' => self::BODY_INACTIVITY_LIMIT,
-            'serverSynchronousWait' => self::SERVER_SYNCHRONOUS_WAIT,
-            'asyncFirstMargin' => self::ASYNC_FIRST_MARGIN,
-            'pollGaps' => self::POLL_GAPS,
-            'pollInterval' => self::POLL_INTERVAL,
-            'bodyExcerptLength' => self::BODY_EXCERPT_LENGTH,
-            'webhookMaxBodyBytes' => self::WEBHOOK_MAX_BODY_BYTES,
-            'webhookTolerance' => self::WEBHOOK_TOLERANCE,
-            'idempotencyKeyRetention' => self::IDEMPOTENCY_KEY_RETENTION,
-            'idempotencyKeyClaimTimeout' => self::IDEMPOTENCY_KEY_CLAIM_TIMEOUT,
-            'iterateSearchesCount' => self::ITERATE_SEARCHES_COUNT,
-        ];
-    }
 }

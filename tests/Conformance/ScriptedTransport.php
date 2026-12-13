@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
+use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Http\BodyFailure;
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
@@ -40,8 +42,12 @@ final class ScriptedTransport implements Transport
     /**
      * @param array<string, mixed> $scenario
      */
-    public function __construct(private readonly array $scenario, private readonly VirtualClock $clock, private readonly string $basePath)
-    {
+    public function __construct(
+        private readonly array $scenario,
+        private readonly VirtualClock $clock,
+        private readonly string $basePath,
+        private readonly float $inactivityLimit = Defaults::BODY_INACTIVITY_LIMIT,
+    ) {
         $this->exchanges = $scenario['exchanges'] ?? [];
         foreach ($this->exchanges as $position => $exchange) {
             if (isset($exchange['lane'])) {
@@ -118,6 +124,10 @@ final class ScriptedTransport implements Transport
         }
         foreach ($expected['headers']['required'] ?? [] as $name => $value) {
             $actual = $headers[\strtolower($name)] ?? null;
+            $count = \count(\array_filter(\array_keys($request->headers), static fn (string $header): bool => \strcasecmp($header, $name) === 0));
+            if ($count > 1) {
+                $problems[] = "required header {$name} is sent {$count} times";
+            }
             if ($name === 'X-Api-Key') {
                 $value = Support::apiKey($this->scenario);
             }
@@ -223,7 +233,30 @@ final class ScriptedTransport implements Transport
             $headers[] = ['Content-Encoding', $encoding['contentEncoding']];
         }
 
+        $gap = (float) ($reply['bodyGap'] ?? 0);
+        if ($gap > 0 && \strlen($body) > 1) {
+            $half = \intdiv(\strlen($body), 2);
+
+            return new Reply($status, $headers, new ScriptedBody([\substr($body, 0, $half), \substr($body, $half)], null, $this->pause($gap)));
+        }
+
         return new Reply($status, $headers, new ScriptedBody([$body]));
+    }
+
+    /**
+     * The mid-body pause of `bodyGap` on the virtual clock, where a cancellation can fall: a pause past the body
+     * inactivity limit ends at the limit, and the read fails as timed out.
+     *
+     * @return \Closure(): void
+     */
+    private function pause(float $gap): \Closure
+    {
+        return function () use ($gap): void {
+            $this->clock->sleep(\min($gap, $this->inactivityLimit));
+            if ($gap > $this->inactivityLimit) {
+                throw new BodyFailure("No body bytes arrived for {$this->inactivityLimit} seconds", true);
+            }
+        };
     }
 
     private function consumed(): int

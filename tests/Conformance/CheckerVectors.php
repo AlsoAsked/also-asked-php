@@ -10,26 +10,16 @@ namespace AlsoAsked\Api\Tests\Conformance;
  */
 final class CheckerVectors
 {
-    /** The keys no scenario can state in this corpus, so the runner has no matcher for them. */
-    public const UNREACHABLE = ['hasCause', 'serialisedKeeps', 'serialisedDrops', 'searchInputsOmit'];
-
     private function __construct() {}
 
     /**
-     * The ids of the vectors the runner has a matcher for.
+     * The ids of the vectors, every one of which a matcher of the runner judges.
      *
      * @return list<string>
      */
     public static function ids(): array
     {
-        $ids = [];
-        foreach (self::vectors() as $vector) {
-            if (!\in_array($vector['key'], self::UNREACHABLE, true)) {
-                $ids[] = $vector['id'];
-            }
-        }
-
-        return $ids;
+        return \array_map(static fn (array $vector): string => (string) $vector['id'], self::vectors());
     }
 
     /**
@@ -46,14 +36,6 @@ final class CheckerVectors
         }
 
         throw new \InvalidArgumentException("No checker vector {$id}");
-    }
-
-    /**
-     * Whether the scenario schema names a key that the runner has no matcher for.
-     */
-    public static function schemaNames(string $key): bool
-    {
-        return \str_contains((string) \file_get_contents(Support::root().'/scenarios/schema/scenario.schema.json'), "\"{$key}\"");
     }
 
     /**
@@ -85,6 +67,10 @@ final class CheckerVectors
                 'replayed' => Normaliser::match($actual['meta']['replayed'] ?? null, $wanted) ? [] : ['meta.replayed mismatch'],
                 'requestIds' => Normaliser::match($actual['requestIds'] ?? null, $wanted) ? [] : ['requestIds differ'],
                 'match' => Normaliser::missing($actual['value'] ?? null, $wanted, 'match'),
+                'hasCause' => ErrorForms::hasCause((bool) $wanted, $actual['cause'] ?? null),
+                'serialisedKeeps' => ErrorForms::keeps($wanted, $actual['serialised'] ?? []),
+                'serialisedDrops' => ErrorForms::drops($wanted, $actual['serialised'] ?? []),
+                'searchInputsOmit' => ErrorForms::omits($wanted, $actual['searchInputs'] ?? []),
                 default => self::unknownProblems($expect),
             }];
         }

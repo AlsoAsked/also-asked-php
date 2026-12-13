@@ -192,6 +192,8 @@ function deliver(string $mock, string $url, string $kind): array
         if (!is_array($decoded) || keyBytes($decoded) <= LARAVEL_MAX_KEY_BYTES) {
             throw new RuntimeException("the many-keys body doesn't reach Laravel's limit on key bytes");
         }
+        // The mock server signs and sends a body given as base64 for a valid delivery.
+        $spec['kind'] = 'valid';
         $spec['base64'] = base64_encode($body);
     }
     $context = stream_context_create(['http' => [

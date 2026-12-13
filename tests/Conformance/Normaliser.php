@@ -27,9 +27,10 @@ final class Normaliser
     {
         $utc = \DateTimeImmutable::createFromInterface($moment)->setTimezone(new \DateTimeZone('UTC'));
         $text = $utc->format('Y-m-d\TH:i:s');
-        $micro = (int) $utc->format('u');
-        if ($micro !== 0) {
-            $text .= '.'.\rtrim(\sprintf('%06d', $micro), '0');
+        // Times compare to the millisecond, without trailing zeros (CONTRACT.md, "Runners").
+        $milli = \intdiv((int) $utc->format('u'), 1000);
+        if ($milli !== 0) {
+            $text .= '.'.\rtrim(\sprintf('%03d', $milli), '0');
         }
 
         return $text.'Z';

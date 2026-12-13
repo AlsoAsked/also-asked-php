@@ -42,13 +42,6 @@ final class CheckerVectorsTest extends TestCase
         }
     }
 
-    public function testNoScenarioStatesAKeyThatHasNoMatcher(): void
-    {
-        foreach (CheckerVectors::UNREACHABLE as $key) {
-            self::assertFalse(CheckerVectors::schemaNames($key), "The scenario schema now has {$key}: give the runner a matcher");
-        }
-    }
-
     public function testAnAbsentExpectationMatchesAMissingOrNullKeyAtEveryLevel(): void
     {
         self::assertTrue(Normaliser::match(['terms' => ['a']], ['terms' => ['a'], 'language' => '$absent']));

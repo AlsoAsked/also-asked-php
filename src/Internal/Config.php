@@ -89,6 +89,43 @@ final readonly class Config
     }
 
     /**
+     * The resolved options of the client and the limits every client shares, as defaults.json names them.
+     *
+     * The conformance runner's construction check compares them with the contract's defaults.
+     *
+     * @return array<string, mixed>
+     */
+    public function defaults(): array
+    {
+        return [
+            'requestTimeout' => [
+                'synchronousPerformSearchPost' => $this->requestTimeout ?? Defaults::REQUEST_TIMEOUT_SYNC_POST,
+                'other' => $this->requestTimeout ?? Defaults::REQUEST_TIMEOUT_OTHER,
+            ],
+            'maxRetries' => $this->maxRetries,
+            'maxRetryWait' => $this->maxRetryWait,
+            'waitTimeout' => Defaults::WAIT_TIMEOUT,
+            'backoffBase' => Defaults::BACKOFF_BASE,
+            'backoffCap' => Defaults::BACKOFF_CAP,
+            'retryAfterJitter' => [0, 1],
+            'conflictMinimumWait' => Defaults::CONFLICT_MINIMUM_WAIT,
+            'conflictIntervalCap' => Defaults::CONFLICT_INTERVAL_CAP,
+            'startSearchConflictBudget' => Defaults::START_SEARCH_CONFLICT_BUDGET,
+            'bodyInactivityLimit' => Defaults::BODY_INACTIVITY_LIMIT,
+            'serverSynchronousWait' => Defaults::SERVER_SYNCHRONOUS_WAIT,
+            'asyncFirstMargin' => Defaults::ASYNC_FIRST_MARGIN,
+            'pollGaps' => Defaults::POLL_GAPS,
+            'pollInterval' => Defaults::POLL_INTERVAL,
+            'bodyExcerptLength' => Defaults::BODY_EXCERPT_LENGTH,
+            'webhookMaxBodyBytes' => Defaults::WEBHOOK_MAX_BODY_BYTES,
+            'webhookTolerance' => Defaults::WEBHOOK_TOLERANCE,
+            'idempotencyKeyRetention' => Defaults::IDEMPOTENCY_KEY_RETENTION,
+            'idempotencyKeyClaimTimeout' => Defaults::IDEMPOTENCY_KEY_CLAIM_TIMEOUT,
+            'iterateSearchesCount' => Defaults::ITERATE_SEARCHES_COUNT,
+        ];
+    }
+
+    /**
      * Refuse an API key that is empty or isn't printable ASCII without spaces, as a header can only carry that.
      *
      * @throws ConfigurationException

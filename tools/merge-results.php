@@ -5,7 +5,8 @@ declare(strict_types=1);
 /*
  * Merge the in-process and socket results documents of tests/run-conformance.php into one, combining the pass names.
  *
- * A scenario whose runs end differently is a failure: no pass hides behind another pass's skip or not-applicable.
+ * A scenario whose runs end differently is a failure: no pass hides behind another pass's skip or not-applicable. A
+ * pass that a runtime condition left out stays named under `notApplicable`, beside the passes that ran.
  *
  *     php tools/merge-results.php build/results-in-process.json build/results-socket.json build/results.json
  */
@@ -75,6 +76,13 @@ foreach (\resultsOf(\readDocument($arguments[2])) as $key => $result) {
     $passes = \array_values(\array_unique([...\passesOf($existing), ...\passesOf($result)]));
     \sort($passes);
     $existing['pass'] = $passes;
+    $leftOut = [
+        ...(\is_array($existing['notApplicable'] ?? null) ? $existing['notApplicable'] : []),
+        ...(\is_array($result['notApplicable'] ?? null) ? $result['notApplicable'] : []),
+    ];
+    if ($leftOut !== []) {
+        $existing['notApplicable'] = $leftOut;
+    }
     $merged[$key] = $existing;
 }
 $document['results'] = $merged;

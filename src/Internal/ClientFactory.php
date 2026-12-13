@@ -59,6 +59,28 @@ final class ClientFactory
     }
 
     /**
+     * The same client as one the public constructor built, over `$transport` and `$seams`.
+     *
+     * It is the seam through which the conformance runner attaches its transport, clock, randomness and keys to a
+     * client it constructed as a caller would.
+     */
+    public static function withSeams(AlsoAskedClient $client, Transport $transport, Seams $seams): AlsoAskedClient
+    {
+        return self::create(self::config($client), $transport, $seams);
+    }
+
+    /**
+     * The resolved configuration of a client, which the conformance runner reads its defaults from.
+     */
+    public static function config(AlsoAskedClient $client): Config
+    {
+        $engine = (new \ReflectionProperty(AlsoAskedClient::class, 'engine'))->getValue($client);
+        \assert($engine instanceof Engine);
+
+        return $engine->config;
+    }
+
+    /**
      * A client over `$transport` and `$seams`, with no HTTP client chosen from the installed packages.
      *
      * The public constructor takes neither a transport nor seams on purpose, so that no caller can swap them. The
