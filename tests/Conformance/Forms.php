@@ -19,9 +19,7 @@ final class Forms
     public static function of(object $value): array
     {
         $forms = [];
-        for ($link = $value; $link instanceof \Throwable; $link = $link->getPrevious()) {
-            self::dropHarnessFrames($link);
-        }
+        self::trimThrowables($value, new \SplObjectStorage());
         for ($item = $value; $item !== null; $item = $item instanceof \Throwable ? $item->getPrevious() : null) {
             $class = $item::class;
             if ($item instanceof \Throwable) {
@@ -59,10 +57,23 @@ final class Forms
      */
     public static function leak(object $value, array $secrets): ?string
     {
-        foreach (self::of($value) as $name => $text) {
-            foreach ($secrets as $secret) {
+        return self::leakIn(self::of($value), $secrets);
+    }
+
+    /**
+     * The name of the first text that holds one of the secrets as given or trimmed of whitespace, or null: a key
+     * without its trailing newline is a leak too.
+     *
+     * @param array<array-key, string> $texts
+     * @param list<string> $secrets
+     */
+    public static function leakIn(array $texts, array $secrets): ?string
+    {
+        $forms = \array_unique([...$secrets, ...\array_map(\trim(...), $secrets)]);
+        foreach ($texts as $name => $text) {
+            foreach ($forms as $secret) {
                 if ($secret !== '' && \str_contains($text, $secret)) {
-                    return $name;
+                    return (string) $name;
                 }
             }
         }
@@ -71,16 +82,68 @@ final class Forms
     }
 
     /**
-     * Cuts the trace at the Fiber the runner started: the frames below belong to the test runner, whose arguments
-     * (PHPUnit's objects) would make every debug form megabytes long and hold nothing of the SDK's.
+     * The name of the first string or debug form that shows the text, or null.
+     *
+     * @param array<string, string> $forms
+     */
+    public static function showing(array $forms, string $text): ?string
+    {
+        foreach ($forms as $form => $shown) {
+            if (\preg_match('/ (string|print_r|var_dump)$/', $form) === 1 && \str_contains($shown, $text)) {
+                return $form;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Cuts the trace of every exception reachable from the value, the previous chain and the ones that the SDK's
+     * objects hold (a transport failure kept in an attempt), as each was thrown under the test runner too.
+     *
+     * @param \SplObjectStorage<object, null> $seen
+     */
+    private static function trimThrowables(mixed $value, \SplObjectStorage $seen): void
+    {
+        if (\is_array($value)) {
+            foreach ($value as $item) {
+                self::trimThrowables($item, $seen);
+            }
+
+            return;
+        }
+        if (!\is_object($value) || isset($seen[$value])) {
+            return;
+        }
+        $seen[$value] = null;
+        if ($value instanceof \Throwable) {
+            self::dropHarnessFrames($value);
+        }
+        foreach ((array) $value as $item) {
+            self::trimThrowables($item, $seen);
+        }
+    }
+
+    /**
+     * Cuts the trace at the Fiber the runner started, or else where PHPUnit's frames begin: the frames below belong to
+     * the test runner, whose arguments (PHPUnit's objects, with every result so far) would make every debug form
+     * megabytes long and hold nothing of the SDK's. The arguments of the harness's own frames (the runner and its
+     * scripted transport, which hold whole scenarios) go too; the SDK's frames keep theirs, the request the transport
+     * was given among them.
      */
     private static function dropHarnessFrames(\Throwable $error): void
     {
         $trace = $error->getTrace();
         foreach ($trace as $index => $frame) {
-            if (($frame['class'] ?? null) === \Fiber::class && $frame['function'] === 'start') {
+            $class = (string) ($frame['class'] ?? '');
+            $fiber = $class === \Fiber::class && $frame['function'] === 'start';
+            if ($fiber || \str_starts_with($class, 'PHPUnit\\')) {
+                $kept = \array_map(
+                    static fn (array $item): array => \str_starts_with((string) ($item['class'] ?? ''), 'AlsoAsked\Api\Tests\\') ? \array_diff_key($item, ['args' => true]) : $item,
+                    \array_slice($trace, 0, $fiber ? $index + 1 : $index),
+                );
                 $property = new \ReflectionProperty($error instanceof \Exception ? \Exception::class : \Error::class, 'trace');
-                $property->setValue($error, \array_slice($trace, 0, $index + 1));
+                $property->setValue($error, $kept);
 
                 return;
             }

@@ -192,7 +192,14 @@ final class Normaliser
                 return true;
             }
             foreach ($expected as $key => $item) {
-                if (!\array_key_exists($key, $actual) || !self::match($actual[$key], $item)) {
+                if (!\array_key_exists($key, $actual)) {
+                    if ($item !== '$absent') {
+                        return false;
+                    }
+
+                    continue;
+                }
+                if (!self::match($actual[$key], $item)) {
                     return false;
                 }
             }
@@ -224,7 +231,9 @@ final class Normaliser
         if (\is_array($expected) && \is_array($actual) && !\array_is_list($expected)) {
             foreach ($expected as $key => $item) {
                 if (!\array_key_exists($key, $actual)) {
-                    $out[] = "{$path}.{$key} missing";
+                    if ($item !== '$absent') {
+                        $out[] = "{$path}.{$key} missing";
+                    }
                 } else {
                     $out = [...$out, ...self::missing($actual[$key], $item, "{$path}.{$key}")];
                 }

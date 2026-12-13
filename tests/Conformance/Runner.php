@@ -49,6 +49,20 @@ final class Runner
     }
 
     /**
+     * Runs one webhook vector of `webhooks/vectors/` through `Webhooks::verify()`, whether or not a scenario names it.
+     * The manifest lists only the vectors PHP owes, all of which the raw body form runs.
+     *
+     * @return array{status: string, pass: list<string>, reason?: string}
+     */
+    public static function vector(string $name): array
+    {
+        $fiber = new \Fiber(static fn (): array => self::executeVector($name));
+        $fiber->start();
+
+        return $fiber->getReturn();
+    }
+
+    /**
      * @return array{status: string, pass: list<string>, reason?: string, note?: string}
      */
     private static function execute(string $id, ?string $case, bool $socket, ?MockServer $server, string $http): array
@@ -110,7 +124,7 @@ final class Runner
         } else {
             $baseUrl = self::baseUrl($scenario);
             $scripted = new ScriptedTransport($scenario, $clock, \rtrim((string) \parse_url($baseUrl, PHP_URL_PATH), '/'));
-            $transport = $scripted;
+            $transport = ($scenario['client']['options']['httpClient'] ?? 'sdk') === 'marker-header' ? MarkerClients::transport($scripted) : $scripted;
         }
         $client = self::build($scenario, $transport, $seams);
 
@@ -134,7 +148,7 @@ final class Runner
                         $clock->cancelAt = (float) $event['at'];
                     }
                 }
-                $steps[$call['id']] = self::invoke($call, $client, $steps);
+                $steps[$call['id']] = self::invoke($call, $client, $steps, $clock);
             }
         }
         $elapsed = $clock->monotonic() - $startedAt;
@@ -244,6 +258,31 @@ final class Runner
             'requests' => \array_map(static fn (array $entry): array => ['request' => $entry['request'], 'at' => \round($entry['at'] - ($entry['origin'] ?? $startedAt), 2)], $log),
             'steps' => $outcomes,
         ];
+    }
+
+    /**
+     * @return array{status: string, pass: list<string>, reason?: string}
+     */
+    private static function executeVector(string $name): array
+    {
+        $vector = Support::vector($name);
+        $expect = $vector['expect'];
+
+        try {
+            $actual = self::verifyVector($vector);
+        } catch (\Throwable $error) {
+            $actual = $error;
+        }
+        if (isset($expect['event'])) {
+            $failures = $actual instanceof \Throwable
+                ? ['event: unexpected '.$actual::class.': '.$actual->getMessage()]
+                : Normaliser::missing($actual, $expect['event'], 'event');
+        } else {
+            $scenario = ['client' => [], 'steps' => [['args' => ['vector' => $name]]]];
+            $failures = self::checkOutcome('vector', $actual, ['error' => $expect['error']], $scenario);
+        }
+
+        return Support::result($failures, 'in-process');
     }
 
     /**
@@ -390,7 +429,6 @@ final class Runner
             'maxRetryWait' => (float) ($options['maxRetryWait']['seconds'] ?? 60.0),
             'userAgentSuffix' => $options['userAgentSuffix'] ?? null,
         ];
-        $failures = [];
 
         try {
             if (($client['construct'] ?? null) === 'fromEnv') {
@@ -410,36 +448,20 @@ final class Runner
             }
         } catch (\Throwable $error) {
             if (!isset($expected['error'])) {
-                return ["unexpected construction error {$error->getMessage()}"];
-            }
-            $actual = Normaliser::error($error);
-            $want = $expected['error'];
-            if (($actual['class'] ?? null) !== $want['class']) {
-                $failures[] = "construct class {$actual['class']} != {$want['class']}";
-            }
-            foreach ($want['messageContains'] ?? [] as $text) {
-                if (!\str_contains((string) $actual['message'], Support::fill($text, $scenario))) {
-                    $failures[] = "construct message lacks {$text}";
-                }
-            }
-            if (($want['secretsAbsent'] ?? false) && $key !== '') {
-                $leak = Forms::leak($error, [$key]);
-                if ($leak !== null) {
-                    $failures[] = "API key appears in the construction error's {$leak}";
-                }
+                return ["c1: unexpected construction error {$error->getMessage()}"];
             }
 
-            return $failures;
+            return self::checkOutcome('c1', $error, $expected, $scenario);
         }
         if (isset($expected['error'])) {
-            return ['construction succeeded'];
+            return ['c1: error expected, construction succeeded'];
         }
         $value = ['environment' => $built->environment()?->value, 'baseUrl' => $built->__debugInfo()['baseUrl'], 'defaults' => Defaults::dump()];
-        $failures = Normaliser::missing($value, $expected['value'], 'construct');
+        $failures = Normaliser::missing($value, $expected['value'], 'c1');
         if (($expected['secretsAbsent'] ?? false) && $key !== '') {
-            $leak = Forms::leak($built, [$key]);
+            $leak = Forms::leak($built, self::secrets($scenario));
             if ($leak !== null) {
-                $failures[] = "API key appears in the client's {$leak}";
+                $failures[] = "c1: secretsAbsent: a secret appears in the client's {$leak}";
             }
         }
 
@@ -470,7 +492,7 @@ final class Runner
 
     /**
      * The secrets a scenario must keep out of its errors and values: the API key and the signing key of each webhook
-     * vector its steps run.
+     * vector its steps run; `Forms` matches each as given and trimmed.
      *
      * @param array<string, mixed> $scenario
      *
@@ -506,19 +528,38 @@ final class Runner
      * @param array<string, mixed> $call
      * @param array<string, mixed> $steps
      */
-    private static function invoke(array $call, AlsoAskedClient $client, array $steps): mixed
+    private static function invoke(array $call, AlsoAskedClient $client, array $steps, VirtualClock $clock): mixed
     {
         if (!isset($call['call'])) {
             return null;
         }
 
         try {
-            return self::dispatch($client, $call['call'], self::resolve($call['args'] ?? [], $steps));
+            return self::dispatch($client, $call['call'], self::pointInTime(self::resolve($call['args'] ?? [], $steps), $clock));
         } catch (Cancelled $cancelled) {
             return $cancelled;
         } catch (\Throwable $error) {
             return $error;
         }
+    }
+
+    /**
+     * The `deadline` argument as the point in time the option takes: the virtual clock's now plus the scenario's
+     * duration (CONTRACT.md, "Scenario sources"). A value that isn't a finite non-negative number stays as it is, for
+     * the scenarios that pass the option an invalid number.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array<string, mixed>
+     */
+    private static function pointInTime(array $args, VirtualClock $clock): array
+    {
+        $seconds = $args['deadline'] ?? null;
+        if ((\is_int($seconds) || \is_float($seconds)) && \is_finite($seconds) && $seconds >= 0) {
+            $args['deadline'] = new \DateTimeImmutable('@'.\sprintf('%.6F', $clock->now() + $seconds));
+        }
+
+        return $args;
     }
 
     /**
@@ -674,8 +715,9 @@ final class Runner
                     continue;
                 }
                 if ($key === 'bodyExcerptLength') {
-                    if (\preg_match_all('/./su', (string) ($error['bodyExcerpt'] ?? '')) !== $value) {
-                        $failures[] = "{$stepId}: bodyExcerpt length != {$value}";
+                    $length = \preg_match_all('/./su', (string) ($error['bodyExcerpt'] ?? ''));
+                    if ($length !== $value) {
+                        $failures[] = "{$stepId}: bodyExcerptLength {$length} != {$value}";
                     }
 
                     continue;
@@ -695,12 +737,12 @@ final class Runner
             }
             foreach ($want['present'] ?? [] as $name) {
                 if (($error[$name] ?? null) === null) {
-                    $failures[] = "{$stepId}: {$name} missing";
+                    $failures[] = "{$stepId}: present {$name} missing";
                 }
             }
             foreach ($want['absent'] ?? [] as $name) {
                 if (($error[$name] ?? null) !== null) {
-                    $failures[] = "{$stepId}: {$name} present";
+                    $failures[] = "{$stepId}: absent {$name} present";
                 }
             }
             $message = (string) $error['message'];
@@ -719,11 +761,11 @@ final class Runner
             }
             $leak = ($want['secretsAbsent'] ?? false) === true ? Forms::leak($actual, self::secrets($scenario)) : null;
             if ($leak !== null) {
-                $failures[] = "{$stepId}: a secret appears in {$leak}";
+                $failures[] = "{$stepId}: secretsAbsent: a secret appears in {$leak}";
             }
             foreach ($want['fields'] ?? [] as $name => $value) {
                 if (!Normaliser::match($error[$name] ?? null, $value)) {
-                    $failures[] = "{$stepId}: field {$name} mismatch";
+                    $failures[] = "{$stepId}: fields {$name} mismatch";
                 }
             }
 
@@ -768,7 +810,7 @@ final class Runner
         if (($expected['secretsAbsent'] ?? false) && \is_object($actual)) {
             $leak = Forms::leak($actual, self::secrets($scenario));
             if ($leak !== null) {
-                $failures[] = "{$stepId}: a secret appears in {$leak}";
+                $failures[] = "{$stepId}: secretsAbsent: a secret appears in {$leak}";
             }
         }
         if (($expected['stringFormsOmit'] ?? []) !== []) {
@@ -799,10 +841,9 @@ final class Runner
 
                 continue;
             }
-            foreach (Forms::of($actual) as $form => $text) {
-                if (\preg_match('/ (string|print_r|var_dump)$/', $form) === 1 && \str_contains($text, $value)) {
-                    $failures[] = "{$stepId}: {$name} appears in {$form}";
-                }
+            $form = Forms::showing(Forms::of($actual), $value);
+            if ($form !== null) {
+                $failures[] = "{$stepId}: stringFormsOmit {$name} appears in {$form}";
             }
         }
 

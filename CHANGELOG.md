@@ -14,6 +14,9 @@ All notable changes to this package are documented in this file. The format is b
   `503` so the caller sends the same request again. `performSearch()` no longer makes a key inline, which protected
   nothing. The Laravel example keeps Laravel's default `api/` prefix, so its webhook route is `/api/alsoasked/webhook`
   as in a new Laravel app.
+- The conformance runner reports every webhook vector as `webhook-vector/<name>`, compares a construct error as it does
+  a step's, runs the `marker-header` client and the checker vectors, passes `deadline` as a point in time, and keeps
+  the arguments of its own frames out of the secret check, so the results check can name its job.
 
 ### Fixed
 

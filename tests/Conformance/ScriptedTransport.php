@@ -128,6 +128,7 @@ final class ScriptedTransport implements Transport
                 $problems[] = "forbidden header {$name}";
             }
         }
+        $problems = [...$problems, ...self::exactlyOnceProblems($expected['headers']['exactlyOnce'] ?? [], $request->headers)];
         $key = $headers['idempotency-key'] ?? null;
         $exchange['key'] = $key;
         $same = $expected['sameIdempotencyKeyAs'] ?? null;
@@ -145,6 +146,27 @@ final class ScriptedTransport implements Transport
         $exchange['failures'] = [...($exchange['failures'] ?? []), ...$problems];
 
         return $this->reply($exchange, $expected);
+    }
+
+    /**
+     * The headers of `exactlyOnce` that the request sends other than once, names matched without regard to case.
+     *
+     * @param list<string> $names
+     * @param array<string, string> $sent
+     *
+     * @return list<string>
+     */
+    public static function exactlyOnceProblems(array $names, array $sent): array
+    {
+        $problems = [];
+        foreach ($names as $name) {
+            $count = \count(\array_filter(\array_keys($sent), static fn (string $header): bool => \strcasecmp($header, $name) === 0));
+            if ($count !== 1) {
+                $problems[] = "exactlyOnce: header {$name} is sent {$count} times";
+            }
+        }
+
+        return $problems;
     }
 
     /**

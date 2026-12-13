@@ -298,6 +298,25 @@ final class Support
     }
 
     /**
+     * The webhook vectors PHP owes (the manifest's `vectors`, narrowed by each one's `onlyFor`), whether or not a
+     * scenario runs them.
+     *
+     * @return list<string>
+     */
+    public static function vectorNames(): array
+    {
+        $names = [];
+        foreach (self::manifest()['vectors'] as $entry) {
+            if (\in_array('php', $entry['onlyFor'] ?? ['php'], true)) {
+                $names[] = $entry['name'];
+            }
+        }
+        \sort($names);
+
+        return $names;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public static function vector(string $name): array

@@ -40,6 +40,19 @@ if ($socket) {
 }
 
 $results = [];
+if (!$socket) {
+    foreach (Support::vectorNames() as $name) {
+        if ($filter !== null && !\str_contains("webhook-vector/{$name}", $filter)) {
+            continue;
+        }
+
+        try {
+            $results["webhook-vector/{$name}"] = Runner::vector($name);
+        } catch (Throwable $error) {
+            $results["webhook-vector/{$name}"] = ['status' => 'failed', 'reason' => $error::class.': '.$error->getMessage(), 'pass' => ['in-process']];
+        }
+    }
+}
 foreach (Support::phpScenarios() as $item) {
     $tags = $item['entry']['tags'];
     $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');

@@ -22,8 +22,9 @@ use Symfony\Component\HttpClient\Psr18Client;
  * The real HTTP stacks the socket pass runs through, by name.
  *
  * A scenario's `client.options.httpClient` picks what is injected into the client: nothing (`sdk`, the stack the SDK
- * builds), the stack's default client, the README's form, a default client with a 2 s timeout or one with default
- * headers. The injected object goes through `TransportFactory::create()`, the same path as the constructor.
+ * builds), the stack's default client, the README's form, a default client with a 2 s timeout, one with default
+ * headers or one wrapped to add `X-Injected-Client: 1` (`marker-header`). The injected object goes through
+ * `TransportFactory::create()`, the same path as the constructor.
  */
 final class HttpClients
 {
@@ -79,6 +80,9 @@ final class HttpClients
         if ($form === 'sdk') {
             return null;
         }
+        if ($form === 'marker-header') {
+            return self::marked($name);
+        }
         $options = match ($form) {
             'default' => [],
             'readme-form' => ['redirects' => false],
@@ -119,6 +123,21 @@ final class HttpClients
         }
 
         return null;
+    }
+
+    /**
+     * The stack's client wrapped to add the marker header.
+     */
+    private static function marked(string $name): object
+    {
+        return match ($name) {
+            'guzzle-curl' => MarkerClients::guzzle(new CurlHandler()),
+            'guzzle-stream' => MarkerClients::guzzle(new StreamHandler()),
+            'symfony-curl' => MarkerClients::symfony(new CurlHttpClient()),
+            'symfony-native' => MarkerClients::symfony(new NativeHttpClient()),
+            'symfony-psr18' => MarkerClients::psr18(new Psr18Client(new CurlHttpClient(['max_redirects' => 0]))),
+            default => throw new \InvalidArgumentException("Unknown HTTP client {$name}"),
+        };
     }
 
     /**

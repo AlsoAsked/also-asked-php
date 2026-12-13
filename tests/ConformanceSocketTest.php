@@ -49,6 +49,11 @@ final class ConformanceSocketTest extends TestCase
         $result = Runner::run($id, $case, true, self::$server, $http);
 
         if (\str_starts_with($id, 'controls/')) {
+            if ($result['status'] === 'not-applicable') {
+                self::assertNotSame('', $result['reason'] ?? '', 'A control that is not applicable on a stack says why');
+
+                return;
+            }
             self::assertSame('failed', $result['status'], "{$id} is a negative control and must fail");
 
             return;
