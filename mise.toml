@@ -93,3 +93,31 @@ run = [
 [tasks.release]
 description = "Check the release preconditions, including a smoke test that ran, and push the annotated tag"
 run = "python3 conformance/ci/release/release.py"
+
+# The weekly SDK health workflow in the conformance repo runs the health:* tasks.
+[tasks."health:smoke"]
+description = "The sandbox smoke suite on the lowest dependencies, failing when ALSOASKED_API_KEY is missing or the sandbox is below its thresholds (the weekly health run)"
+run = [
+  "ci/run.sh 8.3 composer update --prefer-lowest --prefer-stable --no-interaction --no-progress",
+  "ci/run.sh --official 8.3 php tools/sandbox-smoke.php --release",
+]
+
+[tasks."health:audit"]
+description = "Audit the runtime dependencies for known vulnerabilities"
+run = [
+  "ci/run.sh composer update --no-dev --no-interaction --no-progress",
+  "ci/run.sh composer audit --no-dev",
+]
+
+[tasks."health:newest"]
+description = "Resolve the newest allowed dependencies on PHP 8.5 and run PHPUnit"
+env = { COMPOSER_POLICY_COOLDOWN_PERIOD = "3 days" }
+run = [
+  "ci/run.sh composer update --no-interaction --no-progress",
+  "ci/run.sh vendor/bin/phpunit",
+]
+
+[tasks."health:examples"]
+description = "Advisory: run every example with its Composer lockfile upgraded, then restore the lockfile"
+env = { COMPOSER_POLICY_COOLDOWN_PERIOD = "3 days" }
+run = '''status=0; { ci/run.sh composer update --no-interaction --no-progress --working-dir=examples && ci/run.sh php examples/run_all.php; } || status=$?; git checkout -- examples/composer.lock; exit $status'''

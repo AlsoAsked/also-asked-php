@@ -132,6 +132,11 @@ try {
     }
     \fwrite(STDOUT, "account ok: {$account->credits} credits, request ID ".($account->meta->requestId ?? 'none')."\n");
 
+    // [timeout] finishes 120 s after its POST, past the server's 90 s window, so it starts first and is waited for last,
+    // and the other checks run inside its 120 s.
+    $slow = $client->startSearch('[timeout]');
+    $created[] = $slow->id;
+
     // The SDK-built client, start to finish: a keyed start, the wait, and the replays of the same key.
     $idempotencyKey = $client->newIdempotencyKey();
     $terms = 'when to plant broad beans';
@@ -205,13 +210,10 @@ try {
     }
     \fwrite(STDOUT, "402 ok\n");
 
-    // The other sandbox terms, and [timeout] through the wait helper, past the server's 90 s window.
+    // The other sandbox terms.
     foreach (['[error]', '[no_results]', '[delay 1]'] as $term) {
         $created[] = $client->startSearch($term)->id;
     }
-    $slow = $client->startSearch('[timeout]');
-    $created[] = $slow->id;
-    \expect($client->waitForSearch($slow->id, waitTimeout: 150)->isComplete(), 'a [timeout] search completes through the wait helper');
     \fwrite(STDOUT, "terms ok\n");
 
     // The iterator stops after a few items, so a long history costs a page or two.
@@ -222,6 +224,9 @@ try {
         }
     }
     \fwrite(STDOUT, "iterate ok\n");
+
+    \expect($client->waitForSearch($slow->id, waitTimeout: 150)->isComplete(), 'a [timeout] search completes through the wait helper');
+    \fwrite(STDOUT, "timeout ok\n");
     \fwrite(STDOUT, 'http version: '.\implode(', ', \array_keys($traffic->versions))."\n");
     \fwrite(STDOUT, "smoke ok\n");
 } catch (AlsoAskedException|SmokeFailure $error) {

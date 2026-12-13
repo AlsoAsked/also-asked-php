@@ -4,6 +4,10 @@
 #     ci/run.sh [<php version>] <command> [<argument>...]
 #     ci/run.sh composer check
 #     ci/run.sh 8.5 php -v
+#     ci/run.sh --official 8.3 php tools/sandbox-smoke.php
+#
+# --official runs the digest-pinned official image itself, with no layer of ours, and passes ALSOASKED_API_KEY: the
+# one run that holds a secret.
 #
 # The image is built from ci/Dockerfile on top of an official Docker Library image pinned by digest, one per PHP
 # version, plus 8.5-coverage, the 8.5 image with pcov. No cache: the Composer home is inside the container and goes
@@ -13,6 +17,12 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+official=0
+if [ "${1:-}" = --official ]; then
+  official=1
+  shift
+fi
 
 php=8.5
 if [[ "${1:-}" =~ ^8\.[0-9]+(-coverage)?$ ]]; then
@@ -34,6 +44,14 @@ case "$version" in
     exit 2
     ;;
 esac
+
+if [ "$official" = 1 ]; then
+  if [ "$pcov" = 1 ]; then
+    echo "ci/run.sh: --official has no coverage image" >&2
+    exit 2
+  fi
+  exec docker run --rm --env ALSOASKED_API_KEY --volume "$PWD:/app" --workdir /app "$base" "$@"
+fi
 
 tag="also-asked-php-ci:${php}-$(sha256sum ci/Dockerfile | cut -c1-12)"
 if ! docker image inspect "$tag" > /dev/null 2>&1; then
