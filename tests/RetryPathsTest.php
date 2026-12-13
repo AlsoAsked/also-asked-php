@@ -632,6 +632,56 @@ final class RetryPathsTest extends TestCase
         }
     }
 
+    public function testASleepThatReturnsLatePastTheWaitTimeoutStillRaisesTheRateLimit(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0, sleepOverrun: 0.005);
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(429, [['Content-Type', 'application/json'], ['Retry-After', '10']], '{"status":429,"type":"rate_limit_exceeded"}');
+        }, clock: $clock, draw: static fn (): float => 0.5);
+
+        try {
+            $client->performSearch(['one'], waitTimeout: 10.502);
+            self::fail('The 429 outlasts the wait timeout');
+        } catch (RateLimitException) {
+            self::assertSame(1, $sent);
+        }
+    }
+
+    public function testAZeroWaitTimeoutSendsOnePollAndRaisesWhileTheSearchRuns(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(200, [['Content-Type', 'application/json'], ['X-Request-Id', 'req_1']], '{"id":"s1","status":"running","queries":[]}');
+        });
+
+        try {
+            $client->waitForSearch('s1', waitTimeout: 0);
+            self::fail('A running search outlasts a zero wait timeout');
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertSame(1, $sent);
+            self::assertSame('req_1', $error->requestId);
+            self::assertSame('s1', $error->lastSearch?->id);
+        }
+    }
+
+    public function testAZeroWaitTimeoutReturnsTheSearchOfItsOnePollWhenComplete(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"success","queries":[]}');
+        });
+
+        self::assertTrue($client->waitForSearch('s1', waitTimeout: 0)->isComplete());
+        self::assertSame(1, $sent);
+    }
+
     public function testAPollWithABodyThatIsNotJsonIsAnUnexpectedResponse(): void
     {
         $client = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'text/html']], '<html>'), maxRetries: 0);

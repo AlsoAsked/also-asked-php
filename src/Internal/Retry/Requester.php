@@ -20,6 +20,7 @@ use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportCause;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
@@ -55,9 +56,11 @@ final class Requester
     {
         $log = new AttemptLog($call, $this->seams->clock->now());
         while (true) {
-            $this->raiseIfBounded($log);
+            if (!$this->sendsRegardless($log)) {
+                $this->raiseIfBounded($log);
+            }
             $log->beginAttempt();
-            $timeout = $this->timeLimit($call);
+            $timeout = $this->timeLimit($log);
             $sent = $this->attempt($log, $timeout);
             $log->recordSent($sent);
             $outcome = $sent->response === null ? Outcome::Interrupted : $this->handleResponse(
@@ -217,6 +220,10 @@ final class Requester
         [$sleep, $cut] = $bounds->boundedDelay($action->delay);
         $this->seams->clock->sleep($sleep);
         if (!$cut) {
+            if ($response->status === 429 && $call->bounds()->expired()) {
+                throw $this->deadlineExpired($log, $response);
+            }
+
             return;
         }
         if ($action->conflict) {
@@ -252,13 +259,29 @@ final class Requester
     /**
      * The seconds one attempt may take: the request timeout, cut at the time the call has left.
      */
-    private function timeLimit(Call $call): float
+    private function timeLimit(AttemptLog $log): float
     {
-        $limit = $call->bounds()->remaining();
-        $requestTimeout = $call->limits()->requestTimeout;
+        $limit = $this->attemptBounds($log)->remaining();
+        $requestTimeout = $log->call()->limits()->requestTimeout;
         $timeout = $limit === null ? $requestTimeout : \min($requestTimeout, \max(0.0, $limit));
 
         return \max(0.001, $timeout);
+    }
+
+    /**
+     * Whether the next attempt goes out whatever the bounds say: the first poll of a wait, which a zero timeout allows.
+     */
+    private function sendsRegardless(AttemptLog $log): bool
+    {
+        return $log->call() instanceof SearchPoll && $log->attempts() === 0;
+    }
+
+    /**
+     * The bounds an attempt answers to: none for the first poll, which is sent and read in full.
+     */
+    private function attemptBounds(AttemptLog $log): CallBounds
+    {
+        return $log->call() instanceof SearchPoll && $log->attempts() <= 1 ? CallBounds::of() : $log->call()->bounds();
     }
 
     /**
@@ -267,7 +290,7 @@ final class Requester
     private function attempt(AttemptLog $log, float $timeout): Sent
     {
         $call = $log->call();
-        $request = $this->request($call, $call->payload($timeout, $log));
+        $request = $this->request($log, $call->payload($timeout, $log));
         $sentAt = $this->seams->clock->now();
 
         try {
@@ -277,7 +300,7 @@ final class Requester
         }
 
         try {
-            return new Sent($this->reader->read($reply, $call->bounds()), false, null, $sentAt);
+            return new Sent($this->reader->read($reply, $this->attemptBounds($log)), false, null, $sentAt);
         } catch (BodyReadFailure $failure) {
             return new Sent(
                 $failure->response,
@@ -291,8 +314,9 @@ final class Requester
     /**
      * The HTTP request of one attempt of a call.
      */
-    private function request(Call $call, Payload $payload): Request
+    private function request(AttemptLog $log, Payload $payload): Request
     {
+        $call = $log->call();
         $headers = [
             'Accept' => 'application/json',
             'User-Agent' => $this->config->userAgent,
@@ -309,7 +333,7 @@ final class Requester
             $payload->json,
             $payload->timeout,
             $this->seams->bodyInactivityLimit,
-            $call->bounds()->remaining(),
+            $this->attemptBounds($log)->remaining(),
         );
     }
 

@@ -38,6 +38,10 @@ All notable changes to this package are documented in this file. The format is b
   error no longer adds a base URL hint to the API's own.
 - `Webhooks::verify()` takes the first element of a signature or timestamp header that joins several values with a
   comma, and an authentic body whose `event_id` isn't a string is a `WebhookMalformedBodyException`.
+- A call whose `429` sleep returns late, past the `waitTimeout` or `deadline` it didn't reach, now raises that `429`'s
+  `RateLimitException` instead of an `ApiTimeoutException`.
+- `waitForSearch()` with a `waitTimeout` of `0` now sends its one `GET` and returns the search if it is complete, or
+  raises a `SearchWaitTimeoutException` with the last search, instead of raising without sending anything.
 
 ## [2.0.1] - 2026-12-12
 

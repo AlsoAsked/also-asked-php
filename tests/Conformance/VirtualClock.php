@@ -16,7 +16,12 @@ final class VirtualClock implements Clock
 
     private float $mono = 0.0;
 
-    public function __construct(private float $wall, public readonly float $serverOffset = 0.0, public readonly float $start = 0.0) {}
+    public function __construct(
+        private float $wall,
+        public readonly float $serverOffset = 0.0,
+        public readonly float $start = 0.0,
+        private readonly float $sleepOverrun = 0.0,
+    ) {}
 
     #[\Override]
     public function now(): float
@@ -42,7 +47,8 @@ final class VirtualClock implements Clock
 
             throw new Cancelled();
         }
-        $this->wall += $seconds;
-        $this->mono += $seconds;
+        $late = $seconds > 0.0 ? $this->sleepOverrun : 0.0;
+        $this->wall += $seconds + $late;
+        $this->mono += $seconds + $late;
     }
 }

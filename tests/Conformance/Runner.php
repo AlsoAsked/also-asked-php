@@ -70,7 +70,7 @@ final class Runner
         $scenario = Support::scenario($id, $case);
         $clockSpec = $scenario['clock'] ?? [];
         $start = Support::parseTime($clockSpec['start'] ?? '2026-12-01T12:00:00Z');
-        $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start);
+        $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start, (float) ($clockSpec['sleepOverrun'] ?? 0));
         $pass = $socket ? 'socket' : 'in-process';
         $sessionId = null;
         $inapplicable = $socket ? HttpClients::inapplicable($http, $scenario) : null;

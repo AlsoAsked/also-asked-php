@@ -164,9 +164,10 @@ final readonly class SearchLifecycle
     ): Search {
         $bounds = CallBounds::of($bound, $waitBound);
         while (true) {
-            $this->deadlines->clock()->sleep($bounds->cut($gaps->current()));
+            $gap = $gaps->current();
+            $this->deadlines->clock()->sleep($bounds->cut($gap));
             $gaps->next();
-            if ($bounds->expired()) {
+            if ($gap > 0.0 && $bounds->expired()) {
                 throw $this->errors->waitTimeout(
                     $searchId,
                     new WaitFacts(
@@ -194,9 +195,10 @@ final readonly class SearchLifecycle
     private function pollOnce(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound): ?Search
     {
         $bounds = CallBounds::of($bound, $waitBound);
+        $remaining = $bounds->remaining();
         $call = new SearchPoll(
             $searchId,
-            Limits::from($this->config)->cappedAt($bounds->remaining()),
+            Limits::from($this->config)->cappedAt($remaining !== null && $remaining <= 0.0 ? null : $remaining),
             $bounds,
             $state,
         );
