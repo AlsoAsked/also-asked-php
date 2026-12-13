@@ -23,7 +23,8 @@ use AlsoAsked\Api\Internal\Http\Status;
 /**
  * Decides what an error response is.
  *
- * It names the exception class of the body's type, whether sending the request again may help, and what the body adds.
+ * It names the exception class of the body's type (any 429 is a rate limit, whatever its type), whether sending the
+ * request again may help, and what the body adds.
  * It reads the response and nothing else.
  *
  * @internal
@@ -70,7 +71,7 @@ final class ErrorClassifier
         if ($type === null) {
             return self::untyped($status);
         }
-        $class = self::CLASSES[$type] ?? ApiException::class;
+        $class = $status === 429 ? RateLimitException::class : (self::CLASSES[$type] ?? ApiException::class);
 
         return new Classification(
             $class,
@@ -112,13 +113,14 @@ final class ErrorClassifier
     /**
      * Whether a typed error may pass on a retry.
      *
-     * A transient 5xx may, and so may a type that always does, unless its class is a definite refusal.
+     * Any 429 may, whatever its type, and so may a transient 5xx and a type that always does, unless its class is a
+     * definite refusal.
      *
      * @param class-string<ApiException> $class
      */
     private static function retryable(int $status, string $type, string $class): bool
     {
-        if (\in_array($type, self::RETRYABLE_TYPES, true)) {
+        if ($status === 429 || \in_array($type, self::RETRYABLE_TYPES, true)) {
             return true;
         }
 

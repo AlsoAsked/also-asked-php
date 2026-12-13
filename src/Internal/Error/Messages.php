@@ -235,7 +235,7 @@ final class Messages
     {
         $body = $response->errorBody();
         $code = $body->scalarText('error_code') ?? 'unknown';
-        $ray = $response->header('CF-Ray') ?? $body->scalarText('ray_id') ?? 'unknown';
+        $ray = $response->rayId() ?? $body->scalarText('ray_id') ?? 'unknown';
         $text = "Cloudflare returned error {$code} ({$response->status}). Ray ID {$ray}.";
         if ($response->status !== 429 || $retryAfter === null) {
             return $text;

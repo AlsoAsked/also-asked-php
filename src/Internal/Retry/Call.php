@@ -42,6 +42,11 @@ interface Call
     public function bounds(): CallBounds;
 
     /**
+     * The bounds of the first attempt's time to headers and body read, which only the first GET of a wait loosens.
+     */
+    public function firstAttemptBounds(): CallBounds;
+
+    /**
      * The idempotency key the call carries, or null when it has none.
      */
     public function idempotencyKey(): ?string;

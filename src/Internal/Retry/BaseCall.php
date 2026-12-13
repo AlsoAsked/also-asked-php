@@ -53,6 +53,12 @@ abstract readonly class BaseCall implements Call
     }
 
     #[\Override]
+    public function firstAttemptBounds(): CallBounds
+    {
+        return $this->bounds;
+    }
+
+    #[\Override]
     public function idempotencyKey(): ?string
     {
         return null;

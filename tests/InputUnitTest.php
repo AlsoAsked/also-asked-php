@@ -132,7 +132,7 @@ final class InputUnitTest extends TestCase
         self::assertSame(Environment::Sandbox, $make()->environment);
         self::assertSame('https://sandbox.alsoaskedapi.com/v1.1', $make()->baseUrl);
         self::assertSame('https://alsoaskedapi.com/v1.1', $make('aa-live-k')->baseUrl);
-        self::assertSame('http://localhost:8080/v1.1', $make('custom', null, ' http://localhost:8080/v1.1/ ')->baseUrl);
+        self::assertSame('http://localhost:8080/v1.1', $make('custom', null, 'http://localhost:8080/v1.1/')->baseUrl);
         self::assertSame(Environment::Sandbox, $make('custom', Environment::Sandbox, 'http://[::1]/v1.1')->environment);
         self::assertSame(5.0, $make(timeout: 5)->requestTimeout);
         self::assertStringEndsWith(' (PHP/'.PHP_VERSION.') extra', $make(suffix: 'extra')->userAgent);
@@ -164,6 +164,11 @@ final class InputUnitTest extends TestCase
             static fn () => $make(baseUrl: 'https://user:pass@example.test/v1.1'),
             static fn () => $make(baseUrl: 'http://[fe80::1]/v1.1'),
             static fn () => $make(baseUrl: 'http://nonsense host/v1.1'),
+            static fn () => $make('custom', null, ' http://localhost:8080/v1.1/ '),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1//'),
+            static fn () => $make(baseUrl: 'https://example.test/v1'),
+            static fn () => $make(baseUrl: 'https://example.test:0/v1.1'),
+            static fn () => $make(baseUrl: 'http://127.0.0.1.example.test/v1.1'),
         ];
         foreach ($cases as $case) {
             try {

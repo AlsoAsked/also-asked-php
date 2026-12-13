@@ -20,6 +20,9 @@ final class Response
 {
     private const MAX_SAFE_INTEGER = 9_007_199_254_740_991;
 
+    /** The longest `Retry-After` delay, 365 days, to which every delay is clamped before it is used or reported. */
+    private const MAX_RETRY_AFTER = 31_536_000.0;
+
     /** The last second of the year 9999, the last date every language formats. */
     private const MAX_RESET = 253_402_300_799;
 
@@ -40,11 +43,11 @@ final class Response
     ) {}
 
     /**
-     * The first value of a header, matched without regard to case.
+     * The value of a header, matched without regard to case; null when it is missing or occurs more than once.
      */
     public function header(string $name): ?string
     {
-        return Headers::first($this->headers, $name);
+        return Headers::single($this->headers, $name);
     }
 
     /**
@@ -82,7 +85,10 @@ final class Response
     /**
      * Seconds to wait from a `Retry-After`: delta seconds, or an HTTP date minus the response's `Date`.
      *
-     * @param float $now the local clock, used only when the response has no `Date`
+     * Either form is clamped to 0 … 31536000 seconds (365 days), and a run of digits of any length is read as text, so
+     * it never overflows. A `Date` that isn't an IMF-fixdate counts as absent (CONTRACT.md, "Rate limits").
+     *
+     * @param float $now the local clock, used only when the response has no usable `Date`
      */
     public function retryAfter(float $now): ?float
     {
@@ -91,20 +97,36 @@ final class Response
             return null;
         }
         if (Headers::isDigits($value)) {
-            return (float) $value;
-        }
-        $base = $now;
-        $dateHeader = $this->header('Date');
-        if ($dateHeader !== null) {
-            $parsedDate = self::httpDate($dateHeader);
-            if ($parsedDate === null) {
-                return null;
-            }
-            $base = (float) $parsedDate;
+            $significant = \ltrim($value, '0');
+
+            $seconds = \strlen($significant) > 9 ? self::MAX_RETRY_AFTER : (float) $significant;
+
+            return \min(self::MAX_RETRY_AFTER, $seconds);
         }
         $at = self::httpDate($value);
+        if ($at === null) {
+            return null;
+        }
+        $dateHeader = $this->header('Date');
+        $base = ($dateHeader === null ? null : self::httpDate($dateHeader)) ?? $now;
 
-        return $at === null ? null : \max(0.0, $at - $base);
+        return \min(self::MAX_RETRY_AFTER, \max(0.0, $at - $base));
+    }
+
+    /**
+     * The request ID of the `X-Request-Id` header, or null when it is missing, repeated, empty or holds a comma.
+     */
+    public function requestId(): ?string
+    {
+        return self::identifier($this->header('X-Request-Id'));
+    }
+
+    /**
+     * The Ray ID of the `CF-Ray` header, or null when it is missing, repeated, empty or holds a comma.
+     */
+    public function rayId(): ?string
+    {
+        return self::identifier($this->header('CF-Ray'));
     }
 
     /**
@@ -113,8 +135,8 @@ final class Response
     public function meta(?string $idempotencyKey = null): ResponseMeta
     {
         return new ResponseMeta(
-            $this->header('X-Request-Id'),
-            $this->header('CF-Ray'),
+            $this->requestId(),
+            $this->rayId(),
             Headers::boundedInteger($this->header('X-AlsoAsked-Credits'), self::MAX_SAFE_INTEGER),
             $this->rateLimit(),
             $idempotencyKey,
@@ -135,6 +157,14 @@ final class Response
         }
 
         return new RateLimit($limit, $remaining, new \DateTimeImmutable('@'.$reset));
+    }
+
+    /**
+     * An ID header's value, or null when it is missing or empty, or holds a comma, as several joined values do.
+     */
+    private static function identifier(?string $value): ?string
+    {
+        return $value === null || $value === '' || \str_contains($value, ',') ? null : $value;
     }
 
     /**

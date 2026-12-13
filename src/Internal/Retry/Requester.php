@@ -145,18 +145,19 @@ final class Requester
 
     /**
      * Whether a response could be followed by another attempt, so that a delay needs its jitter.
+     *
+     * An attempt that ends the call draws nothing: no retry left, or a bound that had already passed when its response
+     * arrived.
      */
     private function canRetry(AttemptLog $log, Response $response): bool
     {
         $call = $log->call();
-        if (Policy::isConflict($response, $call)) {
-            return true;
-        }
-        if ($call->waitsOutRateLimit() && $response->status === 429) {
-            return true;
-        }
 
-        return $log->retries() < $call->limits()->maxRetries;
+        return !$call->bounds()->expired() && match (true) {
+            Policy::isConflict($response, $call) => $call->conflictBound()?->expired() !== true,
+            $call->waitsOutRateLimit() && $response->status === 429 => true,
+            default => $log->retries() < $call->limits()->maxRetries,
+        };
     }
 
     /**
@@ -277,11 +278,13 @@ final class Requester
     }
 
     /**
-     * The bounds an attempt answers to: none for the first poll, which is sent and read in full.
+     * The bounds an attempt answers to: the first attempt's own, then the call's.
+     *
+     * The first GET of a wait leaves out the wait timeout, so that it is sent and read in full.
      */
     private function attemptBounds(AttemptLog $log): CallBounds
     {
-        return $log->call() instanceof SearchPoll && $log->attempts() <= 1 ? CallBounds::of() : $log->call()->bounds();
+        return $log->attempts() <= 1 ? $log->call()->firstAttemptBounds() : $log->call()->bounds();
     }
 
     /**
@@ -302,12 +305,9 @@ final class Requester
         try {
             return new Sent($this->reader->read($reply, $this->attemptBounds($log)), false, null, $sentAt);
         } catch (BodyReadFailure $failure) {
-            return new Sent(
-                $failure->response,
-                $failure->timedOut,
-                TransportCause::of($failure->getPrevious() ?? $failure),
-                $sentAt,
-            );
+            $cause = TransportCause::of($failure->getPrevious() ?? $failure);
+
+            return new Sent($failure->response, $failure->timedOut, $cause, $sentAt);
         }
     }
 
@@ -392,7 +392,9 @@ final class Requester
         $unknown = $facts->unknownOutcome;
         $retryAfter = $response?->retryAfter($this->seams->clock->now());
         if ($unknown !== null) {
-            return $this->errors->outcomeUnknown($facts, $unknown, $response?->meta($unknown->key), $retryAfter, null);
+            $meta = $response?->meta($unknown->key);
+
+            return $this->errors->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $this->lastCause($log));
         }
         $call = $log->call();
         $searchId = $call->searchId();
@@ -419,6 +421,22 @@ final class Requester
         }
 
         return $this->errors->deadlineTimeout($facts);
+    }
+
+    /**
+     * The error the last attempt ended with, the cause of an unknown outcome that a bound ended.
+     */
+    private function lastCause(AttemptLog $log): ?AlsoAskedException
+    {
+        $last = $log->lastSent();
+        $response = $last?->response;
+        $facts = $log->facts();
+        if ($response !== null && $response->status >= 300) {
+            return $this->errors->responseOnly($response, $facts, $this->errors->observe($response, $facts));
+        }
+        $complete = $response !== null && $last?->error === null;
+
+        return $last === null || $complete ? null : $this->connection($facts, $last, null);
     }
 
     /**

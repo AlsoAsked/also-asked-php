@@ -16,19 +16,26 @@ final class Headers
     private function __construct() {}
 
     /**
-     * The first value of a header, matched without regard to case.
+     * The value of a header that occurs once, matched without regard to case; null when it is missing or repeated.
+     *
+     * A header that occurs more than once counts as missing, whatever its values (CONTRACT.md, "Responses").
      *
      * @param list<array{string, string}> $headers name and value pairs, in order
      */
-    public static function first(array $headers, string $name): ?string
+    public static function single(array $headers, string $name): ?string
     {
+        $found = null;
         foreach ($headers as [$key, $value]) {
-            if (\strcasecmp($key, $name) === 0) {
-                return $value;
+            if (\strcasecmp($key, $name) !== 0) {
+                continue;
             }
+            if ($found !== null) {
+                return null;
+            }
+            $found = $value;
         }
 
-        return null;
+        return $found;
     }
 
     /**

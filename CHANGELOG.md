@@ -17,6 +17,19 @@ All notable changes to this package are documented in this file. The format is b
 - The conformance runner reports every webhook vector as `webhook-vector/<name>`, compares a construct error as it does
   a step's, runs the `marker-header` client and the checker vectors, passes `deadline` as a point in time, and keeps
   the arguments of its own frames out of the secret check, so the results check can name its job.
+- After `close()`, every call on the client, `newIdempotencyKey()` included, raises a `ConfigurationException` that
+  says the client is closed, also when the client wraps an injected HTTP client.
+- A custom base URL is checked as the contract says. One trailing slash is removed and the URL is never trimmed, so
+  leading or trailing whitespace, a newline from an environment variable included, is a `ConfigurationException`. So
+  is a last path segment of `v1`, an empty segment (`//`), user information, a query or a fragment (even an empty
+  one), an empty or non-ASCII host and a port outside 1 to 65535. Plain `http` is allowed only to `localhost`, a
+  four-part `127.x.y.z` address or `[::1]`.
+- `startSearch()` is bounded only by its `deadline`, no longer also by the 20-minute default wait timeout.
+- `waitTimeout` doesn't cap the first `GET` of `waitForSearch()`: its time to the headers is the smaller of
+  `requestTimeout` and the remaining `deadline`, and it reads the whole body. The `wait_timeout` example keeps the
+  search that a `waitTimeout` of `0` returns.
+- The doc comments of `performSearch()` and `startSearch()` say that the terms are sent unchanged: identical terms are a
+  `ValidationException`, and the API trims the others and merges those that become equal.
 
 ### Fixed
 
@@ -42,6 +55,20 @@ All notable changes to this package are documented in this file. The format is b
   `RateLimitException` instead of an `ApiTimeoutException`.
 - `waitForSearch()` with a `waitTimeout` of `0` now sends its one `GET` and returns the search if it is complete, or
   raises a `SearchWaitTimeoutException` with the last search, instead of raising without sending anything.
+- Every `429` is a retryable `RateLimitException`, whatever its body's `type`, which the exception keeps.
+- A response header sent more than once counts as missing, and so does an `X-Request-Id` or `CF-Ray` value that holds
+  a comma.
+- `Retry-After` seconds are read as text and capped at a year (31,536,000 seconds), as is a date. A malformed `Date`
+  header counts as absent, so a `Retry-After` date is measured from the local clock instead of being ignored.
+- A timestamp decodes only from RFC 3339 with `Z` or an offset, where `T` and `Z` may be lower case and a longer
+  fraction is truncated. A value without a zone, with a space for the `T`, or with a date or time that doesn't exist
+  counts as missing.
+- `ResponseMeta::$replayed` is `true` only when `Idempotent-Replayed`, trimmed of spaces and tabs, is `true` in any
+  case.
+- A `SearchOutcomeUnknownException` that a `deadline`, the `waitTimeout` or the 409 budget ended now has the last
+  attempt's error as its previous exception, as one that ran out of retries already had.
+- A retry draws its jitter for every sleep it starts, a sleep that a bound then cuts included, and draws nothing when
+  the attempt ends the call, also when a bound had already passed when the response arrived.
 
 ## [2.0.1] - 2026-12-12
 

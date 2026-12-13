@@ -29,11 +29,13 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * A client for the AlsoAsked API v1.1.
  *
  * The API key's prefix picks the environment: `aa-live-` the live API, `aa-sandbox-` the sandbox. A client is
- * immutable and safe to share. Durations are in seconds.
+ * immutable until close() and safe to share. Durations are in seconds.
  */
 final class AlsoAskedClient
 {
     private Engine $engine;
+
+    private bool $closed = false;
 
     /**
      * Create a client for an API key.
@@ -189,16 +191,19 @@ final class AlsoAskedClient
     }
 
     /**
-     * Release the client.
+     * Close the client: every later call on it throws ConfigurationException and sends nothing.
      *
-     * Optional, and today a no-op: the SDK holds no connection of its own, so the HTTP client it built is freed with
-     * the client, and an injected client is never touched.
+     * Optional: the SDK holds no connection of its own, so the HTTP client it built is freed with the client, and an
+     * injected client is never touched.
      *
      * ```php
      * $client->close();
      * ```
      */
-    public function close(): void {}
+    public function close(): void
+    {
+        $this->closed = true;
+    }
 
     /**
      * Get the account the API key belongs to, with its credits. Blocks up to about 2.5 minutes under the defaults.
@@ -215,7 +220,7 @@ final class AlsoAskedClient
      */
     public function getAccount(\DateTimeInterface|float|int|null $deadline = null): Account
     {
-        return $this->engine->resources->account($deadline);
+        return $this->engine()->resources->account($deadline);
     }
 
     /**
@@ -241,7 +246,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): SearchPage {
-        return $this->engine->history->page($page, $count, $deadline);
+        return $this->engine()->history->page($page, $count, $deadline);
     }
 
     /**
@@ -260,7 +265,7 @@ final class AlsoAskedClient
      */
     public function getSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): Search
     {
-        return $this->engine->resources->search(Arguments::searchId($searchId), $deadline);
+        return $this->engine()->resources->search(Arguments::searchId($searchId), $deadline);
     }
 
     /**
@@ -280,7 +285,7 @@ final class AlsoAskedClient
      */
     public function deleteSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): ResponseMeta
     {
-        return $this->engine->resources->delete(Arguments::searchId($searchId), $deadline);
+        return $this->engine()->resources->delete(Arguments::searchId($searchId), $deadline);
     }
 
     /**
@@ -307,8 +312,9 @@ final class AlsoAskedClient
      * }
      * ```
      *
-     * @param list<string>|string $terms the terms, in order; a string is one term. Send trimmed terms: the API trims
-     *                                   and merges equal ones
+     * @param list<string>|string $terms the terms, in order; a string is one term. They are sent unchanged:
+     *                                   identical terms are a ValidationException, and the API trims the others and
+     *                                   merges those that become equal
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|float|int $waitTimeout seconds for the whole call, polls included; default 1200
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
@@ -322,9 +328,9 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        $request = SearchRequest::create($terms, $options, $this->engine->seams);
+        $request = SearchRequest::create($terms, $options, $this->engine()->seams);
 
-        return $this->engine->lifecycle->perform($request, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
+        return $this->engine()->lifecycle->perform($request, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
     }
 
     /**
@@ -349,8 +355,9 @@ final class AlsoAskedClient
      * echo $search->id, "\n";
      * ```
      *
-     * @param list<string>|string $terms the terms, in order; a string is one term. Send trimmed terms: the API trims
-     *                                   and merges equal ones
+     * @param list<string>|string $terms the terms, in order; a string is one term. They are sent unchanged:
+     *                                   identical terms are a ValidationException, and the API trims the others and
+     *                                   merges those that become equal
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
      *
@@ -362,9 +369,9 @@ final class AlsoAskedClient
         ?SearchOptions $options = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
-        $request = SearchRequest::create($terms, $options, $this->engine->seams);
+        $request = SearchRequest::create($terms, $options, $this->engine()->seams);
 
-        return $this->engine->lifecycle->start($request, $deadline);
+        return $this->engine()->lifecycle->start($request, $deadline);
     }
 
     /**
@@ -388,7 +395,7 @@ final class AlsoAskedClient
     ): Search {
         $id = Arguments::searchId($searchId);
 
-        return $this->engine->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
+        return $this->engine()->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
     }
 
     /**
@@ -417,7 +424,7 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): iterable {
-        return $this->engine->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $deadline);
+        return $this->engine()->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $deadline);
     }
 
     /**
@@ -428,10 +435,25 @@ final class AlsoAskedClient
      * // Store $key with the job, then pass it as SearchOptions::$idempotencyKey.
      * ```
      *
+     * @throws ConfigurationException when the client is closed
      * @throws InvalidArgumentException
      */
     public function newIdempotencyKey(): string
     {
-        return Arguments::idempotencyKey($this->engine->seams->newKey());
+        return Arguments::idempotencyKey($this->engine()->seams->newKey());
+    }
+
+    /**
+     * The parts the calls delegate to, while the client is open.
+     *
+     * @throws ConfigurationException when the client is closed
+     */
+    private function engine(): Engine
+    {
+        if ($this->closed) {
+            throw new ConfigurationException('The client is closed. Create a new AlsoAskedClient to make more calls.');
+        }
+
+        return $this->engine;
     }
 }

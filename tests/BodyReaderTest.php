@@ -121,11 +121,11 @@ final class BodyReaderTest extends TestCase
         self::assertSame('ok', $response->body);
     }
 
-    public function testARetryAfterDateNeedsAReadableDateHeader(): void
+    public function testARetryAfterDateCountsFromTheLocalClockWhenTheDateHeaderIsMalformed(): void
     {
         $response = new Response(429, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT'], ['Date', 'yesterday']], '');
 
-        self::assertNull($response->retryAfter(1_796_126_400.0));
+        self::assertSame(30.0, $response->retryAfter(1_796_126_400.0));
         self::assertSame(30.0, (new Response(429, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT'], ['Date', 'Tue, 01 Dec 2026 12:00:00 GMT']], ''))->retryAfter(0.0));
     }
 

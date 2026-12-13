@@ -12,8 +12,8 @@ $client = AlsoAskedClient::fromEnv();
 $search = $client->startSearch(['When to plant out broad beans?']);
 
 try {
-    // Production: waitTimeout: 1200; 0 exercises the timeout path in this example.
-    $client->waitForSearch($search->id, waitTimeout: 0);
+    // Production: waitTimeout: 1200; with 0 it reads the search once, then raises if it is still running.
+    $search = $client->waitForSearch($search->id, waitTimeout: 0);
 } catch (SearchWaitTimeoutException $e) {
     echo "Still running: {$e->searchId}\n";
     if ($e->searchId === null) {

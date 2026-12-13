@@ -15,14 +15,25 @@ final readonly class SearchPoll extends BaseCall
 {
     /**
      * A poll of the search with this ID, whose facts the ledger keeps.
+     *
+     * @param null|CallBounds $firstAttempt the bounds of the first attempt when they differ from the call's: the
+     *                                      deadline alone for the first GET of waitForSearch(), which the wait
+     *                                      timeout doesn't cap
      */
     public function __construct(
         private string $pollId,
         Limits $limits,
         CallBounds $bounds,
         private SearchLedger $ledger,
+        private ?CallBounds $firstAttempt = null,
     ) {
         parent::__construct('GET', "/search/{$pollId}", "/search/{$pollId}", $limits, $bounds);
+    }
+
+    #[\Override]
+    public function firstAttemptBounds(): CallBounds
+    {
+        return $this->firstAttempt ?? $this->bounds();
     }
 
     #[\Override]

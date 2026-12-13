@@ -55,7 +55,7 @@ final readonly class Config
         self::validateLimits($tuning);
         $resolved = self::resolveEnvironment($apiKey, $environment, $baseUrl);
         $this->environment = $resolved;
-        $this->baseUrl = $baseUrl === null ? self::environmentBaseUrl($resolved) : self::validateBaseUrl($baseUrl);
+        $this->baseUrl = $baseUrl === null ? self::environmentBaseUrl($resolved) : BaseUrl::validate($baseUrl);
         $this->maxRetries = $tuning->maxRetries;
         $this->requestTimeout = $tuning->requestTimeout === null ? null : (float) $tuning->requestTimeout;
         $this->maxRetryWait = (float) $tuning->maxRetryWait;
@@ -162,94 +162,5 @@ final readonly class Config
     private static function environmentBaseUrl(?Environment $environment): string
     {
         return $environment === Environment::Live ? Defaults::LIVE_BASE_URL : Defaults::SANDBOX_BASE_URL;
-    }
-
-    /**
-     * A base URL without its trailing slash, which must be https, or http to a loopback host, and have a path.
-     *
-     * @throws ConfigurationException
-     */
-    private static function validateBaseUrl(string $baseUrl): string
-    {
-        $candidate = \trim($baseUrl);
-        if ($candidate === '') {
-            throw new ConfigurationException(
-                'The base URL is empty. Include the API version, for example https://alsoaskedapi.com/v1.1.',
-            );
-        }
-        if (\str_ends_with($candidate, '/')) {
-            $candidate = \substr($candidate, 0, -1);
-        }
-        $parts = \parse_url($candidate);
-        if ($parts === false) {
-            throw new ConfigurationException("The base URL isn't a valid URL.");
-        }
-        self::validateUrlParts($parts, $candidate);
-
-        return $candidate;
-    }
-
-    /**
-     * Check the scheme, host and path of a parsed base URL.
-     *
-     * @param array<string, int|string> $parts
-     *
-     * @throws ConfigurationException
-     */
-    private static function validateUrlParts(array $parts, string $candidate): void
-    {
-        $scheme = \strtolower((string) ($parts['scheme'] ?? ''));
-        $host = (string) ($parts['host'] ?? '');
-        if (($scheme !== 'http' && $scheme !== 'https') || $host === '') {
-            throw new ConfigurationException('The base URL must be an https URL, except to a loopback host.');
-        }
-        if (!isset($parts['path']) || $parts['path'] === '') {
-            throw new ConfigurationException(
-                "The base URL {$candidate} has no path. "
-                .'Include the API version, for example https://alsoaskedapi.com/v1.1.',
-            );
-        }
-        if (self::hasExtras($parts, $candidate)) {
-            throw new ConfigurationException(
-                'The base URL must not have a query string, a fragment or a user name or password.',
-            );
-        }
-        if ($scheme === 'http' && !self::isLoopback($host)) {
-            throw new ConfigurationException('Plain http base URLs are allowed only to a loopback host.');
-        }
-    }
-
-    /**
-     * Whether a base URL carries a query string, a fragment or user information, which would corrupt the paths.
-     *
-     * @param array<string, int|string> $parts
-     */
-    private static function hasExtras(array $parts, string $candidate): bool
-    {
-        $keys = \array_intersect(['query', 'fragment', 'user', 'pass'], \array_keys($parts));
-
-        return $keys !== [] || \str_contains($candidate, '?') || \str_contains($candidate, '#');
-    }
-
-    /**
-     * Whether a host is `localhost` or a loopback IP address.
-     */
-    private static function isLoopback(string $host): bool
-    {
-        $host = \trim($host, '[]');
-        if (\strtolower($host) === 'localhost') {
-            return true;
-        }
-        // inet_pton warns about a host that isn't an address, which only means that it is no loopback address.
-        $packed = @\inet_pton($host);
-        if ($packed === false) {
-            return false;
-        }
-
-        return match (\strlen($packed)) {
-            4 => $packed[0] === "\x7F",
-            16 => $packed === \str_repeat("\0", 15)."\x01",
-            default => false,
-        };
     }
 }

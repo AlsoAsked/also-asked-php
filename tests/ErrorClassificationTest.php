@@ -222,8 +222,9 @@ final class ErrorClassificationTest extends TestCase
 
     public function testHeadersAreFoundByNameInPairsAndInMaps(): void
     {
-        self::assertSame('b', Headers::first([['A', 'a'], ['B', 'b']], 'b'));
-        self::assertNull(Headers::first([['A', 'a']], 'x'));
+        self::assertSame('b', Headers::single([['A', 'a'], ['B', 'b']], 'b'));
+        self::assertNull(Headers::single([['A', 'a']], 'x'));
+        self::assertNull(Headers::single([['A', 'a'], ['B', 'b'], ['a', 'a']], 'A'));
         self::assertSame('v', Headers::lookup(['x-name' => [' v ', 'w']], 'X-Name'));
         self::assertSame('v', Headers::lookup([0 => 'ignored', 'X-NAME' => "\tv"], 'x-name'));
         self::assertNull(Headers::lookup(['x-name' => []], 'x-name'));

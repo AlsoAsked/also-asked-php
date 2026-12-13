@@ -31,6 +31,8 @@ final class AttemptLog
 
     private ?float $lastAttemptAt = null;
 
+    private ?Sent $lastSent = null;
+
     private ?float $lastResponseAt = null;
 
     private ?ResponseMeta $pollMeta;
@@ -92,6 +94,7 @@ final class AttemptLog
     public function recordSent(Sent $sent): void
     {
         $this->lastAttemptAt = $sent->sentAt;
+        $this->lastSent = $sent;
         $response = $sent->response;
         if ($response === null) {
             return;
@@ -100,6 +103,14 @@ final class AttemptLog
         $this->lastResponseAt = $response->arrivedAt;
         $this->lastResponseMeta = $response->meta($this->call->idempotencyKey());
         $this->lastResponseRetryAfter = $response->retryAfter($response->arrivedAt);
+    }
+
+    /**
+     * The last attempt as it ended, or null before the first.
+     */
+    public function lastSent(): ?Sent
+    {
+        return $this->lastSent;
     }
 
     /**
@@ -275,12 +286,12 @@ final class AttemptLog
      */
     private function recordIds(Response $response): void
     {
-        $requestId = $response->header('X-Request-Id');
-        $rayId = $response->header('CF-Ray');
-        if ($requestId !== null && $requestId !== '') {
+        $requestId = $response->requestId();
+        $rayId = $response->rayId();
+        if ($requestId !== null) {
             $this->requestIds[] = $requestId;
         }
-        if ($rayId !== null && $rayId !== '') {
+        if ($rayId !== null) {
             $this->rayIds[] = $rayId;
         }
     }

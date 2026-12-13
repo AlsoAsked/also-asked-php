@@ -21,10 +21,10 @@ final readonly class Reply
     ) {}
 
     /**
-     * The first value of a header, matched without regard to case.
+     * The value of a header, matched without regard to case; null when it is missing or occurs more than once.
      */
     public function header(string $name): ?string
     {
-        return Headers::first($this->headers, $name);
+        return Headers::single($this->headers, $name);
     }
 }

@@ -117,19 +117,32 @@ final class Coerce
     }
 
     /**
-     * A timestamp string as a UTC date, or null when it doesn't start like an ISO 8601 date and time.
+     * An RFC 3339 date-time with `Z` or a numeric offset as a UTC date, or null for anything else.
+     *
+     * `T` and `Z` may be lower case, and a fraction of any length is truncated to microseconds. A zone-less value, a
+     * date alone, another format, a date or time that doesn't exist and a value that isn't a string are null
+     * (CONTRACT.md, "Responses").
      */
     public static function date(mixed $value): ?\DateTimeImmutable
     {
-        if (!\is_string($value) || \preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/', $value) !== 1) {
+        $pattern = '/^([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?'
+            .'(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))$/D';
+        if (!\is_string($value) || \preg_match($pattern, $value, $part, PREG_UNMATCHED_AS_NULL) !== 1) {
             return null;
         }
+        [, $year, $month, $day, $hour, $minute, $second, $fraction, $sign, $offsetHours, $offsetMinutes] = $part;
+        $fields = [$year, $month, $day, $hour, $minute, $second, $offsetHours ?? '0', $offsetMinutes ?? '0'];
+        if (!self::exists(\array_map(\intval(...), $fields))) {
+            return null;
+        }
+        $offset = $sign === null || $offsetHours === null || $offsetMinutes === null
+            ? '+00:00'
+            : "{$sign}{$offsetHours}:{$offsetMinutes}";
+        $micros = \substr(\str_pad($fraction ?? '', 6, '0'), 0, 6);
+        // Every field was checked above, so the text always parses.
+        $date = new \DateTimeImmutable("{$year}-{$month}-{$day}T{$hour}:{$minute}:{$second}.{$micros}{$offset}");
 
-        try {
-            return (new \DateTimeImmutable($value, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'));
-        } catch (\Exception) {
-            return null;
-        }
+        return $date->setTimezone(new \DateTimeZone('UTC'));
     }
 
     /**
@@ -180,5 +193,24 @@ final class Coerce
         }
 
         return new Coordinates((float) $latitude, (float) $longitude);
+    }
+
+    /**
+     * Whether the date, the time of day and the offset of a matched RFC 3339 date-time exist.
+     *
+     * The fields are the year, month, day, hour, minute and second, then the offset's hours and minutes.
+     *
+     * @param array{int, int, int, int, int, int, int, int} $fields
+     */
+    private static function exists(array $fields): bool
+    {
+        [$year, $month, $day, $hour, $minute, $second, $offsetHours, $offsetMinutes] = $fields;
+
+        return \checkdate($month, $day, $year)
+            && $hour <= 23
+            && $minute <= 59
+            && $second <= 59
+            && $offsetHours <= 23
+            && $offsetMinutes <= 59;
     }
 }

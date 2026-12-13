@@ -63,27 +63,26 @@ final readonly class SearchLifecycle
             return $search;
         }
 
-        return $this->poll($search->id, $state, $bound, $waitBound, $this->gapsAfterPost());
+        return $this->poll($search->id, $state, CallBounds::of($bound, $waitBound), null, $this->gapsAfterPost());
     }
 
     /**
      * Send the search and return it as the API answered, complete or not: the body of startSearch().
      *
-     * The call waits at most for the default wait timeout, and for a conflict only for the start-search budget.
+     * It has no wait timeout: only the deadline bounds it, and a conflict is waited out only for the start-search
+     * budget.
      *
      * @throws AlsoAskedException
      */
     public function start(SearchRequest $request, \DateTimeInterface|float|int|null $deadline): Search
     {
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), true);
-        $clock = $this->deadlines->clock();
-        $bounds = CallBounds::of($this->deadlines->bound($deadline), new Deadline($clock, Defaults::WAIT_TIMEOUT));
         $done = $this->post(
             $request,
             $state,
-            $bounds,
+            CallBounds::of($this->deadlines->bound($deadline)),
             Defaults::REQUEST_TIMEOUT_OTHER,
-            new Deadline($clock, Defaults::START_SEARCH_CONFLICT_BUDGET),
+            new Deadline($this->deadlines->clock(), Defaults::START_SEARCH_CONFLICT_BUDGET),
         );
 
         return $this->reader->started($done, $request->key, $state);
@@ -91,6 +90,9 @@ final readonly class SearchLifecycle
 
     /**
      * Wait for an existing search, polling it at once.
+     *
+     * The wait timeout doesn't cap the first GET: its time to headers is the request timeout cut at the deadline, and
+     * it reads the whole body, so a wait timeout of 0 still reads the search once.
      *
      * @param float|int $waitTimeout seconds for the whole call
      *
@@ -103,14 +105,10 @@ final readonly class SearchLifecycle
     ): Search {
         $waitSeconds = $this->deadlines->waitSeconds($waitTimeout);
         $state = SearchState::waiting($this->now());
+        $bound = $this->deadlines->bound($deadline);
+        $bounds = CallBounds::of($bound, new Deadline($this->deadlines->clock(), $waitSeconds));
 
-        return $this->poll(
-            $searchId,
-            $state,
-            $this->deadlines->bound($deadline),
-            new Deadline($this->deadlines->clock(), $waitSeconds),
-            $this->gapsFromNow(),
-        );
+        return $this->poll($searchId, $state, $bounds, CallBounds::of($bound), $this->gapsFromNow());
     }
 
     /**
@@ -151,6 +149,8 @@ final readonly class SearchLifecycle
     /**
      * Poll a search, a gap apart, until it is complete.
      *
+     * @param CallBounds $bounds the deadline and the wait timeout
+     * @param null|CallBounds $first the bounds of the first poll's first attempt, when they aren't `$bounds`
      * @param \Generator<int, float> $gaps seconds to sleep before each poll
      *
      * @throws AlsoAskedException
@@ -158,11 +158,10 @@ final readonly class SearchLifecycle
     private function poll(
         string $searchId,
         SearchState $state,
-        Deadline $bound,
-        Deadline $waitBound,
+        CallBounds $bounds,
+        ?CallBounds $first,
         \Generator $gaps,
     ): Search {
-        $bounds = CallBounds::of($bound, $waitBound);
         while (true) {
             $gap = $gaps->current();
             $this->deadlines->clock()->sleep($bounds->cut($gap));
@@ -180,27 +179,30 @@ final readonly class SearchLifecycle
                     ),
                 );
             }
-            $search = $this->pollOnce($searchId, $state, $bound, $waitBound);
+            $search = $this->pollOnce($searchId, $state, $bounds, $first);
             if ($search !== null) {
                 return $search;
             }
+            $first = null;
         }
     }
 
     /**
      * One poll, and the complete search it found, or null while the search is still running.
      *
+     * @param null|CallBounds $first the bounds of the first attempt, when they aren't `$bounds`
+     *
      * @throws AlsoAskedException
      */
-    private function pollOnce(string $searchId, SearchState $state, Deadline $bound, Deadline $waitBound): ?Search
+    private function pollOnce(string $searchId, SearchState $state, CallBounds $bounds, ?CallBounds $first): ?Search
     {
-        $bounds = CallBounds::of($bound, $waitBound);
-        $remaining = $bounds->remaining();
+        $remaining = ($first ?? $bounds)->remaining();
         $call = new SearchPoll(
             $searchId,
             Limits::from($this->config)->cappedAt($remaining !== null && $remaining <= 0.0 ? null : $remaining),
             $bounds,
             $state,
+            $first,
         );
         $done = $this->requester->execute($call);
         $state->record($done);

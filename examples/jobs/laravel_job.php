@@ -7,6 +7,7 @@ namespace Examples\Jobs;
 // snippet:start queue_job_laravel op.performSearch helper.newIdempotencyKey
 use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Exception\AlsoAskedException;
+use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\SearchOptions;
@@ -41,6 +42,7 @@ final class RunSearch implements ShouldQueue
      *
      * @param list<string> $terms
      *
+     * @throws ConfigurationException
      * @throws InvalidArgumentException
      */
     public static function enqueue(AlsoAskedClient $client, array $terms): void

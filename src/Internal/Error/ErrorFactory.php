@@ -54,8 +54,34 @@ final class ErrorFactory
 
     /**
      * The error for a response that isn't a success; the caller throws it.
+     *
+     * After an ambiguous POST /search it is the unknown outcome, with the response's own error as its cause, unless
+     * the response proves that no search was created.
      */
     public function forResponse(Response $response, CallFacts $facts, Observation $seen): AlsoAskedException
+    {
+        $error = $this->responseOnly($response, $facts, $seen);
+        $unknown = $facts->unknownOutcome;
+        $retryAfter = $response->retryAfter($this->clock->now());
+        if ($unknown === null) {
+            return $error;
+        }
+        if (Status::isRedirect($response->status)) {
+            $meta = $response->meta($facts->idempotencyKey);
+
+            return $this->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $error);
+        }
+        if (ErrorClassifier::provesNoSearch($response->status, $response->errorBody()->type())) {
+            return $error;
+        }
+
+        return $this->outcomeUnknown($facts->withIdentity($seen->identity), $unknown, $seen->meta, $retryAfter, $error);
+    }
+
+    /**
+     * The error a response that isn't a success makes on its own, the cause of an unknown outcome.
+     */
+    public function responseOnly(Response $response, CallFacts $facts, Observation $seen): AlsoAskedException
     {
         if (Status::isRedirect($response->status)) {
             return $this->redirect($response, $facts);
@@ -63,41 +89,14 @@ final class ErrorFactory
         $retryAfter = $response->retryAfter($this->clock->now());
         $classified = ErrorClassifier::classify($response->status, $response->errorBody(), $response->header('Allow'));
         $facts = $facts->withIdentity($seen->identity);
-        $type = $response->errorBody()->type();
-        $error = $this->make(
+
+        return $this->make(
             $classified,
             Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $seen->identity),
             $response,
             $facts->context($seen->meta, $retryAfter),
             $facts->resumePage,
         );
-        $unknown = $facts->unknownOutcome;
-        if ($unknown !== null && !ErrorClassifier::provesNoSearch($response->status, $type)) {
-            return $this->outcomeUnknown($facts, $unknown, $seen->meta, $retryAfter, $error);
-        }
-
-        return $error;
-    }
-
-    /**
-     * A redirect: an UnexpectedResponseException, or the unknown outcome of a search that a redirect may have followed.
-     */
-    public function redirect(Response $response, CallFacts $facts): AlsoAskedException
-    {
-        $location = $response->header('Location');
-        $meta = $response->meta($facts->idempotencyKey);
-        $retryAfter = $response->retryAfter($this->clock->now());
-        $error = new UnexpectedResponseException(
-            Messages::redirect($location, $facts->identity),
-            $response->status,
-            $facts->context($meta, $retryAfter),
-            $response->contentType(),
-            Messages::excerpt($response->body),
-            $location,
-        );
-        $unknown = $facts->unknownOutcome;
-
-        return $unknown === null ? $error : $this->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $error);
     }
 
     /**
@@ -203,6 +202,25 @@ final class ErrorFactory
     public function deadlineTimeout(CallFacts $facts): ApiTimeoutException
     {
         return new ApiTimeoutException(Messages::deadlineTimeout($facts->identity), $facts->context(null, null));
+    }
+
+    /**
+     * A redirect, as an UnexpectedResponseException.
+     */
+    private function redirect(Response $response, CallFacts $facts): UnexpectedResponseException
+    {
+        $location = $response->header('Location');
+        $meta = $response->meta($facts->idempotencyKey);
+        $retryAfter = $response->retryAfter($this->clock->now());
+
+        return new UnexpectedResponseException(
+            Messages::redirect($location, $facts->identity),
+            $response->status,
+            $facts->context($meta, $retryAfter),
+            $response->contentType(),
+            Messages::excerpt($response->body),
+            $location,
+        );
     }
 
     /**

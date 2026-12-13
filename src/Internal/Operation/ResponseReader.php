@@ -69,7 +69,7 @@ final readonly class ResponseReader
      */
     public function started(Completed $done, string $key, SearchLedger $ledger): Search
     {
-        $replayed = $done->response->header('Idempotent-Replayed') === 'true';
+        $replayed = \strcasecmp(\trim($done->response->header('Idempotent-Replayed') ?? '', " \t"), 'true') === 0;
         $meta = MetaCopy::withKey($done->meta, $key, $replayed);
 
         return $this->decode(
