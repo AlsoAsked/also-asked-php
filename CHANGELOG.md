@@ -33,6 +33,8 @@ All notable changes to this package are documented in this file. The format is b
   `rateLimit` or `credits` of the metadata is `null`, and a negative credits header does too. An API key or
   `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`, and the message of an unknown-endpoint
   error no longer adds a base URL hint to the API's own.
+- `Webhooks::verify()` takes the first element of a signature or timestamp header that joins several values with a
+  comma, and an authentic body whose `event_id` isn't a string is a `WebhookMalformedBodyException`.
 
 ## [2.0.1] - 2026-12-12
 

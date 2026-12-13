@@ -34,11 +34,14 @@ final class WebhookEventHydrator
         }
         $search = SearchHydrator::hydrate($body);
         $eventId = $body['event_id'] ?? null;
+        if (!$isV1 && !\is_string($eventId)) {
+            throw new DecodeFailure('event_id is not a string');
+        }
         $type = $body['event_type'] ?? null;
         $environment = $body['environment'] ?? null;
 
         return new WebhookEvent(
-            $isV1 || !\is_string($eventId) ? null : $eventId,
+            $isV1 ? null : $eventId,
             new WebhookFormatValue($isV1 ? 'v1' : 'v1.1'),
             !$isV1 && \is_string($type) ? new WebhookEventTypeValue($type) : null,
             !$isV1 && \is_string($environment) ? new EnvironmentValue($environment) : null,

@@ -104,6 +104,15 @@ final class WebhooksTest extends TestCase
         Webhooks::verify('', $headers, self::KEY);
     }
 
+    public function testAHeaderThatJoinsSeveralValuesWithACommaUsesTheFirst(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $signed = WebhookSigner::sign($body, self::KEY);
+        $headers = ['X-AlsoAsked-Timestamp' => $signed['x-alsoasked-timestamp'].', 1', 'X-AlsoAsked-Signature' => $signed['x-alsoasked-signature'].', '.\str_repeat('0', 96)];
+
+        self::assertSame('search_succeeded', Webhooks::verify($body, $headers, self::KEY)->type?->value);
+    }
+
     public function testABlankOrPaddedSigningKeyIsAConfigurationError(): void
     {
         foreach (['', ' ', self::KEY.' '] as $key) {

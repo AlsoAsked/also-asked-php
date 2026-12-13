@@ -102,8 +102,8 @@ final class WebhookVerifier
      */
     private static function signatureHeaders(array $headers): array
     {
-        $timestamp = Headers::lookup($headers, 'X-AlsoAsked-Timestamp');
-        $signature = Headers::lookup($headers, 'X-AlsoAsked-Signature');
+        $timestamp = self::firstElement(Headers::lookup($headers, 'X-AlsoAsked-Timestamp'));
+        $signature = self::firstElement(Headers::lookup($headers, 'X-AlsoAsked-Signature'));
         if ($timestamp === null || $signature === null) {
             throw new WebhookVerificationException(
                 'The webhook signature or timestamp header is missing.',
@@ -124,6 +124,14 @@ final class WebhookVerifier
         }
 
         return [$timestamp, $signature];
+    }
+
+    /**
+     * The first element of a header value that joins several with commas, trimmed of spaces and tabs.
+     */
+    private static function firstElement(?string $value): ?string
+    {
+        return $value === null ? null : \trim(\explode(',', $value, 2)[0], " \t");
     }
 
     /**

@@ -188,6 +188,18 @@ final class DecodeTest extends TestCase
         self::assertSame('sandbox', $event->environment?->value);
     }
 
+    public function testAnEventIdOrSearchIdThatIsNotAStringIsRefused(): void
+    {
+        foreach (['{"event_id":12,"id":"s-1"}', '{"event_id":null,"id":"s-1"}', '{"event_id":"e-1","id":12}'] as $body) {
+            try {
+                WebhookEventHydrator::hydrate($body);
+                self::fail("{$body} should be refused");
+            } catch (DecodeFailure) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testAVersionOneBodyThatIsNotWellFormedIsRefused(): void
     {
         foreach ([
