@@ -9,6 +9,7 @@ use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
 use AlsoAsked\Api\Exception\MethodNotAllowedException;
+use AlsoAsked\Api\Exception\NotFoundException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\SearchDeletedException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
@@ -89,16 +90,16 @@ final class ErrorFactory
         $retryAfter = $response->retryAfter($this->clock->now());
         $classified = ErrorClassifier::classify($response->status, $response->errorBody(), $response->header('Allow'));
         $facts = $facts->withIdentity($seen->identity);
-
         $identity = $seen->identity;
+        $message = Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $identity);
+        // A typed not_found means the search is gone, so waiting for it would only 404 again.
+        if ($classified->class !== NotFoundException::class) {
+            $message = $this->known($facts, $identity, $message);
+        }
 
         return $this->make(
             $classified,
-            $this->known(
-                $facts,
-                $identity,
-                Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $identity),
-            ),
+            $message,
             $response,
             $facts->context($seen->meta, $retryAfter),
             $facts->resumePage,

@@ -67,7 +67,7 @@ final readonly class RequestIdentity
      */
     public function notSent(): string
     {
-        return " No request was sent: the call's time limit had passed, {$this->endpoint}.";
+        return " No request was sent, {$this->endpoint}.";
     }
 
     /**

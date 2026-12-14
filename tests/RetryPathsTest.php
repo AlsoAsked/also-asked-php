@@ -10,6 +10,7 @@ use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
+use AlsoAsked\Api\Exception\NotFoundException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Exception\SearchWaitTimeoutException;
@@ -328,7 +329,7 @@ final class RetryPathsTest extends TestCase
                 return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s-1","status":"running","queries":[]}');
             }
 
-            return self::reply(404, [['Content-Type', 'application/json']], '{"status":"not_found"}');
+            return self::reply(404, [['Content-Type', 'text/html']], '<html>gone</html>');
         });
 
         try {
@@ -341,6 +342,22 @@ final class RetryPathsTest extends TestCase
             self::assertFalse($error->retryable);
             self::assertSame('s-1', $error->searchId);
             self::assertStringContainsString('Search s-1 was created. To keep waiting for it, call waitForSearch("s-1"); '."don't perform it again. No request ID;", $error->getMessage());
+        }
+    }
+
+    public function testATypedNotFoundOfAPollAfterTheSearchWasCreatedHasNoAdviceToWait(): void
+    {
+        $client = $this->client(static fn (Request $request): Reply => $request->method === 'POST'
+            ? self::reply(200, [['Content-Type', 'application/json']], '{"id":"s-1","status":"running","queries":[]}')
+            : self::reply(404, [['Content-Type', 'application/json']], '{"status":"not_found"}'));
+
+        try {
+            $client->performSearch('one');
+            self::fail('A typed 404 poll is an error');
+        } catch (NotFoundException $error) {
+            self::assertFalse($error->retryable);
+            self::assertSame('s-1', $error->searchId);
+            self::assertStringNotContainsString('was created', $error->getMessage());
         }
     }
 

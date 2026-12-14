@@ -151,7 +151,7 @@ final class ErrorClassificationTest extends TestCase
         self::assertStringStartsWith('The request timed out.', Messages::timeout($identity));
         self::assertStringStartsWith("The call's deadline passed", Messages::deadlineTimeout($identity, 1));
         self::assertStringEndsWith(
-            "No request was sent: the call's time limit had passed, POST /search.",
+            'No request was sent, POST /search.',
             Messages::deadlineTimeout($identity, 0),
         );
         self::assertSame(
