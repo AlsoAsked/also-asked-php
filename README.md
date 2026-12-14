@@ -233,7 +233,9 @@ exist in Laravel and Symfony.
 
 The SDK already retries connection failures, 5xx responses and short rate-limit waits, twice by default. The rate limit
 is 200 requests per rolling 5 minutes, per API key and per IP address. Every exception has `retryable` and, for
-support, `requestId`.
+support, `requestId`. When `performSearch()` fails while it waits for a search it has already created, the exception
+has `retryable` false whatever its class, carries `searchId` and says so in its message: call
+`waitForSearch($e->searchId)` to keep waiting, and don't perform the search again.
 
 ## Retrying without paying twice
 

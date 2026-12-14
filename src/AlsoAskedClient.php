@@ -303,6 +303,10 @@ final class AlsoAskedClient
      * again with the same terms in the same order, the same options and the exception's idempotencyKey before its
      * retryBefore to get it without paying twice.
      *
+     * If a poll fails after the search was created, the exception has retryable false whatever its class and carries
+     * its searchId, and its message says so: call waitForSearch() with that ID to keep waiting, and don't perform the
+     * search again.
+     *
      * ```php
      * use AlsoAsked\Api\SearchOptions;
      *

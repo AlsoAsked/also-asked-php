@@ -55,6 +55,13 @@ final readonly class SearchPoll extends BaseCall
     }
 
     #[\Override]
+    public function searchKnown(): bool
+    {
+        // Only performSearch() polls under a key.
+        return $this->ledger->idempotencyKey() !== null;
+    }
+
+    #[\Override]
     public function waitsOutRateLimit(): bool
     {
         return true;

@@ -79,6 +79,21 @@ All notable changes to this package are documented in this file. The format is b
 - `Webhooks::verify()` refuses a signing key that is empty or whose first or last character is a space, a control
   character or isn't printable ASCII, and a signature or timestamp header that is empty after trimming is
   `missing_header`.
+- An exception that `performSearch()` raises after the search was created (a poll failed once the `POST` had
+  answered) now has `retryable` set to `false` whatever its class, because performing the search again would create
+  and charge a second one. Its message says so after the class's own text and before the request IDs: `Search {id} was
+  created. To keep waiting for it, call waitForSearch("{id}"); don't perform it again.` The exception carries the
+  `searchId`, including when the poll's body doesn't decode. `waitForSearch()` and every other call keep their own
+  `retryable`.
+- A poll that gets `429` over and over without a usable `Retry-After` now waits longer after each one (about 1 s, 2 s,
+  4 s and so on up to 8 s, each with the usual jitter) and starts again from the shortest wait after any other
+  response, instead of polling about once a second for the whole wait. A poll's `429` still doesn't count against
+  `maxRetries`.
+- A call whose `deadline` had already passed before its first attempt now sends nothing and raises an
+  `ApiTimeoutException` with `attempts` 0 and a message that ends `No request was sent: the call's time limit had
+  passed, GET /account.` (with the call's own method and path), instead of saying that no response arrived.
+- A base URL with an empty port, such as `https://host:/v1.1`, is a `ConfigurationException`, like a port outside 1 to
+  65535, and is never read as the scheme's default port.
 
 ## [2.0.1] - 2026-12-12
 

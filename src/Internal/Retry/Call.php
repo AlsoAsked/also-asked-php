@@ -77,6 +77,11 @@ interface Call
     public function waitsOutRateLimit(): bool;
 
     /**
+     * Whether the call polls the search that `performSearch()` created, so that its errors say to wait for it again.
+     */
+    public function searchKnown(): bool;
+
+    /**
      * The bound after which the call stops waiting for another request to release its key, or null when it has none.
      */
     public function conflictBound(): ?Deadline;

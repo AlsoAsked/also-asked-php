@@ -55,11 +55,17 @@ final readonly class ResponseReader
     /**
      * The search of a call that read it.
      *
+     * @param null|string $searchId the search the call polled, which a body that doesn't decode leaves in the error
+     *
      * @throws AlsoAskedException
      */
-    public function search(Completed $done): Search
+    public function search(Completed $done, ?string $searchId = null): Search
     {
-        return $this->decode($done, static fn (mixed $wire): Search => SearchHydrator::hydrate($wire, $done->meta));
+        return $this->decode(
+            $done,
+            static fn (mixed $wire): Search => SearchHydrator::hydrate($wire, $done->meta),
+            searchId: $searchId,
+        );
     }
 
     /**
@@ -88,19 +94,25 @@ final readonly class ResponseReader
      * @param \Closure(mixed): T $hydrate builds the model from the decoded JSON
      * @param null|string $key the idempotency key the error carries
      * @param null|string $resendKey the key of a search that may exist, which the error asks the caller to resend with
+     * @param null|string $searchId the search the call is about, which the error carries
      *
      * @return T
      *
      * @throws AlsoAskedException
      */
-    private function decode(Completed $done, \Closure $hydrate, ?string $key = null, ?string $resendKey = null): mixed
-    {
+    private function decode(
+        Completed $done,
+        \Closure $hydrate,
+        ?string $key = null,
+        ?string $resendKey = null,
+        ?string $searchId = null,
+    ): mixed {
         try {
             return $hydrate($done->response->json());
         } catch (DecodeFailure $failure) {
             throw $this->errors->decodeFailure(
                 $done->response,
-                $done->facts($key, null),
+                $done->facts($key, $searchId),
                 $done->meta,
                 $resendKey,
                 $failure,

@@ -16,11 +16,15 @@ use AlsoAsked\Api\Model\ResponseMeta;
  */
 final readonly class Completed
 {
+    /**
+     * @param bool $searchKnown whether the call polled the search that `performSearch()` created
+     */
     public function __construct(
         public Response $response,
         public ResponseMeta $meta,
         public RequestIdentity $identity,
         public int $attempts,
+        public bool $searchKnown = false,
     ) {}
 
     /**
@@ -31,6 +35,14 @@ final readonly class Completed
      */
     public function facts(?string $key, ?string $searchId): CallFacts
     {
-        return new CallFacts($this->identity, $this->attempts, $key, $searchId, null, null);
+        return new CallFacts(
+            $this->identity,
+            $this->attempts,
+            $key,
+            $searchId,
+            null,
+            null,
+            searchKnown: $this->searchKnown,
+        );
     }
 }

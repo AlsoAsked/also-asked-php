@@ -149,7 +149,15 @@ final class ErrorClassificationTest extends TestCase
         self::assertStringContainsString('without a Location header', Messages::redirect(null, $identity));
         self::assertStringContainsString('No response; last attempt sent at 2026-12-01T12:00:00Z, POST /search.', Messages::noResponse($identity));
         self::assertStringStartsWith('The request timed out.', Messages::timeout($identity));
-        self::assertStringStartsWith("The call's deadline passed", Messages::deadlineTimeout($identity));
+        self::assertStringStartsWith("The call's deadline passed", Messages::deadlineTimeout($identity, 1));
+        self::assertStringEndsWith(
+            "No request was sent: the call's time limit had passed, POST /search.",
+            Messages::deadlineTimeout($identity, 0),
+        );
+        self::assertSame(
+            'Search s-1 was created. To keep waiting for it, call waitForSearch("s-1"); '."don't perform it again.",
+            Messages::searchKnown('s-1'),
+        );
         self::assertStringContainsString('was deleted. Perform a new search with a new idempotencyKey.', Messages::deletedOnStart('s-1', $identity));
         self::assertStringContainsString('was deleted while waiting for it', Messages::deletedWhileWaiting('s-1', $identity));
         self::assertStringContainsString("can't decode its content encoding 'br'", Messages::decodeFailure(200, $identity, null, 'br'));

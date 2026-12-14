@@ -90,9 +90,15 @@ final class ErrorFactory
         $classified = ErrorClassifier::classify($response->status, $response->errorBody(), $response->header('Allow'));
         $facts = $facts->withIdentity($seen->identity);
 
+        $identity = $seen->identity;
+
         return $this->make(
             $classified,
-            Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $seen->identity),
+            $this->known(
+                $facts,
+                $identity,
+                Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $identity),
+            ),
             $response,
             $facts->context($seen->meta, $retryAfter),
             $facts->resumePage,
@@ -112,8 +118,14 @@ final class ErrorFactory
         ?string $resendKey,
         \Throwable $cause,
     ): UnexpectedResponseException {
+        $identity = $facts->identity;
+
         return new UnexpectedResponseException(
-            Messages::decodeFailure($response->status, $facts->identity, $resendKey, $response->unsupportedEncoding),
+            $this->known(
+                $facts,
+                $identity,
+                Messages::decodeFailure($response->status, $identity, $resendKey, $response->unsupportedEncoding),
+            ),
             $response->status,
             $facts->context($meta, null),
             $response->contentType(),
@@ -185,7 +197,11 @@ final class ErrorFactory
      */
     public function noResponse(CallFacts $facts, ?\Throwable $cause, ?ResponseMeta $meta): ApiConnectionException
     {
-        return new ApiConnectionException(Messages::noResponse($facts->identity), $facts->context($meta, null), $cause);
+        return new ApiConnectionException(
+            $this->known($facts, $facts->identity, Messages::noResponse($facts->identity)),
+            $facts->context($meta, null),
+            $cause,
+        );
     }
 
     /**
@@ -193,15 +209,37 @@ final class ErrorFactory
      */
     public function timeout(CallFacts $facts, ?\Throwable $cause, ?ResponseMeta $meta): ApiTimeoutException
     {
-        return new ApiTimeoutException(Messages::timeout($facts->identity), $facts->context($meta, null), $cause);
+        return new ApiTimeoutException(
+            $this->known($facts, $facts->identity, Messages::timeout($facts->identity)),
+            $facts->context($meta, null),
+            $cause,
+        );
     }
 
     /**
-     * The caller's deadline passed before any response arrived.
+     * The caller's deadline passed before any response arrived, or before the first attempt.
      */
     public function deadlineTimeout(CallFacts $facts): ApiTimeoutException
     {
-        return new ApiTimeoutException(Messages::deadlineTimeout($facts->identity), $facts->context(null, null));
+        return new ApiTimeoutException(
+            Messages::deadlineTimeout($facts->identity, $facts->attempts),
+            $facts->context(null, null),
+        );
+    }
+
+    /**
+     * The message of an error that performSearch() raises once its search exists, with the search's sentence added.
+     *
+     * The sentence goes before the request-ID sentence that ends every message.
+     */
+    private function known(CallFacts $facts, RequestIdentity $identity, string $message): string
+    {
+        if (!$facts->searchKnown || $facts->searchId === null) {
+            return $message;
+        }
+        $suffix = $identity->suffix();
+
+        return \substr($message, 0, -\strlen($suffix)).' '.Messages::searchKnown($facts->searchId).$suffix;
     }
 
     /**
@@ -214,7 +252,7 @@ final class ErrorFactory
         $retryAfter = $response->retryAfter($this->clock->now());
 
         return new UnexpectedResponseException(
-            Messages::redirect($location, $facts->identity),
+            $this->known($facts, $facts->identity, Messages::redirect($location, $facts->identity)),
             $response->status,
             $facts->context($meta, $retryAfter),
             $response->contentType(),

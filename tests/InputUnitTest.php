@@ -168,6 +168,8 @@ final class InputUnitTest extends TestCase
             static fn () => $make(baseUrl: 'https://example.test/v1.1//'),
             static fn () => $make(baseUrl: 'https://example.test/v1'),
             static fn () => $make(baseUrl: 'https://example.test:0/v1.1'),
+            static fn () => $make(baseUrl: 'https://example.test:/v1.1'),
+            static fn () => $make(baseUrl: 'http://127.0.0.1:/v1.1'),
             static fn () => $make(baseUrl: 'http://127.0.0.1.example.test/v1.1'),
         ];
         foreach ($cases as $case) {

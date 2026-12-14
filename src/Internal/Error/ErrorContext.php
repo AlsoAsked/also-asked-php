@@ -24,6 +24,8 @@ final readonly class ErrorContext
      * @param list<string> $rayIds every Ray ID seen, in order
      * @param int $attempts how many attempts the call sent
      * @param null|string $idempotencyKey the key the call carried, or null
+     * @param bool $searchKnown whether `performSearch()` raised the error once the search existed, which makes it not
+     *                          retryable
      */
     public function __construct(
         public ?string $requestId = null,
@@ -36,5 +38,6 @@ final readonly class ErrorContext
         public array $rayIds = [],
         public int $attempts = 0,
         public ?string $idempotencyKey = null,
+        public bool $searchKnown = false,
     ) {}
 }

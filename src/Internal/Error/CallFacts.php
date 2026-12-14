@@ -25,6 +25,7 @@ final readonly class CallFacts
      * @param null|UnknownOutcome $unknownOutcome set when a search may exist because of the call
      * @param null|ResponseMeta $lastMeta the metadata of the request's last response, or null when none came
      * @param null|float $lastRetryAfter the seconds that response's `Retry-After` gave, or null
+     * @param bool $searchKnown whether the call is `performSearch()` polling the search its POST created
      */
     public function __construct(
         public RequestIdentity $identity,
@@ -35,6 +36,7 @@ final readonly class CallFacts
         public ?UnknownOutcome $unknownOutcome,
         public ?ResponseMeta $lastMeta = null,
         public ?float $lastRetryAfter = null,
+        public bool $searchKnown = false,
     ) {}
 
     /**
@@ -51,6 +53,7 @@ final readonly class CallFacts
             $this->unknownOutcome,
             $this->lastMeta,
             $this->lastRetryAfter,
+            $this->searchKnown,
         );
     }
 
@@ -75,6 +78,7 @@ final readonly class CallFacts
             $this->identity->rayIds,
             $this->attempts,
             $this->idempotencyKey,
+            $this->searchKnown,
         );
     }
 }

@@ -154,11 +154,21 @@ final class Messages
     }
 
     /**
-     * The caller's deadline passing before any response arrived.
+     * The caller's deadline passing before any response arrived, or before the first request could be sent.
      */
-    public static function deadlineTimeout(RequestIdentity $identity): string
+    public static function deadlineTimeout(RequestIdentity $identity, int $attempts): string
     {
-        return "The call's deadline passed before a response arrived.".$identity->suffix();
+        return "The call's deadline passed before a response arrived."
+            .($attempts === 0 ? $identity->notSent() : $identity->suffix());
+    }
+
+    /**
+     * What a search that `performSearch()` created asks of the caller after a poll failed: wait for it again.
+     */
+    public static function searchKnown(string $searchId): string
+    {
+        return "Search {$searchId} was created. To keep waiting for it, call waitForSearch(\"{$searchId}\"); "
+            ."don't perform it again.";
     }
 
     /**

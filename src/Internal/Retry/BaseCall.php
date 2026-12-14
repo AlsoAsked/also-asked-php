@@ -95,6 +95,12 @@ abstract readonly class BaseCall implements Call
     }
 
     #[\Override]
+    public function searchKnown(): bool
+    {
+        return false;
+    }
+
+    #[\Override]
     public function conflictBound(): ?Deadline
     {
         return null;

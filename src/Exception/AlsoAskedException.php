@@ -20,7 +20,7 @@ use AlsoAsked\Api\Model\RateLimit;
  */
 abstract class AlsoAskedException extends \Exception
 {
-    /** Whether sending this exact call again is safe. */
+    /** Whether sending this exact call again is safe; always false for an error performSearch() raises once the search exists. */
     public readonly bool $retryable;
 
     /** The request ID to give support: the last `X-Request-Id` the call saw, or null when no response had one. */
@@ -51,7 +51,7 @@ abstract class AlsoAskedException extends \Exception
         ?\Throwable $previous = null,
     ) {
         parent::__construct($message, 0, $previous);
-        $this->retryable = $retryable;
+        $this->retryable = $retryable && !$context->searchKnown;
         $this->requestId = $context->requestId;
         $this->rayId = $context->rayId;
         $this->credits = $context->credits;

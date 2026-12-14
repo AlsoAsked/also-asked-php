@@ -126,6 +126,7 @@ final class Requester
             $response->meta($log->call()->idempotencyKey()),
             $log->identity(),
             $log->attempts(),
+            $log->call()->searchKnown(),
         );
     }
 
@@ -197,8 +198,6 @@ final class Requester
             return;
         }
         if ($call->waitsOutRateLimit() && $action->rateLimited) {
-            $log->countRateLimitWait();
-
             return;
         }
         if ($log->countRetry() > $call->limits()->maxRetries) {

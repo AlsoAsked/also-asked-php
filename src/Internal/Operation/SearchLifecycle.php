@@ -207,7 +207,7 @@ final readonly class SearchLifecycle
         $done = $this->requester->execute($call);
         $state->record($done);
 
-        return $this->polled($done, $state);
+        return $this->polled($done, $searchId, $state);
     }
 
     /**
@@ -215,9 +215,9 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    private function polled(Completed $done, SearchState $state): ?Search
+    private function polled(Completed $done, string $searchId, SearchState $state): ?Search
     {
-        $search = $this->reader->search($done);
+        $search = $this->reader->search($done, $searchId);
         $state->polled($search, $done->meta);
         $key = $state->idempotencyKey();
         if ($search->isDeleted()) {

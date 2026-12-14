@@ -338,7 +338,43 @@ final class RetryPathsTest extends TestCase
             self::fail('The search was created, so its outcome is known');
         } catch (ApiException $error) {
             self::assertSame(404, $error->statusCode);
+            self::assertFalse($error->retryable);
+            self::assertSame('s-1', $error->searchId);
+            self::assertStringContainsString('Search s-1 was created. To keep waiting for it, call waitForSearch("s-1"); '."don't perform it again. No request ID;", $error->getMessage());
         }
+    }
+
+    public function testAPollErrorOfWaitForSearchKeepsTheClassesRetryable(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(503, [['Content-Type', 'application/json']], '{"status":"service_unavailable"}'), maxRetries: 0);
+
+        try {
+            $client->waitForSearch('s1');
+            self::fail('A 503 poll is an error');
+        } catch (ApiException $error) {
+            self::assertTrue($error->retryable);
+            self::assertStringNotContainsString('was created', $error->getMessage());
+        }
+    }
+
+    public function testAPollsRunOf429sRestartsAfterAnotherResponse(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $times = [];
+        $client = $this->client(static function () use ($clock, &$times): Reply {
+            $times[] = $clock->monotonic();
+            $json = [['Content-Type', 'application/json']];
+
+            return match (\count($times)) {
+                1, 3 => self::reply(429, $json, '{"status":"rate_limit_exceeded"}'),
+                2 => self::reply(500, $json, '{"status":"internal_server"}'),
+                default => self::reply(200, $json, '{"id":"s-1","status":"success","queries":[]}'),
+            };
+        }, clock: $clock);
+
+        $client->waitForSearch('s1');
+
+        self::assertSame([0.5, 0.5, 0.5], \array_map(static fn (float $later, float $earlier): float => \round($later - $earlier, 2), \array_slice($times, 1), \array_slice($times, 0, -1)));
     }
 
     public function testAPollsRateLimitDoesNotAdvanceTheBackoffOfALater500(): void

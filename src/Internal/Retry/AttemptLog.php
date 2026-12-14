@@ -23,7 +23,7 @@ final class AttemptLog
 
     private int $retries = 0;
 
-    private int $rateLimitWaits = 0;
+    private int $rateLimitStreak = 0;
 
     private int $conflicts = 0;
 
@@ -96,6 +96,7 @@ final class AttemptLog
         $this->lastAttemptAt = $sent->sentAt;
         $this->lastSent = $sent;
         $response = $sent->response;
+        $this->rateLimitStreak = $response?->status === 429 ? $this->rateLimitStreak + 1 : 0;
         if ($response === null) {
             return;
         }
@@ -115,18 +116,14 @@ final class AttemptLog
 
     /**
      * The numbers the next retry, the next conflict wait and the next 429 wait would have.
+     *
+     * A poll's 429 spends no retry, so its number is the run of 429s the poll has had, this response included.
      */
     public function tries(): Tries
     {
-        return new Tries($this->retries + 1, $this->conflicts + 1, $this->retries + $this->rateLimitWaits + 1);
-    }
+        $rateLimit = $this->call->waitsOutRateLimit() ? $this->rateLimitStreak : $this->retries + 1;
 
-    /**
-     * Note a 429 that a poll waits out, which spends no retry but lengthens the next 429's wait.
-     */
-    public function countRateLimitWait(): void
-    {
-        ++$this->rateLimitWaits;
+        return new Tries($this->retries + 1, $this->conflicts + 1, \max(1, $rateLimit));
     }
 
     /**
@@ -243,6 +240,7 @@ final class AttemptLog
             $this->unknownOutcome(),
             $this->lastResponseMeta,
             $this->lastResponseRetryAfter,
+            $this->call->searchKnown(),
         );
     }
 

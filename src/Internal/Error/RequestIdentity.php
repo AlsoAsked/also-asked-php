@@ -63,6 +63,14 @@ final readonly class RequestIdentity
     }
 
     /**
+     * The sentence of a call that sent nothing, with its leading space, in place of the request-ID sentence.
+     */
+    public function notSent(): string
+    {
+        return " No request was sent: the call's time limit had passed, {$this->endpoint}.";
+    }
+
+    /**
      * The same identity with other Ray IDs.
      *
      * @param list<string> $rayIds
