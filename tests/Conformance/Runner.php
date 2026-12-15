@@ -23,10 +23,28 @@ final class Runner
     private const SYNTHETIC = ['synthetic-1' => 1, 'synthetic-2' => 2];
 
     /** The keys of `expect` that a check reads (scenario.schema.json, `expect`). */
-    private const EXPECT_KEYS = ['construct', 'steps', 'elapsed', 'realTime', 'distinctIdempotencyKeys', 'proxySawConnect'];
+    private const EXPECT_KEYS = ['construct', 'steps', 'elapsed', 'realTime', 'distinctIdempotencyKeys', 'distinctSteps', 'proxySawConnect'];
 
     /** The keys of a step's expectation that a check reads (scenario.schema.json, `outcome`). */
     private const OUTCOME_KEYS = ['value', 'meta', 'error', 'cancelled', 'secretsAbsent', 'stringFormsOmit'];
+
+    /** The arguments each concept accepts (CONTRACT.md, "Construction, arguments and forms"). */
+    private const STEP_ARGUMENTS = [
+        'op.getAccount' => ['deadline'],
+        'op.listSearches' => ['page', 'count', 'deadline'],
+        'op.getSearch' => ['searchId', 'deadline'],
+        'op.deleteSearch' => ['searchId', 'deadline'],
+        'op.performSearch' => ['terms', 'language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey', 'waitTimeout', 'deadline'],
+        'op.startSearch' => ['terms', 'language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey', 'deadline'],
+        'helper.waitForSearch' => ['searchId', 'waitTimeout', 'deadline'],
+        'helper.iterateSearches' => ['page', 'count', 'deadline'],
+        'helper.newIdempotencyKey' => [],
+        'helper.sampleWebhookBody' => [],
+        'helper.verifyWebhook' => ['vector'],
+        'helper.verifyWebhook.request' => ['vector'],
+        'helper.signWebhookForTesting' => ['vector'],
+        'method.close' => [],
+    ];
 
     private function __construct() {}
 
@@ -81,10 +99,10 @@ final class Runner
                     : ['status' => 'passed', 'pass' => [], 'notApplicable' => ['socket' => $reason]];
             }
         }
-        $proxyEnv = $socket ? self::setProxyEnv($scenario['client']['env'] ?? []) : [];
+        $proxyEnv = [];
 
         try {
-            return self::executeScenario($id, $case, $scenario, $server, $socket ? $http : null);
+            return self::executeScenario($id, $case, $scenario, $server, $socket ? $http : null, $proxyEnv);
         } finally {
             self::restoreEnv($proxyEnv);
         }
@@ -95,10 +113,11 @@ final class Runner
      *
      * @param array<string, mixed> $scenario
      * @param null|string $http the stack of the socket pass, or null in process
+     * @param array<string, null|string> $proxyEnv the proxy variables to restore
      *
      * @return array{status: string, pass: list<string>, reason?: string, note?: string}
      */
-    private static function executeScenario(string $id, ?string $case, array $scenario, ?MockServer $server, ?string $http): array
+    private static function executeScenario(string $id, ?string $case, array $scenario, ?MockServer $server, ?string $http, array &$proxyEnv): array
     {
         $socket = $http !== null;
         $clockSpec = $scenario['clock'] ?? [];
@@ -125,6 +144,7 @@ final class Runner
                 static fn (mixed $value): mixed => \is_string($value) ? \str_replace(\array_keys($created['placeholders']), \array_values($created['placeholders']), $value) : $value,
                 $scenario['client']['env'] ?? [],
             );
+            $proxyEnv = self::setProxyEnv($scenario['client']['env'] ?? []);
         }
         $expected = $scenario['expect'];
         $constructFailures = self::unknownExpectations($expected);
@@ -146,18 +166,26 @@ final class Runner
         $limit = (float) ($scenario['client']['seams']['bodyInactivityLimit']['seconds'] ?? Defaults::BODY_INACTIVITY_LIMIT);
         $seams = new Seams($clock, $random, $keys->maker(), $limit);
         $scripted = null;
+        $steps = [];
         if ($socket) {
             \assert($server !== null);
             $server->request('DELETE', '/_mock/connects');
             $transport = HttpClients::transport($http, $form);
         } else {
             $basePath = \rtrim((string) \parse_url(ClientFactory::config($built)->baseUrl, PHP_URL_PATH), '/');
-            $scripted = new ScriptedTransport($scenario, $clock, $basePath, $limit);
+            $scripted = new ScriptedTransport(
+                $scenario,
+                $clock,
+                $basePath,
+                $limit,
+                static function (string $ref) use (&$steps): array {
+                    return Bindings::resolve($ref, $steps);
+                },
+            );
             $transport = $form === 'marker-header' ? MarkerClients::transport($scripted) : $scripted;
         }
         $client = ClientFactory::withSeams($built, $transport, $seams);
 
-        $steps = [];
         $cancels = [];
         foreach ($scenario['steps'] as $step) {
             if (isset($step['cancel'])) {
@@ -166,18 +194,20 @@ final class Runner
         }
         $startedAt = $clock->monotonic();
         $realStarted = \microtime(true);
+        $bindingFailures = [];
         foreach ($scenario['steps'] as $step) {
             if (isset($step['cancel'])) {
                 continue;
             }
             $calls = $step['parallel'] ?? [$step];
+            $clock->watchBounds($calls);
             foreach ($calls as $call) {
                 foreach ($cancels as $event) {
                     if ($event['cancel'] === $call['id']) {
                         $clock->cancelAt = (float) $event['at'];
                     }
                 }
-                $steps[$call['id']] = self::invoke($call, $client, $steps, $clock);
+                $steps[$call['id']] = self::invoke($call, $client, $steps, $clock, $bindingFailures);
             }
         }
         $elapsed = $clock->monotonic() - $startedAt;
@@ -188,7 +218,7 @@ final class Runner
             $note = 'HTTPS_PROXY '.($connects === [] ? 'was not used' : 'was used').' by '.$http;
         }
         $failures = $constructFailures;
-        \array_push($failures, ...$keys->failures());
+        \array_push($failures, ...$bindingFailures, ...$keys->failures());
         $ceiling = $expected['realTime']['max'] ?? null;
         if ($ceiling !== null && \microtime(true) - $realStarted > $ceiling) {
             $failures[] = 'the call took '.\round(\microtime(true) - $realStarted, 2)." real seconds, over the {$ceiling} s ceiling";
@@ -206,6 +236,10 @@ final class Runner
                     $failures[] = 'Idempotency-Key values of '.\implode(', ', $names).' must all differ';
                 }
             }
+        }
+        $distinctSteps = $expected['distinctSteps'] ?? [];
+        if (\is_array($distinctSteps)) {
+            \array_push($failures, ...self::distinctStepFailures($distinctSteps, $steps));
         }
         foreach ($expected['steps'] ?? [] as $stepId => $outcome) {
             \array_push($failures, ...self::checkOutcome($stepId, $steps[$stepId] ?? null, $outcome, $scenario));
@@ -329,10 +363,12 @@ final class Runner
             if (!\is_string($value) || !\str_contains($name, 'PROXY')) {
                 continue;
             }
-            $current = \getenv($name);
-            $previous[$name] = $current === false ? null : $current;
-            \putenv("{$name}={$value}");
-            $_SERVER[$name] = $value;
+            foreach (\array_unique([$name, \strtolower($name)]) as $variant) {
+                $current = \getenv($variant);
+                $previous[$variant] = $current === false ? null : $current;
+                \putenv("{$variant}={$value}");
+                $_SERVER[$variant] = $value;
+            }
         }
 
         return $previous;
@@ -526,8 +562,9 @@ final class Runner
     /**
      * @param array<string, mixed> $call
      * @param array<string, mixed> $steps
+     * @param list<string> $failures the runner's failures, which an unresolved binding joins
      */
-    private static function invoke(array $call, AlsoAskedClient $client, array $steps, VirtualClock $clock): mixed
+    private static function invoke(array $call, AlsoAskedClient $client, array $steps, VirtualClock $clock, array &$failures): mixed
     {
         if (!isset($call['call'])) {
             return null;
@@ -535,7 +572,13 @@ final class Runner
 
         try {
             $args = self::resolve($call['args'] ?? [], $steps);
+        } catch (BindingFailure $failure) {
+            $failures[] = "{$call['id']}: {$failure->getMessage()}";
 
+            return null;
+        }
+
+        try {
             // iterateSearches' deadline bounds each page, so it stays a number of seconds (CONTRACT.md, section 2.8).
             return self::dispatch($client, $call['call'], $call['call'] === 'helper.iterateSearches' ? $args : self::pointInTime($args, $clock));
         } catch (Cancelled $cancelled) {
@@ -569,6 +612,11 @@ final class Runner
      */
     private static function dispatch(AlsoAskedClient $client, string $call, array $args): mixed
     {
+        $unknown = \array_diff(\array_keys($args), self::STEP_ARGUMENTS[$call] ?? []);
+        if ($unknown !== []) {
+            throw new \LogicException("unknown argument(s) for {$call}: ".\implode(', ', $unknown));
+        }
+
         $options = null;
         $coordinates = isset($args['coordinates']) ? new Coordinates((float) $args['coordinates']['latitude'], (float) $args['coordinates']['longitude']) : null;
         if (\array_intersect_key($args, \array_flip(['language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey'])) !== []) {
@@ -645,7 +693,7 @@ final class Runner
         #[\SensitiveParameter]
         array $vector,
     ): array {
-        $timestamp = $vector['signedWith']['timestamp'] ?? $vector['now'];
+        $timestamp = $vector['signedWith']['signedTimestamp'] ?? $vector['now'];
 
         return WebhookSigner::sign((string) \base64_decode($vector['body']['base64'], true), self::vectorKey($vector), (int) $timestamp);
     }
@@ -675,16 +723,13 @@ final class Runner
             return $item;
         }
         if (isset($item['$ref'])) {
-            $parts = \explode('.', (string) $item['$ref']);
-            $current = $steps[$parts[0]] ?? null;
-            foreach (\array_slice($parts, 1) as $part) {
-                if ($part === 'error') {
-                    continue;
-                }
-                $current = \is_array($current) ? ($current[$part] ?? null) : (\is_object($current) ? (\get_object_vars($current)[$part] ?? null) : null);
+            $ref = (string) $item['$ref'];
+            $resolved = Bindings::resolve($ref, $steps);
+            if (!$resolved['found']) {
+                throw new BindingFailure($ref);
             }
 
-            return $current;
+            return $resolved['value'];
         }
         if (isset($item['$number'])) {
             return ['NaN' => NAN, 'Infinity' => INF, '-Infinity' => -INF][$item['$number']];
@@ -814,7 +859,7 @@ final class Runner
         if (isset($expected['value'])) {
             \array_push($failures, ...Normaliser::missing(Normaliser::value($actual), $expected['value'], $stepId));
         }
-        if (($expected['secretsAbsent'] ?? false) && \is_object($actual)) {
+        if (($expected['secretsAbsent'] ?? false) === true) {
             $leak = Forms::leak($actual, self::secrets($scenario));
             if ($leak !== null) {
                 $failures[] = "{$stepId}: secretsAbsent: a secret appears in {$leak}";
@@ -852,6 +897,45 @@ final class Runner
             if ($form !== null) {
                 $failures[] = "{$stepId}: stringFormsOmit {$name} appears in {$form}";
             }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * The steps named by `distinctSteps` must each have returned a value, and all those values must differ, compared
+     * by their normalised representation (CONTRACT.md, "Runners").
+     *
+     * @param array<array-key, mixed> $stepIds
+     * @param array<string, mixed> $steps
+     *
+     * @return list<string>
+     */
+    private static function distinctStepFailures(array $stepIds, array $steps): array
+    {
+        $seen = [];
+        $failures = [];
+        foreach ($stepIds as $stepId) {
+            $id = (string) $stepId;
+            if (!\array_key_exists($id, $steps) || $steps[$id] === null || $steps[$id] instanceof \Throwable) {
+                $failures[] = "distinctSteps: step {$id} returned no value";
+
+                continue;
+            }
+            $value = Normaliser::value($steps[$id]);
+            if ($value === null) {
+                $failures[] = "distinctSteps: step {$id} returned no value";
+
+                continue;
+            }
+            $encoded = \json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_PARTIAL_OUTPUT_ON_ERROR);
+            $key = $encoded === false ? \serialize($value) : $encoded;
+            if (\array_key_exists($key, $seen)) {
+                $failures[] = "distinctSteps: steps {$seen[$key]} and {$id} returned the same value";
+
+                continue;
+            }
+            $seen[$key] = $id;
         }
 
         return $failures;

@@ -7,6 +7,7 @@ namespace AlsoAsked\Api\Tests;
 use AlsoAsked\Api\Enum\PlanTypeValue;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
+use AlsoAsked\Api\Testing\WebhookSigner;
 use AlsoAsked\Api\Tests\Conformance\Forms;
 use AlsoAsked\Api\Tests\Conformance\Runner;
 use AlsoAsked\Api\Tests\Conformance\Support;
@@ -56,6 +57,49 @@ final class RunnerNegativeControlsTest extends TestCase
         $failures = $this->invoke('checkOutcome', ['s1', new \RuntimeException("bad signature with {$key}"), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]], $scenario]);
 
         self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
+    }
+
+    public function testTheSigningHelperUsesTheSignedTimestampAndFallsBackToNow(): void
+    {
+        $body = '{"event":"test"}';
+        $vector = [
+            'body' => ['base64' => \base64_encode($body)],
+            'signingKey' => 'signing-secret',
+            'now' => 1_796_120_000,
+            'signedWith' => ['signedTimestamp' => '1796126400'],
+        ];
+        $method = new \ReflectionMethod(Runner::class, 'signVector');
+
+        self::assertSame(
+            WebhookSigner::sign($body, 'signing-secret', 1_796_126_400),
+            $method->invoke(null, $vector),
+        );
+        unset($vector['signedWith']);
+        self::assertSame(
+            WebhookSigner::sign($body, 'signing-secret', 1_796_120_000),
+            $method->invoke(null, $vector),
+        );
+    }
+
+    public function testALeakInAnArrayValueFailsTheValueCheck(): void
+    {
+        $failures = $this->check([self::KEY], ['secretsAbsent' => true]);
+
+        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
+    }
+
+    public function testALeakInAScalarValueFailsTheValueCheck(): void
+    {
+        $failures = $this->check('failed with '.self::KEY, ['secretsAbsent' => true]);
+
+        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
+    }
+
+    public function testFormsLeakCoversArraysAndScalars(): void
+    {
+        self::assertNotNull(Forms::leak([self::KEY], [self::KEY]));
+        self::assertNotNull(Forms::leak('x'.self::KEY, [self::KEY]));
+        self::assertNull(Forms::leak(['clean'], [self::KEY]));
     }
 
     public function testAnAbsentLeakPasses(): void

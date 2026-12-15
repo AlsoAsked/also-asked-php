@@ -16,6 +16,9 @@ final class VirtualClock implements Clock
 
     private float $mono = 0.0;
 
+    /** @var list<float> the wait and deadline bound ends of the calls that have started */
+    private array $boundEnds = [];
+
     public function __construct(
         private float $wall,
         public readonly float $serverOffset = 0.0,
@@ -35,10 +38,43 @@ final class VirtualClock implements Clock
         return $this->mono;
     }
 
+    /**
+     * Note where the wait and deadline bounds of the calls about to start end on the monotonic clock.
+     *
+     * @param list<array<string, mixed>> $calls
+     */
+    public function watchBounds(array $calls): void
+    {
+        foreach ($calls as $call) {
+            $args = $call['args'] ?? null;
+            if (!\is_array($args)) {
+                continue;
+            }
+            foreach (['waitTimeout', 'deadline'] as $name) {
+                $value = $args[$name] ?? null;
+                $seconds = \is_array($value) ? ($value['seconds'] ?? null) : null;
+                if (\is_int($seconds) || \is_float($seconds)) {
+                    $this->boundEnds[] = $this->mono + (float) $seconds;
+                }
+            }
+        }
+    }
+
     #[\Override]
     public function sleep(float $seconds): void
     {
         $seconds = \max(0.0, $seconds);
+        $endsAtBound = false;
+        foreach ($this->boundEnds as $end) {
+            if (\abs($this->mono + $seconds - $end) < 1e-9) {
+                $endsAtBound = true;
+
+                break;
+            }
+        }
+        if ($seconds > 0.0 && !$endsAtBound) {
+            $seconds += $this->sleepOverrun;
+        }
         if ($this->cancelAt !== null && $this->mono < $this->cancelAt && $this->cancelAt <= $this->mono + $seconds) {
             $elapsed = $this->cancelAt - $this->mono;
             $this->wall += $elapsed;
@@ -47,8 +83,7 @@ final class VirtualClock implements Clock
 
             throw new Cancelled();
         }
-        $late = $seconds > 0.0 ? $this->sleepOverrun : 0.0;
-        $this->wall += $seconds + $late;
-        $this->mono += $seconds + $late;
+        $this->wall += $seconds;
+        $this->mono += $seconds;
     }
 }

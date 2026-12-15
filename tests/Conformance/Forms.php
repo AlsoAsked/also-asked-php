@@ -16,35 +16,19 @@ final class Forms
     /**
      * @return array<string, string> the form's name, with the class it came from, and its text
      */
-    public static function of(object $value): array
+    public static function of(mixed $value): array
     {
         $forms = [];
         self::trimThrowables($value, new \SplObjectStorage());
+        if (!\is_object($value)) {
+            return self::formsOf($value, \get_debug_type($value));
+        }
         for ($item = $value; $item !== null; $item = $item instanceof \Throwable ? $item->getPrevious() : null) {
             $class = $item::class;
             if ($item instanceof \Throwable) {
                 self::dropHarnessFrames($item);
             }
-            $forms["{$class} print_r"] = \print_r($item, true);
-            \ob_start();
-            \var_dump($item);
-            $forms["{$class} var_dump"] = (string) \ob_get_clean();
-            // var_export warns about a circular reference in a trace and prints the rest.
-            $forms["{$class} var_export"] = @\var_export($item, true);
-            $forms["{$class} json_encode"] = (string) \json_encode($item, JSON_PARTIAL_OUTPUT_ON_ERROR);
-            if ($item instanceof \Stringable) {
-                $forms["{$class} string"] = (string) $item;
-            }
-            if ($item instanceof \Throwable) {
-                $forms["{$class} trace json"] = (string) \json_encode($item->getTrace(), JSON_PARTIAL_OUTPUT_ON_ERROR);
-                $forms["{$class} trace print_r"] = \print_r($item->getTrace(), true);
-            }
-
-            try {
-                $forms["{$class} serialize"] = \serialize($item);
-            } catch (\Throwable) {
-                // A form that refuses to serialise holds nothing.
-            }
+            $forms = [...$forms, ...self::formsOf($item, $class)];
         }
 
         return $forms;
@@ -55,7 +39,7 @@ final class Forms
      *
      * @param list<string> $secrets
      */
-    public static function leak(object $value, array $secrets): ?string
+    public static function leak(mixed $value, array $secrets): ?string
     {
         return self::leakIn(self::of($value), $secrets);
     }
@@ -95,6 +79,36 @@ final class Forms
         }
 
         return null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function formsOf(mixed $item, string $class): array
+    {
+        $forms = [];
+        $forms["{$class} print_r"] = \print_r($item, true);
+        \ob_start();
+        \var_dump($item);
+        $forms["{$class} var_dump"] = (string) \ob_get_clean();
+        // var_export warns about a circular reference in a trace and prints the rest.
+        $forms["{$class} var_export"] = @\var_export($item, true);
+        $forms["{$class} json_encode"] = (string) \json_encode($item, JSON_PARTIAL_OUTPUT_ON_ERROR);
+        if ($item instanceof \Stringable) {
+            $forms["{$class} string"] = (string) $item;
+        }
+        if ($item instanceof \Throwable) {
+            $forms["{$class} trace json"] = (string) \json_encode($item->getTrace(), JSON_PARTIAL_OUTPUT_ON_ERROR);
+            $forms["{$class} trace print_r"] = \print_r($item->getTrace(), true);
+        }
+
+        try {
+            $forms["{$class} serialize"] = \serialize($item);
+        } catch (\Throwable) {
+            // A form that refuses to serialise holds nothing.
+        }
+
+        return $forms;
     }
 
     /**

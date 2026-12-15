@@ -148,6 +148,40 @@ final class Support
     }
 
     /**
+     * The runtime conditions the manifest carries for a scenario and, when given, its case.
+     *
+     * @return list<string>
+     */
+    public static function manifestRequires(string $id, ?string $case): array
+    {
+        foreach (self::manifest()['scenarios'] as $entry) {
+            if ($entry['id'] !== $id) {
+                continue;
+            }
+            $requires = [];
+            if (\is_string($entry['requires'] ?? null)) {
+                $requires[] = $entry['requires'];
+            }
+            if ($case !== null) {
+                foreach ($entry['cases'] ?? [] as $caseEntry) {
+                    if (($caseEntry['name'] ?? null) !== $case) {
+                        continue;
+                    }
+                    if (\is_string($caseEntry['requires'] ?? null)) {
+                        $requires[] = $caseEntry['requires'];
+                    }
+
+                    break;
+                }
+            }
+
+            return $requires;
+        }
+
+        return [];
+    }
+
+    /**
      * A case's own runtime condition, which applies with its scenario's, not in its place.
      */
     public static function caseRequires(string $id, ?string $case): ?string

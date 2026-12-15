@@ -41,12 +41,14 @@ final class ScriptedTransport implements Transport
 
     /**
      * @param array<string, mixed> $scenario
+     * @param null|\Closure(string): array{found: bool, value: mixed} $resolve resolves a header's `$ref` binding
      */
     public function __construct(
         private readonly array $scenario,
         private readonly VirtualClock $clock,
         private readonly string $basePath,
         private readonly float $inactivityLimit = Defaults::BODY_INACTIVITY_LIMIT,
+        private readonly ?\Closure $resolve = null,
     ) {
         $this->exchanges = $scenario['exchanges'] ?? [];
         foreach ($this->exchanges as $position => $exchange) {
@@ -112,8 +114,13 @@ final class ScriptedTransport implements Transport
         $expectedBody = $expected['body'] ?? null;
         if ($expectedBody !== null) {
             $actual = $request->body === null ? null : \json_decode($request->body, true);
-            if (!Normaliser::sameJson($actual, $expectedBody['json'] ?? null)) {
-                $problems[] = 'body '.\json_encode($actual).' != '.\json_encode($expectedBody['json'] ?? null);
+            $expectedJson = $expectedBody['json'] ?? null;
+            $types = self::requestBodyTypes((string) $expected['method'], (string) $expected['path']);
+            $matches = $types === null
+                ? Normaliser::sameJson($actual, $expectedJson)
+                : self::schemaJsonEqual($actual, $expectedJson, '', $types);
+            if (!$matches) {
+                $problems[] = 'body '.\json_encode($actual).' != '.\json_encode($expectedJson);
             }
         } elseif ($request->body !== null && $request->body !== '') {
             $problems[] = 'unexpected body';
@@ -128,10 +135,7 @@ final class ScriptedTransport implements Transport
             if ($count > 1) {
                 $problems[] = "required header {$name} is sent {$count} times";
             }
-            if ($name === 'X-Api-Key') {
-                $value = Support::apiKey($this->scenario);
-            }
-            $problems = [...$problems, ...self::headerProblems($name, $actual, $value)];
+            $problems = [...$problems, ...self::headerProblems($name, $actual, $value, $this->resolve, $this->scenario)];
         }
         foreach ($expected['headers']['forbidden'] ?? [] as $name) {
             if (isset($headers[\strtolower($name)])) {
@@ -155,7 +159,7 @@ final class ScriptedTransport implements Transport
         }
         $exchange['failures'] = [...($exchange['failures'] ?? []), ...$problems];
 
-        return $this->reply($exchange, $expected);
+        return $this->reply($exchange, $expected, $position);
     }
 
     /**
@@ -180,10 +184,26 @@ final class ScriptedTransport implements Transport
     }
 
     /**
+     * The exchange's window start, or the last earlier window's in script order, else the scenario start: the time Date
+     * reports (CONTRACT.md, "Runners").
+     */
+    private function virtualTime(int $position): float
+    {
+        for ($index = $position; $index >= 0; --$index) {
+            $window = $this->exchanges[$index]['request']['window'] ?? null;
+            if (\is_array($window) && \array_key_exists(0, $window)) {
+                return (float) $window[0];
+            }
+        }
+
+        return 0.0;
+    }
+
+    /**
      * @param array<string, mixed> $exchange
      * @param array<string, mixed> $expected
      */
-    private function reply(array $exchange, array $expected): Reply
+    private function reply(array $exchange, array $expected, int $position): Reply
     {
         $reply = $exchange['reply'];
         $fault = $reply['fault'] ?? null;
@@ -211,10 +231,7 @@ final class ScriptedTransport implements Transport
             $hasDate = $hasDate || \strtolower($name) === 'date';
         }
         if (!\in_array('date', $omitted, true) && !$hasDate) {
-            $at = $this->clock->now() + $this->clock->serverOffset;
-            if (($expected['window'] ?? null) !== null) {
-                $at = $this->clock->start + $this->clock->serverOffset + (float) $expected['window'][0];
-            }
+            $at = $this->clock->start + $this->clock->serverOffset + $this->virtualTime($position);
             $headers[] = ['Date', \gmdate('D, d M Y H:i:s \G\M\T', (int) $at)];
         }
         $status = (int) ($reply['status'] ?? 200);
@@ -318,31 +335,165 @@ final class ScriptedTransport implements Transport
     }
 
     /**
+     * @param null|\Closure(string): array{found: bool, value: mixed} $resolve
+     * @param null|array<string, mixed> $scenario
+     *
      * @return list<string>
      */
-    private static function headerProblems(string $name, ?string $actual, mixed $value): array
+    private static function headerProblems(string $name, ?string $actual, mixed $value, ?\Closure $resolve = null, ?array $scenario = null): array
     {
-        if ($name === 'Idempotency-Key' && \is_string($value) && \str_starts_with($value, '$')) {
-            return $actual === null || \preg_match('/^[0-9a-f-]{36}$/', $actual) !== 1 ? ["header {$name} {$actual} is no UUID"] : [];
+        if ($actual === null) {
+            return ["missing header {$name}"];
         }
         if (\is_array($value) && isset($value['$ref'])) {
-            return [];
+            $ref = (string) $value['$ref'];
+            if ($resolve === null) {
+                return ["header {$name} binding {$ref} has no step resolver"];
+            }
+            $resolved = $resolve($ref);
+            if (!\is_array($resolved) || ($resolved['found'] ?? false) !== true) {
+                return ["header {$name} binding {$ref} names a value no step produced"];
+            }
+            $wanted = $resolved['value'];
+            if (!\is_string($wanted)) {
+                return ["header {$name} binding {$ref} isn't a string"];
+            }
+
+            return $actual === $wanted ? [] : ["header {$name} {$actual} != the value of {$ref}"];
         }
         if (\is_array($value) && isset($value['mediaType'])) {
-            return $actual === null || \trim(\explode(';', $actual)[0]) !== $value['mediaType'] ? ["header {$name} {$actual} mediaType {$value['mediaType']}"] : [];
+            return \trim(\explode(';', $actual)[0]) !== $value['mediaType'] ? ["header {$name} {$actual} mediaType {$value['mediaType']}"] : [];
         }
         if (\is_array($value) && isset($value['pattern'])) {
-            return $actual === null || \preg_match('~'.\str_replace('~', '\~', $value['pattern']).'~', $actual) !== 1
+            return \preg_match('~'.\str_replace('~', '\~', $value['pattern']).'~', $actual) !== 1
                 ? ["header {$name} {$actual} !~ {$value['pattern']}"]
                 : [];
         }
         if (\is_array($value) && \array_key_exists('$uuid4', $value)) {
-            return $actual === null || \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) !== 1
+            return \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) !== 1
                 ? ["header {$name} {$actual} !~ uuid4"]
                 : [];
         }
+        if (\is_string($value) && \str_starts_with($value, '$')) {
+            return self::placeholderProblems($name, $actual, $value, $scenario);
+        }
 
         return $actual !== $value ? ["header {$name} {$actual} != ".\json_encode($value)] : [];
+    }
+
+    /**
+     * @param null|array<string, mixed> $scenario
+     *
+     * @return list<string>
+     */
+    private static function placeholderProblems(string $name, string $actual, string $value, ?array $scenario): array
+    {
+        return match ($value) {
+            '$any' => [],
+            '$uuid4' => \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) === 1
+                ? []
+                : ["header {$name} {$actual} !~ uuid4"],
+            '$apiKey' => $actual === Support::apiKey($scenario ?? []) && $actual !== ''
+                ? []
+                : ["header {$name} isn't the scenario's API key (".\strlen($actual).' characters sent)'],
+            '$sandboxKey', '$liveKey' => $actual === Support::apiKey(['client' => ['apiKey' => $value]])
+                ? []
+                : ["header {$name} isn't the {$value} key"],
+            default => ["header {$name} has unsupported placeholder {$value}"],
+        };
+    }
+
+    /**
+     * The request body's JSON types by JSON pointer for an operation, from spec/requests.json, or null when the
+     * operation has no body schema.
+     *
+     * @return null|array<string, string>
+     */
+    private static function requestBodyTypes(string $method, string $path): ?array
+    {
+        static $operations = null;
+        if ($operations === null) {
+            $document = Support::json(Support::root().'/spec/requests.json');
+            $operations = \is_array($document['operations'] ?? null) ? $document['operations'] : [];
+        }
+        $prefix = \strtoupper($method).' ';
+        foreach ($operations as $key => $operation) {
+            if (!\is_string($key) || !\str_starts_with($key, $prefix) || !\is_array($operation)) {
+                continue;
+            }
+            if (!self::pathMatches(\substr($key, \strlen($prefix)), $path)) {
+                continue;
+            }
+            $body = $operation['body'] ?? null;
+
+            return \is_array($body) ? $body : null;
+        }
+
+        return null;
+    }
+
+    private static function pathMatches(string $template, string $path): bool
+    {
+        $wanted = \explode('/', $template);
+        $given = \explode('/', $path);
+        if (\count($wanted) !== \count($given)) {
+            return false;
+        }
+        foreach ($wanted as $index => $segment) {
+            if (\preg_match('/^\{[^}]+\}$/', $segment) === 1) {
+                continue;
+            }
+            if ($segment !== ($given[$index] ?? null)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Compare parsed JSON with the request manifest's field types: `number` fields by value, `integer` fields only as
+     * integers, and every other field with the JSON type it must have (mock/server.py json_equal).
+     *
+     * @param array<string, string> $types JSON pointer to JSON type
+     */
+    private static function schemaJsonEqual(mixed $actual, mixed $expected, string $pointer, array $types): bool
+    {
+        if (\is_bool($expected) || \is_bool($actual)) {
+            return $actual === $expected;
+        }
+        if (\is_int($expected) || \is_float($expected) || \is_int($actual) || \is_float($actual)) {
+            if (!(\is_int($actual) || \is_float($actual)) || !(\is_int($expected) || \is_float($expected))) {
+                return false;
+            }
+            $kind = $types[$pointer] ?? null;
+            if ($kind === 'number') {
+                return (float) $actual === (float) $expected;
+            }
+            if ($kind === 'integer') {
+                return \is_int($actual) && \is_int($expected) && $actual === $expected;
+            }
+
+            return \gettype($actual) === \gettype($expected) && $actual === $expected;
+        }
+        if (\is_array($expected) && \is_array($actual)) {
+            if (\count($actual) !== \count($expected)) {
+                return false;
+            }
+            foreach ($expected as $key => $item) {
+                if (!\array_key_exists($key, $actual)) {
+                    return false;
+                }
+                $child = \is_int($key) ? $pointer.'/*' : $pointer.'/'.$key;
+                if (!self::schemaJsonEqual($actual[$key], $item, $child, $types)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return $actual === $expected;
     }
 
     /**

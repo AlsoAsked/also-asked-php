@@ -293,6 +293,12 @@ echo "Credits: {$client->getAccount()->credits}\n";
 Every method that calls the API also takes `deadline:`, a number of seconds or a point in time that bounds the whole
 call, retries included. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default.
 
+### Network
+
+Proxy and CA trust come from the HTTP stack's defaults: the Guzzle and Symfony clients read `HTTPS_PROXY`, and
+certificates come from the stack's CA store. To change either, pass your own `httpClient`. The conformance proxy wire
+case records whether the stack used `HTTPS_PROXY`; it does not require proxy use.
+
 ## Testing
 
 Use a sandbox key and `environment: Environment::Sandbox`, so a test can never spend live credits. To test without the

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Tests\Conformance;
 
 /**
- * The idempotency-key seam of a scenario: its listed keys, in order, or real UUIDs when it lists none.
+ * The idempotency-key seam of a scenario: its listed keys, in order, or no replacement maker when it lists none, so
+ * the SDK's own generator makes the keys.
  */
 final class KeySeam
 {
@@ -17,20 +18,18 @@ final class KeySeam
     public function __construct(private readonly ?array $values) {}
 
     /**
-     * @return \Closure(): string
+     * The replacement key maker, or null when the scenario lists no keys and the SDK's generator makes them.
+     *
+     * @return null|\Closure(): string
      */
-    public function maker(): \Closure
+    public function maker(): ?\Closure
     {
+        if ($this->values === null) {
+            return null;
+        }
+
         return function (): string {
             ++$this->asked;
-            if ($this->values === null) {
-                $bytes = \random_bytes(16);
-                $bytes[6] = \chr(\ord($bytes[6]) & 0x0F | 0x40);
-                $bytes[8] = \chr(\ord($bytes[8]) & 0x3F | 0x80);
-                $hex = \bin2hex($bytes);
-
-                return \substr($hex, 0, 8).'-'.\substr($hex, 8, 4).'-'.\substr($hex, 12, 4).'-'.\substr($hex, 16, 4).'-'.\substr($hex, 20);
-            }
             if ($this->asked > \count($this->values)) {
                 return \sprintf('overflow-key-%04d', $this->asked);
             }

@@ -86,6 +86,8 @@ final class MockServer
             CURLOPT_POSTFIELDS => $body === null ? '' : \json_encode($body, JSON_THROW_ON_ERROR),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 10,
+            CURLOPT_PROXY => '',
+            CURLOPT_NOPROXY => '*',
         ]);
         $text = \curl_exec($curl);
         if (!\is_string($text)) {

@@ -29,6 +29,9 @@ final class ConformanceSocketTest extends TestCase
     #[\Override]
     public static function setUpBeforeClass(): void
     {
+        if (!Support::present()) {
+            return;
+        }
         self::$server = new MockServer();
         self::$server->start();
     }
@@ -40,6 +43,18 @@ final class ConformanceSocketTest extends TestCase
         self::$server = null;
     }
 
+    public function testTheProxyScenarioRecordsTheExpandedProxyUrl(): void
+    {
+        if (!Support::present()) {
+            self::markTestSkipped('Run git submodule update --init for the conformance suite.');
+        }
+        self::assertNotNull(self::$server);
+        $result = Runner::run('wire/proxy-connect', null, true, self::$server, 'guzzle-curl');
+
+        self::assertSame('passed', $result['status'], $result['reason'] ?? '');
+        self::assertSame('HTTPS_PROXY was used by guzzle-curl', $result['note'] ?? null);
+    }
+
     #[DataProvider('provideScenarioThroughTheMockServerCases')]
     public function testScenarioThroughTheMockServer(string $id, ?string $case, string $http): void
     {
@@ -49,20 +64,26 @@ final class ConformanceSocketTest extends TestCase
         $result = Runner::run($id, $case, true, self::$server, $http);
 
         if (\str_starts_with($id, 'controls/')) {
-            if ($result['status'] === 'not-applicable') {
-                self::assertNotSame('', $result['reason'] ?? '', 'A control that is not applicable on a stack says why');
-
-                return;
-            }
             self::assertSame('failed', $result['status'], "{$id} is a negative control and must fail");
 
             return;
         }
 
         if ($result['status'] === 'not-applicable') {
-            self::assertNotSame('', $result['reason'] ?? '', 'A scenario that is not applicable on a stack says why');
+            $expected = self::notApplicableReason($http, $id, $case);
+            self::assertNotNull($expected, "{$id} is not-applicable for no manifest requires condition: ".($result['reason'] ?? ''));
+            self::assertSame($expected, $result['reason'] ?? null);
 
             return;
+        }
+
+        $notApplicable = $result['notApplicable'] ?? null;
+        if (\is_array($notApplicable) && \array_key_exists('socket', $notApplicable)) {
+            self::assertSame(
+                self::notApplicableReason($http, $id, $case),
+                $notApplicable['socket'],
+                "{$id}: the socket pass is left out for a reason no manifest requires condition gives",
+            );
         }
 
         self::assertSame('passed', $result['status'], $result['reason'] ?? '');
@@ -93,5 +114,25 @@ final class ConformanceSocketTest extends TestCase
                 yield "{$http} {$key}" => [$item['id'], $item['case'], $http];
             }
         }
+    }
+
+    /**
+     * The reason a stack may leave a scenario out: its known runner policy, or a manifest `requires` condition it
+     * doesn't meet, or null when neither applies and a not-applicable result is invalid.
+     */
+    private static function notApplicableReason(string $http, string $id, ?string $case): ?string
+    {
+        $scenario = Support::scenario($id, $case);
+        $inapplicable = HttpClients::inapplicable($http, $scenario);
+        if ($inapplicable !== null) {
+            return "{$http}: {$inapplicable}";
+        }
+        foreach (Support::manifestRequires($id, $case) as $requires) {
+            if (!HttpClients::meets($http, $requires, $scenario)) {
+                return "{$http}: {$requires}";
+            }
+        }
+
+        return null;
     }
 }

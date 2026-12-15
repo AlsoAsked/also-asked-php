@@ -121,7 +121,6 @@ parameters:
                 - shipmonk.arithmeticOnNonNumber
                 - shipmonk.comparingNonComparableTypes
                 - shipmonk.forbiddenCast
-                - shipmonk.stringInterpolationWithNull
                 - shipmonk.unsafeArrayKey
             paths:
                 - tests/Conformance/*
