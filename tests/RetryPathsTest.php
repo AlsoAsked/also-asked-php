@@ -1006,6 +1006,116 @@ final class RetryPathsTest extends TestCase
 
         self::assertSame(500, \preg_match_all('/./su', $excerpt));
         self::assertStringContainsString("\u{FFFD}", Messages::excerpt("a\xFFb"));
+        self::assertSame("\u{FEFF}blocked", Messages::excerpt("\xEF\xBB\xBFblocked"));
+    }
+
+    public function testAConflictSleepThatReturnsLatePastTheWaitTimeoutKeepsThe409MessageAndSendsNoSecondPost(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0, sleepOverrun: 20.0);
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(409, [['Content-Type', 'application/json'], ['Retry-After', '1']], '{"status":"idempotency_key_in_progress"}');
+        }, clock: $clock);
+
+        try {
+            $client->performSearch('one', waitTimeout: 5);
+            self::fail('The late sleep ends the call');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertSame(1, $sent);
+            self::assertSame(1, $error->attempts);
+            self::assertStringContainsString('another request is still using the idempotency key', $error->getMessage());
+            self::assertStringContainsString('6 minutes', $error->getMessage());
+        }
+    }
+
+    public function testAConflictSleepThatReturnsLatePastTheStartSearchBudgetSendsNoSecondPost(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0, sleepOverrun: 20.0);
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(409, [['Content-Type', 'application/json'], ['Retry-After', '1']], '{"status":"idempotency_key_in_progress"}');
+        }, clock: $clock);
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('The late sleep ends the call');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertSame(1, $sent);
+            self::assertSame(1, $error->attempts);
+            self::assertStringContainsString('another request is still using the idempotency key', $error->getMessage());
+            self::assertStringContainsString('6 minutes', $error->getMessage());
+        }
+    }
+
+    public function testATypedConflictFollowedByALostResponseKeepsThe409Message(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            if (++$sent === 1) {
+                return self::reply(409, [['Content-Type', 'application/json'], ['Retry-After', '1']], '{"status":"idempotency_key_in_progress"}');
+            }
+
+            throw new TransportFailure('reset');
+        }, maxRetries: 0);
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('The lost response ends the call');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertSame(2, $sent);
+            self::assertSame(2, $error->attempts);
+            self::assertStringContainsString('another request is still using the idempotency key', $error->getMessage());
+            self::assertStringContainsString('6 minutes', $error->getMessage());
+        }
+    }
+
+    public function testAWaitForSearchWhoseDeadlineAlreadyPassedSendsNothingAndEndsWithNotSent(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"success","queries":[]}');
+        });
+
+        try {
+            $client->waitForSearch('s1', deadline: 0);
+            self::fail('The deadline had already passed');
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertSame(0, $sent);
+            self::assertNull($error->requestId);
+            self::assertNull($error->lastSearch);
+            self::assertSame('s1', $error->searchId);
+            self::assertStringContainsString(
+                'No request was sent, GET /search/s1.',
+                $error->getMessage(),
+            );
+            self::assertStringNotContainsString('No response', $error->getMessage());
+        }
+    }
+
+    public function testAStatusInTheSixHundredsIsNotRetriedOrRetryable(): void
+    {
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(600, [['Content-Type', 'text/plain']], 'unknown');
+        });
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('A 600 is an error');
+        } catch (ApiException $error) {
+            self::assertSame(600, $error->statusCode);
+            self::assertFalse($error->retryable);
+            self::assertSame(1, $sent);
+            self::assertSame('unknown', $error->bodyExcerpt);
+        }
     }
 
     /**

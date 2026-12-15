@@ -26,6 +26,7 @@ final readonly class CallFacts
      * @param null|ResponseMeta $lastMeta the metadata of the request's last response, or null when none came
      * @param null|float $lastRetryAfter the seconds that response's `Retry-After` gave, or null
      * @param bool $searchKnown whether the call is `performSearch()` polling the search its POST created
+     * @param bool $lastResponseConflict whether the last response was a typed `idempotency_key_in_progress` 409
      */
     public function __construct(
         public RequestIdentity $identity,
@@ -37,6 +38,7 @@ final readonly class CallFacts
         public ?ResponseMeta $lastMeta = null,
         public ?float $lastRetryAfter = null,
         public bool $searchKnown = false,
+        public bool $lastResponseConflict = false,
     ) {}
 
     /**

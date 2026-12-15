@@ -141,8 +141,10 @@ final class Coerce
         $micros = \substr(\str_pad($fraction ?? '', 6, '0'), 0, 6);
         // Every field was checked above, so the text always parses.
         $date = new \DateTimeImmutable("{$year}-{$month}-{$day}T{$hour}:{$minute}:{$second}.{$micros}{$offset}");
+        $utc = $date->setTimezone(new \DateTimeZone('UTC'));
+        $utcYear = (int) $utc->format('Y');
 
-        return $date->setTimezone(new \DateTimeZone('UTC'));
+        return $utcYear >= 1 && $utcYear <= 9999 ? $utc : null;
     }
 
     /**

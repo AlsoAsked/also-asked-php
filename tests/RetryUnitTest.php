@@ -119,6 +119,8 @@ final class RetryUnitTest extends TestCase
         self::assertSame(ActionKind::Raise, $classify($get, 302)->kind);
         self::assertSame(ActionKind::Raise, $classify($get, 404)->kind);
         self::assertSame(ActionKind::Raise, $classify($get, 525)->kind);
+        self::assertSame(ActionKind::Raise, $classify($get, 600)->kind);
+        self::assertSame(ActionKind::Raise, $classify($post, 600)->kind);
 
         $server = $classify($post, 500);
         self::assertTrue($server->ambiguous);
@@ -173,15 +175,38 @@ final class RetryUnitTest extends TestCase
         self::assertTrue($log->ambiguous());
         self::assertTrue($post->search()->ambiguous());
         self::assertTrue($log->sendsAsync());
-        self::assertFalse($log->unknownOutcome()?->conflictBudgetExhausted);
-        $log->exhaustConflictBudget();
+        self::assertFalse($log->facts()->lastResponseConflict);
         $unknown = $log->unknownOutcome();
         self::assertNotNull($unknown);
         self::assertSame('k', $unknown->key);
-        self::assertTrue($unknown->conflictBudgetExhausted);
         self::assertSame(1, $log->facts()->attempts);
         self::assertSame($post, $log->call());
         self::assertSame($log->lastResponseMeta(), $log->waitMeta(), 'after an attempt, the request\'s own last response');
+    }
+
+    public function testALostAttemptLeavesTheLastConflictResponseInPlace(): void
+    {
+        $post = new SearchPost(new Limits(30.0, true, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
+        $log = new AttemptLog($post, self::START);
+
+        $log->beginAttempt();
+        $log->recordSent(new Sent(new Response(409, [], '{"status":"idempotency_key_in_progress"}', self::START), false, null, self::START));
+        self::assertTrue($log->facts()->lastResponseConflict);
+        $log->beginAttempt();
+        $log->recordSent(new Sent(null, true, null, self::START + 1.0));
+        self::assertTrue($log->facts()->lastResponseConflict, 'a later attempt without a response keeps the last response');
+    }
+
+    public function testAnotherResponseAfterAConflictClearsTheConflictMessage(): void
+    {
+        $post = new SearchPost(new Limits(30.0, true, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
+        $log = new AttemptLog($post, self::START);
+
+        $log->beginAttempt();
+        $log->recordSent(new Sent(new Response(409, [], '{"status":"idempotency_key_in_progress"}', self::START), false, null, self::START));
+        $log->beginAttempt();
+        $log->recordSent(new Sent(new Response(409, [], '{"message":"proxy conflict"}', self::START + 1.0), false, null, self::START + 1.0));
+        self::assertFalse($log->facts()->lastResponseConflict);
     }
 
     public function testAGetNeverBecomesAmbiguous(): void

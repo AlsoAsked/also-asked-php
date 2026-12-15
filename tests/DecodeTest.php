@@ -90,6 +90,10 @@ final class DecodeTest extends TestCase
         self::assertSame([], Coerce::texts(['a' => 'object value']));
         self::assertNull(Coerce::date('2026-13-45 99:99'));
         self::assertNull(Coerce::date(12));
+        self::assertNull(Coerce::date('0001-01-01T00:00:00+01:00'));
+        self::assertNull(Coerce::date('9999-12-31T23:59:59-01:00'));
+        self::assertSame('0001-01-01T00:00:00Z', Coerce::date('0001-01-01T01:00:00+01:00')?->format('Y-m-d\TH:i:s\Z'));
+        self::assertSame('9999-12-31T23:59:59Z', Coerce::date('9999-12-31T22:59:59-01:00')?->format('Y-m-d\TH:i:s\Z'));
         self::assertSame('2026-12-01T10:30:00+00:00', Coerce::date('2026-12-01T10:30:00+00:00')?->format('c'));
         self::assertSame('1970-01-01T00:00:00+00:00', Coerce::dateOrEpoch(null)->format('c'));
         self::assertNull(Coerce::coordinates(['latitude' => 1, 'longitude' => 'x']));

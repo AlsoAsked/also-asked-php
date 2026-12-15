@@ -36,6 +36,16 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Fixed
 
+- **Correction:** a status of `600` or more is not a 5xx server error: it is never retried and its `ApiException` isn't
+  retryable.
+- **Correction:** a timestamp whose RFC 3339 numeric offset moves its UTC time outside
+  `0001-01-01T00:00:00Z` through `9999-12-31T23:59:59Z` now decodes as a missing timestamp.
+- **Correction:** a `409` conflict sleep that returns late past `waitTimeout`, the `deadline` or `startSearch()`'s
+  conflict budget now ends the call without another `POST`, and a `SearchOutcomeUnknownException` uses the `409`
+  message whenever the last response was the typed `idempotency_key_in_progress` `409`, including after a later
+  attempt got no response.
+- **Correction:** `waitForSearch()` whose `deadline` has already passed before its first attempt now sends no request
+  and raises a `SearchWaitTimeoutException` whose message ends `No request was sent, GET /search/{id}.`
 - A poll whose body doesn't decode now carries the call's `idempotencyKey` when `performSearch()` sent one, and a
   `SearchWaitTimeoutException`'s `lastSearch` from a poll keeps the key and the `replayed` flag of its `POST`.
 - A Cloudflare error's JSON `ray_id` is now read for `rayId` and `rayIds` on every attempt in attempt order, including

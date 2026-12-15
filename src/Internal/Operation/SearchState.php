@@ -23,7 +23,6 @@ use AlsoAsked\Api\SearchInputs;
 final class SearchState implements SearchLedger
 {
     private bool $ambiguous = false;
-    private bool $conflictBudgetExhausted = false;
     private bool $replayed = false;
     private ?Search $lastSearch = null;
     private ?ResponseMeta $lastMeta = null;
@@ -83,12 +82,6 @@ final class SearchState implements SearchLedger
     }
 
     #[\Override]
-    public function exhaustConflictBudget(): void
-    {
-        $this->conflictBudgetExhausted = true;
-    }
-
-    #[\Override]
     public function unknownOutcome(): ?UnknownOutcome
     {
         if (!$this->ambiguous || $this->idempotencyKey === null) {
@@ -99,7 +92,6 @@ final class SearchState implements SearchLedger
             $this->idempotencyKey,
             $this->inputs,
             $this->firstSentAt,
-            $this->conflictBudgetExhausted,
         );
     }
 

@@ -30,12 +30,13 @@ final class Status
     }
 
     /**
-     * Whether a 5xx may pass on a retry.
+     * Whether a 5xx (status 500 through 599) may pass on a retry.
      *
-     * Any 5xx may but 525 and 526, which Cloudflare sends when its TLS connection to the origin fails.
+     * Any 5xx may but 525 and 526, which Cloudflare sends when its TLS connection to the origin fails. A status
+     * outside 500 through 599, such as 600, is not a server error and is never retried.
      */
     public static function isTransientServerError(int $status): bool
     {
-        return $status >= 500 && $status !== 525 && $status !== 526;
+        return $status >= 500 && $status < 600 && $status !== 525 && $status !== 526;
     }
 }

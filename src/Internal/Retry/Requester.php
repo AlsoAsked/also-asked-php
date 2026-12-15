@@ -57,9 +57,7 @@ final class Requester
     {
         $log = new AttemptLog($call, $this->seams->clock->now());
         while (true) {
-            if (!$this->sendsRegardless($log)) {
-                $this->raiseIfBounded($log);
-            }
+            $this->raiseIfBounded($log);
             $log->beginAttempt();
             $timeout = $this->timeLimit($log);
             $sent = $this->attempt($log, $timeout);
@@ -192,9 +190,6 @@ final class Requester
         $call = $log->call();
         if ($action->conflict) {
             $log->countConflict();
-            if ($call->conflictBound()?->expired() === true) {
-                $log->exhaustConflictBudget();
-            }
 
             return;
         }
@@ -221,14 +216,11 @@ final class Requester
         [$sleep, $cut] = $bounds->boundedDelay($action->delay);
         $this->seams->clock->sleep($sleep);
         if (!$cut) {
-            if ($response->status === 429 && $call->bounds()->expired()) {
+            if ($bounds->expired()) {
                 throw $this->deadlineExpired($log, $response);
             }
 
             return;
-        }
-        if ($action->conflict) {
-            $log->exhaustConflictBudget();
         }
 
         throw $this->deadlineExpired($log, $response);
@@ -267,14 +259,6 @@ final class Requester
         $timeout = $limit === null ? $requestTimeout : \min($requestTimeout, \max(0.0, $limit));
 
         return \max(0.001, $timeout);
-    }
-
-    /**
-     * Whether the next attempt goes out whatever the bounds say: the first poll of a wait, which a zero timeout allows.
-     */
-    private function sendsRegardless(AttemptLog $log): bool
-    {
-        return $log->call() instanceof SearchPoll && $log->attempts() === 0;
     }
 
     /**
@@ -391,7 +375,8 @@ final class Requester
      */
     private function raiseIfBounded(AttemptLog $log): void
     {
-        if ($log->call()->bounds()->expired()) {
+        $bounds = $log->attempts() === 0 ? $log->call()->firstAttemptBounds() : $log->call()->bounds();
+        if ($bounds->expired()) {
             throw $this->deadlineExpired($log, null);
         }
     }

@@ -51,11 +51,11 @@ final class Messages
     /**
      * What a search that may exist asks of the caller: resend the call with its key.
      */
-    public static function outcomeUnknown(UnknownOutcome $unknown, int $attempts, RequestIdentity $identity): string
+    public static function outcomeUnknown(UnknownOutcome $unknown, CallFacts $facts): string
     {
         $detail = '. The search may have been created and charged.';
         $lead = 'To get it without paying twice, call';
-        if ($unknown->conflictBudgetExhausted) {
+        if ($facts->lastResponseConflict) {
             $minutes = Defaults::IDEMPOTENCY_KEY_CLAIM_TIMEOUT / 60;
             $detail = ': another request is still using the idempotency key. '
                 .'The search may have been created and charged. '
@@ -65,9 +65,9 @@ final class Messages
         $retention = new \DateInterval('PT'.Defaults::IDEMPOTENCY_KEY_RETENTION.'S');
         $retryBefore = $unknown->firstSentAt->add($retention);
 
-        return 'No usable response from POST /search after '.self::attempts($attempts).$detail.' '.$lead.' '
+        return 'No usable response from POST /search after '.self::attempts($facts->attempts).$detail.' '.$lead.' '
             .self::performWithKey($unknown->key).' again before '.Moment::rfc3339($retryBefore)
-            .', with the same terms in the same order and the same options.'.$identity->suffix();
+            .', with the same terms in the same order and the same options.'.$facts->identity->suffix();
     }
 
     /**
@@ -75,8 +75,13 @@ final class Messages
      */
     public static function waitTimeout(string $searchId, ?RequestIdentity $identity): string
     {
-        return "Search {$searchId} is still running. Call waitForSearch(\"{$searchId}\") to keep waiting; "
-            ."don't perform it again.".($identity?->suffix() ?? '');
+        $message = "Search {$searchId} is still running. Call waitForSearch(\"{$searchId}\") to keep waiting; "
+            ."don't perform it again.";
+        if ($identity === null) {
+            return $message.' No request was sent, GET /search/'.\rawurlencode($searchId).'.';
+        }
+
+        return $message.$identity->suffix();
     }
 
     /**

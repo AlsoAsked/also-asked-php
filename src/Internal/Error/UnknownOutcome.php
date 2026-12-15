@@ -16,12 +16,10 @@ final readonly class UnknownOutcome
     /**
      * @param string $key the idempotency key of the search
      * @param \DateTimeImmutable $firstSentAt when the first attempt was sent, which starts the 24 hours the key is kept
-     * @param bool $conflictBudgetExhausted whether the call gave up waiting for another request to release the key
      */
     public function __construct(
         public string $key,
         public SearchInputs $inputs,
         public \DateTimeImmutable $firstSentAt,
-        public bool $conflictBudgetExhausted,
     ) {}
 }

@@ -90,6 +90,7 @@ final class ErrorClassificationTest extends TestCase
         self::assertTrue($classify(429)->retryable);
         self::assertTrue($classify(502)->retryable);
         self::assertFalse($classify(525)->retryable);
+        self::assertFalse($classify(600)->retryable);
         self::assertFalse($classify(403)->retryable);
         self::assertNull($classify(403)->message);
     }
@@ -106,6 +107,8 @@ final class ErrorClassificationTest extends TestCase
         self::assertTrue(Status::isRedirect(302));
         self::assertFalse(Status::isRedirect(404));
         self::assertTrue(Status::isTransientServerError(500));
+        self::assertTrue(Status::isTransientServerError(599));
+        self::assertFalse(Status::isTransientServerError(600));
         self::assertFalse(Status::isTransientServerError(525));
         self::assertFalse(Status::isTransientServerError(526));
         self::assertFalse(Status::isTransientServerError(404));

@@ -43,6 +43,8 @@ final class AttemptLog
 
     private ?float $lastResponseRetryAfter = null;
 
+    private bool $lastResponseConflict = false;
+
     private bool $asyncRetry = false;
 
     /** @var list<string> */
@@ -110,6 +112,7 @@ final class AttemptLog
             $this->lastResponseMeta = MetaCopy::withRayId($this->lastResponseMeta, $rayId);
         }
         $this->lastResponseRetryAfter = $response->retryAfter($response->arrivedAt);
+        $this->lastResponseConflict = Policy::isConflict($response, $this->call);
     }
 
     /**
@@ -170,14 +173,6 @@ final class AttemptLog
     public function hadRetryableFailure(): bool
     {
         return $this->hadRetryableFailure;
-    }
-
-    /**
-     * Note that the call gave up waiting for another request to release its key.
-     */
-    public function exhaustConflictBudget(): void
-    {
-        $this->call->search()?->exhaustConflictBudget();
     }
 
     /**
@@ -247,6 +242,7 @@ final class AttemptLog
             $this->lastResponseMeta,
             $this->lastResponseRetryAfter,
             $this->call->searchKnown(),
+            $this->lastResponseConflict,
         );
     }
 

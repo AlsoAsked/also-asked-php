@@ -52,9 +52,4 @@ interface SearchLedger
      * Note that an attempt of the search may have created it.
      */
     public function markAmbiguous(): void;
-
-    /**
-     * Note that a call gave up waiting for another request to release the key.
-     */
-    public function exhaustConflictBudget(): void;
 }

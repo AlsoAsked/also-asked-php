@@ -141,7 +141,7 @@ final class ErrorFactory
         ?\Throwable $cause,
     ): SearchOutcomeUnknownException {
         return new SearchOutcomeUnknownException(
-            Messages::outcomeUnknown($unknown, $facts->attempts, $facts->identity),
+            Messages::outcomeUnknown($unknown, $facts),
             $unknown->key,
             $unknown->inputs,
             $unknown->firstSentAt,
