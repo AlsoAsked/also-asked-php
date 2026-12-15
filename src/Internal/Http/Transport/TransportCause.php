@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Internal\Http\Transport;
 
+use AlsoAsked\Api\Internal\Http\BodyFailure;
+
 /**
  * The cause of a connection error as the SDK keeps it: the failure's message and class name, and nothing else.
  *
@@ -29,6 +31,18 @@ final class TransportCause extends \RuntimeException
         #[\SensitiveParameter]
         \Throwable $original,
     ): self {
-        return new self($original::class.': '.$original->getMessage(), (int) $original->getCode());
+        while ($original instanceof BodyFailure && $original->getPrevious() !== null) {
+            $original = $original->getPrevious();
+        }
+
+        return self::fromDescription($original::class, $original->getMessage(), (int) $original->getCode());
+    }
+
+    /**
+     * A cause from the class, message and code of a failure whose exception cannot be kept.
+     */
+    public static function fromDescription(string $class, string $message, int $code): self
+    {
+        return new self($class.': '.$message, $code);
     }
 }

@@ -37,20 +37,17 @@ final class ErrorFactory
     /**
      * What an error response tells about its call, to keep for the wait timeout that may follow.
      *
-     * That is its metadata, with the Ray ID of the body when no header had one, and the request identity that goes with
-     * it.
+     * That is its metadata, with the Ray ID of the body when no header had one.
      */
     public function observe(Response $response, CallFacts $facts): Observation
     {
         $meta = $response->meta($facts->idempotencyKey);
-        $identity = $facts->identity;
-        $rayId = $response->errorBody()->string('ray_id');
+        $rayId = $response->observedRayId();
         if ($meta->rayId === null && $rayId !== null) {
             $meta = MetaCopy::withRayId($meta, $rayId);
-            $identity = $identity->rayIds === [] ? $identity->withRayIds([$rayId]) : $identity;
         }
 
-        return new Observation($meta, $identity);
+        return new Observation($meta);
     }
 
     /**
@@ -68,15 +65,13 @@ final class ErrorFactory
             return $error;
         }
         if (Status::isRedirect($response->status)) {
-            $meta = $response->meta($facts->idempotencyKey);
-
-            return $this->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $error);
+            return $this->outcomeUnknown($facts, $unknown, $seen->meta, $retryAfter, $error);
         }
         if (ErrorClassifier::provesNoSearch($response->status, $response->errorBody()->type())) {
             return $error;
         }
 
-        return $this->outcomeUnknown($facts->withIdentity($seen->identity), $unknown, $seen->meta, $retryAfter, $error);
+        return $this->outcomeUnknown($facts, $unknown, $seen->meta, $retryAfter, $error);
     }
 
     /**
@@ -85,12 +80,11 @@ final class ErrorFactory
     public function responseOnly(Response $response, CallFacts $facts, Observation $seen): AlsoAskedException
     {
         if (Status::isRedirect($response->status)) {
-            return $this->redirect($response, $facts);
+            return $this->redirect($response, $facts, $seen);
         }
         $retryAfter = $response->retryAfter($this->clock->now());
         $classified = ErrorClassifier::classify($response->status, $response->errorBody(), $response->header('Allow'));
-        $facts = $facts->withIdentity($seen->identity);
-        $identity = $seen->identity;
+        $identity = $facts->identity;
         $message = Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $identity);
         // A typed not_found means the search is gone, so waiting for it would only 404 again.
         if ($classified->class !== NotFoundException::class) {
@@ -115,10 +109,10 @@ final class ErrorFactory
     public function decodeFailure(
         Response $response,
         CallFacts $facts,
-        ResponseMeta $meta,
         ?string $resendKey,
         \Throwable $cause,
     ): UnexpectedResponseException {
+        $seen = $this->observe($response, $facts);
         $identity = $facts->identity;
 
         return new UnexpectedResponseException(
@@ -128,7 +122,7 @@ final class ErrorFactory
                 Messages::decodeFailure($response->status, $identity, $resendKey, $response->unsupportedEncoding),
             ),
             $response->status,
-            $facts->context($meta, null),
+            $facts->context($seen->meta, null),
             $response->contentType(),
             Messages::excerpt($response->body),
             null,
@@ -246,16 +240,15 @@ final class ErrorFactory
     /**
      * A redirect, as an UnexpectedResponseException.
      */
-    private function redirect(Response $response, CallFacts $facts): UnexpectedResponseException
+    private function redirect(Response $response, CallFacts $facts, Observation $seen): UnexpectedResponseException
     {
         $location = $response->header('Location');
-        $meta = $response->meta($facts->idempotencyKey);
         $retryAfter = $response->retryAfter($this->clock->now());
 
         return new UnexpectedResponseException(
             $this->known($facts, $facts->identity, Messages::redirect($location, $facts->identity)),
             $response->status,
-            $facts->context($meta, $retryAfter),
+            $facts->context($seen->meta, $retryAfter),
             $response->contentType(),
             Messages::excerpt($response->body),
             $location,
@@ -282,7 +275,12 @@ final class ErrorFactory
                 $resumePage,
                 $response->status,
             ),
-            MethodNotAllowedException::class => new MethodNotAllowedException($message, $context, $classified->allow),
+            MethodNotAllowedException::class => new MethodNotAllowedException(
+                $message,
+                $context,
+                $classified->allow,
+                $response->status,
+            ),
             ValidationException::class => new ValidationException(
                 $message,
                 $context,

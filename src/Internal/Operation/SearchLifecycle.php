@@ -218,18 +218,19 @@ final readonly class SearchLifecycle
     private function polled(Completed $done, string $searchId, SearchState $state): ?Search
     {
         $search = $this->reader->search($done, $searchId);
-        $state->polled($search, $done->meta);
         $key = $state->idempotencyKey();
-        if ($search->isDeleted()) {
-            throw $this->errors->deletedWhileWaiting($search->id, $done->facts($key, $search->id), $done->meta);
+        if ($key === null) {
+            $meta = $done->meta;
+        } else {
+            $meta = MetaCopy::withKey($done->meta, $key, $state->replayed());
+            $search = $search->withMeta($meta);
         }
-        if (!$search->isComplete()) {
-            return null;
+        $state->polled($search, $meta);
+        if ($search->isDeleted()) {
+            throw $this->errors->deletedWhileWaiting($search->id, $done->facts($key, $search->id), $meta);
         }
 
-        return $search->withMeta(
-            $key === null ? $done->meta : MetaCopy::withKey($done->meta, $key, $state->replayed()),
-        );
+        return $search->isComplete() ? $search : null;
     }
 
     /**

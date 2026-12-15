@@ -397,9 +397,10 @@ final class AlsoAskedClient
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): Search {
+        $engine = $this->engine();
         $id = Arguments::searchId($searchId);
 
-        return $this->engine()->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
+        return $engine->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
     }
 
     /**

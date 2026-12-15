@@ -6,16 +6,17 @@ namespace AlsoAsked\Api\Internal\Retry;
 
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ApiConnectionException;
+use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
 use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Error\CallFacts;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
-use AlsoAsked\Api\Internal\Error\WaitFacts;
 use AlsoAsked\Api\Internal\Http\BodyReader;
 use AlsoAsked\Api\Internal\Http\BodyReadFailure;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Http\Response;
+use AlsoAsked\Api\Internal\Http\Transport\RequestBuildFailure;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportCause;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
@@ -288,6 +289,8 @@ final class Requester
 
     /**
      * Send one attempt and read its response, as a Sent that holds whichever of the two failed.
+     *
+     * @throws ConfigurationException when the request cannot be built
      */
     private function attempt(AttemptLog $log, float $timeout): Sent
     {
@@ -295,10 +298,24 @@ final class Requester
         $request = $this->request($log, $call->payload($timeout, $log));
         $sentAt = $this->seams->clock->now();
 
+        $buildFailure = null;
+
         try {
             $reply = $this->transport->send($request);
+        } catch (RequestBuildFailure $failure) {
+            $buildFailure = $failure;
         } catch (TransportFailure $failure) {
             return new Sent(null, $failure->timedOut, TransportCause::of($failure->getPrevious() ?? $failure), $sentAt);
+        }
+        if ($buildFailure !== null) {
+            throw new ConfigurationException(
+                $buildFailure->getMessage(),
+                TransportCause::fromDescription(
+                    $buildFailure->causeClass,
+                    $buildFailure->causeMessage,
+                    $buildFailure->causeCode,
+                ),
+            );
         }
 
         try {
@@ -390,30 +407,16 @@ final class Requester
         $facts = $log->facts();
         $unknown = $facts->unknownOutcome;
         $retryAfter = $response?->retryAfter($this->seams->clock->now());
+        $seen = $response === null ? null : $this->errors->observe($response, $facts);
         if ($unknown !== null) {
-            $meta = $response?->meta($unknown->key);
+            $meta = $seen === null ? null : $seen->meta;
 
             return $this->errors->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $this->lastCause($log));
         }
         $call = $log->call();
         $searchId = $call->searchId();
         if ($searchId !== null) {
-            $meta = $response?->meta($call->idempotencyKey()) ?? $log->waitMeta();
-            $retryAfter ??= $log->lastResponseRetryAfter();
-            $attempts = $log->attempts();
-            $identity = $attempts > 0 ? $facts->identity : null;
-
-            return $this->errors->waitTimeout(
-                $searchId,
-                new WaitFacts(
-                    $call->idempotencyKey(),
-                    $call->search()?->lastSearch(),
-                    $identity,
-                    $meta,
-                    $retryAfter,
-                    $attempts,
-                ),
-            );
+            return $this->errors->waitTimeout($searchId, $log->waitFacts($facts, $seen?->meta, $retryAfter));
         }
         if ($response !== null && $response->status === 429) {
             return $this->responseError($log, $response);

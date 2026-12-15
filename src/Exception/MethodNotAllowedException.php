@@ -19,7 +19,8 @@ final class MethodNotAllowedException extends ApiException
         ErrorContext $context,
         /** The response's `Allow` header. */
         public readonly ?string $allow,
+        int $statusCode = 405,
     ) {
-        parent::__construct($message, 405, 'method_not_allowed', false, $context);
+        parent::__construct($message, $statusCode, 'method_not_allowed', false, $context);
     }
 }

@@ -24,13 +24,13 @@ final class Coerce
     private function __construct() {}
 
     /**
-     * An array value as it is, and anything else as an empty array.
+     * A list value as it is, and anything else, a JSON object included, as an empty array.
      *
      * @return array<array-key, mixed>
      */
     public static function listOf(mixed $value): array
     {
-        return \is_array($value) ? $value : [];
+        return Json::isList($value) ? $value : [];
     }
 
     /**

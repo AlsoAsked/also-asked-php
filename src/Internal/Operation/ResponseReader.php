@@ -64,6 +64,7 @@ final readonly class ResponseReader
         return $this->decode(
             $done,
             static fn (mixed $wire): Search => SearchHydrator::hydrate($wire, $done->meta),
+            $done->meta->idempotencyKey,
             searchId: $searchId,
         );
     }
@@ -113,7 +114,6 @@ final readonly class ResponseReader
             throw $this->errors->decodeFailure(
                 $done->response,
                 $done->facts($key, $searchId),
-                $done->meta,
                 $resendKey,
                 $failure,
             );

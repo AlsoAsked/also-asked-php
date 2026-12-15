@@ -19,7 +19,7 @@ final readonly class ResponseMeta
     public function __construct(
         /** The response's `X-Request-Id`, to give support; an opaque string. */
         public ?string $requestId,
-        /** The response's `CF-Ray`, to give support when there is no request ID. */
+        /** The response's usable `CF-Ray` header, or for an error response a non-empty Cloudflare JSON `ray_id` string without a comma; give it to support when there is no request ID. */
         public ?string $rayId,
         /** The account's spendable credits after the call, from `X-AlsoAsked-Credits`. */
         public ?int $credits,

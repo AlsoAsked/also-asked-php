@@ -80,11 +80,11 @@ final class BodyReader
             $started = $this->clock->monotonic();
             $chunk = $reply->body->read();
             $waited = $this->clock->monotonic() - $started;
-            if ($chunk === null) {
-                return;
-            }
             if ($waited > $this->inactivityLimit) {
                 throw new BodyFailure('No body bytes arrived for '.$this->inactivityLimit.' seconds', true);
+            }
+            if ($chunk === null) {
+                return;
             }
             if ($chunk !== '') {
                 yield $chunk;

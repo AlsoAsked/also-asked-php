@@ -125,7 +125,13 @@ final class ErrorClassificationTest extends TestCase
         self::assertStringContainsString("Content-Encoding 'br'", Messages::untyped(new Response(502, [], '', 0.0, 'br'), null));
         self::assertSame('Cloudflare returned error 1015 (429). Ray ID abc. Retry after 3 seconds.', $words(429, [['CF-Ray', 'abc']], '{"status":429,"error_code":1015}', 2.5));
         self::assertSame('Cloudflare returned error unknown (502). Ray ID unknown.', $words(502, [], '{"status":502,"ray_id":["x"]}'));
+        self::assertSame('Cloudflare returned error unknown (502). Ray ID unknown.', $words(502, [], '{"status":502,"ray_id":""}'));
+        self::assertSame('Cloudflare returned error unknown (502). Ray ID unknown.', $words(502, [], '{"status":502,"ray_id":false}'));
+        self::assertSame('Cloudflare returned error unknown (502). Ray ID unknown.', $words(502, [], '{"status":502,"ray_id":"a,b"}'));
+        self::assertSame('Cloudflare returned error unknown (502). Ray ID unknown.', $words(502, [], '{"status":502,"ray_id":1.5}'));
+        self::assertSame('Cloudflare returned error unknown (502). Ray ID unknown.', $words(502, [], '{"status":502,"ray_id":12345}'));
         self::assertSame('Cloudflare returned error unknown (502). Ray ID r-1.', $words(502, [], '{"status":502,"ray_id":"r-1"}'));
+        self::assertSame('Cloudflare returned error unknown (502). Ray ID r-1.', $words(502, [['CF-Ray', 'a,b']], '{"status":502,"ray_id":"r-1"}'));
     }
 
     public function testTheSentenceAboutWaitingFollowsARateLimitMessage(): void
@@ -189,7 +195,6 @@ final class ErrorClassificationTest extends TestCase
         self::assertSame(2, $context->attempts);
         self::assertSame('k', $context->idempotencyKey);
         self::assertSame('s-1', $context->searchId);
-        self::assertSame(['z'], $facts->withIdentity($identity->withRayIds(['z']))->identity->rayIds);
         // Without a response of its own, an error carries the last request ID the call saw, or none.
         self::assertSame('a', $facts->context(null, null)->requestId);
         $unanswered = new CallFacts(new RequestIdentity([], [], 'GET /account', null, 1.0), 1, null, null, null, null);

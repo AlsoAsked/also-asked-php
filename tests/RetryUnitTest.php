@@ -196,6 +196,15 @@ final class RetryUnitTest extends TestCase
         self::assertFalse($log->sendsAsync());
     }
 
+    public function testASearchPollEncodesItsSearchIdInThePath(): void
+    {
+        $poll = new SearchPoll('x/../../account?q', new Limits(30.0, true, 2, 60.0), CallBounds::of(), $this->context(null));
+
+        self::assertSame('/search/x%2F..%2F..%2Faccount%3Fq', $poll->path());
+        self::assertSame($poll->path(), $poll->target());
+        self::assertSame('x/../../account?q', $poll->searchId());
+    }
+
     public function testBoundsAnswerForTheNearestOfTheirDeadlines(): void
     {
         $clock = new VirtualClock(self::START);

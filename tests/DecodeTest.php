@@ -87,6 +87,7 @@ final class DecodeTest extends TestCase
     {
         self::assertSame(['a', ''], Coerce::texts(['a', 3]));
         self::assertSame([], Coerce::texts('not a list'));
+        self::assertSame([], Coerce::texts(['a' => 'object value']));
         self::assertNull(Coerce::date('2026-13-45 99:99'));
         self::assertNull(Coerce::date(12));
         self::assertSame('2026-12-01T10:30:00+00:00', Coerce::date('2026-12-01T10:30:00+00:00')?->format('c'));
@@ -133,6 +134,21 @@ final class DecodeTest extends TestCase
         self::assertFalse(SearchHydrator::isDeleted('x'));
         $this->expectException(DecodeFailure::class);
         SearchHydrator::hydrate([]);
+    }
+
+    public function testAnObjectWhereAListBelongsDecodesAsAnEmptyList(): void
+    {
+        $search = SearchHydrator::hydrate([
+            'id' => 's-1',
+            'queries' => [
+                ['term' => 'beans', 'results' => ['x' => ['question' => 'q']]],
+            ],
+        ]);
+        $page = SearchPageHydrator::hydrate(['results' => ['x' => ['id' => 's-2']]], new ResponseMeta(null, null, null, null));
+
+        self::assertSame([], self::at($search->queries, 0)->results);
+        self::assertSame([], $page->results);
+        self::assertSame([], SearchHydrator::hydrate(['id' => 's-1', 'queries' => ['x' => ['term' => 'beans']]])->queries);
     }
 
     public function testResultsDepthFirstKeepsEveryResultWhenCollectedWithKeys(): void
@@ -204,6 +220,7 @@ final class DecodeTest extends TestCase
     {
         foreach ([
             [['id' => 's', 'queries' => 'x'], 'queries is not a list'],
+            [['id' => 's', 'queries' => ['a' => ['term' => 'x']]], 'queries is not a list'],
             [['id' => 's', 'queries' => ['x']], 'queries[0] is not an object'],
             [['id' => 's', 'queries' => [['results' => ['a' => 1]]]], 'queries[0].results is not a list'],
             [['id' => 's', 'queries' => [['results' => ['x']]]], 'queries[0].results[0] is not an object'],

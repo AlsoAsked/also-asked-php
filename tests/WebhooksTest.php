@@ -104,6 +104,15 @@ final class WebhooksTest extends TestCase
         Webhooks::verify('', $headers, self::KEY);
     }
 
+    public function testAnAuthenticVersionOneBodyWithObjectQueriesIsMalformed(): void
+    {
+        $body = '{"id":"s-1","status":"success","queries":{"x":{"term":"a","results":[]}}}';
+        $headers = WebhookSigner::sign($body, self::KEY);
+
+        $this->expectException(WebhookMalformedBodyException::class);
+        Webhooks::verify($body, $headers, self::KEY);
+    }
+
     public function testAHeaderThatJoinsSeveralValuesWithACommaUsesTheFirst(): void
     {
         $body = WebhookSigner::sampleBody();

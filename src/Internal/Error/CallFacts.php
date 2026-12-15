@@ -40,24 +40,6 @@ final readonly class CallFacts
     ) {}
 
     /**
-     * The same facts with another identity, for an error whose Ray ID came from its body.
-     */
-    public function withIdentity(RequestIdentity $identity): self
-    {
-        return new self(
-            $identity,
-            $this->attempts,
-            $this->idempotencyKey,
-            $this->searchId,
-            $this->resumePage,
-            $this->unknownOutcome,
-            $this->lastMeta,
-            $this->lastRetryAfter,
-            $this->searchKnown,
-        );
-    }
-
-    /**
      * What every error of the call carries, with the metadata and `Retry-After` of the response that raised it.
      *
      * An error without a response of its own, such as a timeout after an answered attempt, takes them from the

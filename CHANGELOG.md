@@ -36,6 +36,23 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Fixed
 
+- A poll whose body doesn't decode now carries the call's `idempotencyKey` when `performSearch()` sent one, and a
+  `SearchWaitTimeoutException`'s `lastSearch` from a poll keeps the key and the `replayed` flag of its `POST`.
+- A Cloudflare error's JSON `ray_id` is now read for `rayId` and `rayIds` on every attempt in attempt order, including
+  redirects and errors after a response, with the same validation as `CF-Ray`: an empty, comma-joined or non-string
+  value counts as missing.
+- `MethodNotAllowedException::$statusCode` now carries the response's status instead of always being `405`, and a poll
+  path encodes the search ID as a path segment.
+- The Guzzle transport starts its body-inactivity limit when the response headers arrive and classifies a timeout
+  against the current phase, so a slow header response isn't stopped as an inactive body. The body reader also treats
+  an inactivity wait that ends the body as a timeout.
+- A connection error from a failed body read now carries the underlying transport exception as its previous exception
+  when there is one, instead of the internal `BodyFailure` wrapper.
+- A failure of a PSR-17 factory while building a request for a PSR-18 client is now a `ConfigurationException`, not a
+  raw factory exception, so it isn't retried or reported as a search whose outcome is unknown.
+- A JSON object where a list belongs, such as an object `queries`, now decodes as an empty list instead of being read
+  as a list of its values.
+- `Webhooks::verify()` refuses a v1 body whose `queries` is a JSON object instead of a list.
 - An exception for a call whose last attempt got no response now carries the `rayId`, `credits`, `rateLimit` and
   `retryAfter` of the request's last response, as the contract says, instead of `null`: an `ApiTimeoutException` or
   `ApiConnectionException` after a `500` or a `429`, a `SearchOutcomeUnknownException` after a `500` then a lost

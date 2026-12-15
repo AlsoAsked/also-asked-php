@@ -343,6 +343,37 @@ final class InputUnitTest extends TestCase
         self::assertTrue($transfer->shouldStop(0));
     }
 
+    public function testADelayedHeaderResponseStartsItsBodyClockAtTheHeaders(): void
+    {
+        $clock = new VirtualClock(1.0);
+        $transfer = new GuzzleTransfer($clock, 130.0, 30.0);
+        $clock->sleep(40.0);
+        $transfer->headersArrived(new Response(200));
+
+        $clock->sleep(1.0);
+        self::assertFalse($transfer->shouldStop(0));
+        self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
+        $clock->sleep(28.0);
+        self::assertFalse($transfer->shouldStop(0));
+        $clock->sleep(1.0);
+        self::assertTrue($transfer->shouldStop(0));
+    }
+
+    public function testBodyProgressResetsTheTimeoutPhase(): void
+    {
+        $clock = new VirtualClock(1.0);
+        $transfer = new GuzzleTransfer($clock, 130.0, 30.0);
+        $clock->sleep(40.0);
+        $transfer->headersArrived(new Response(200));
+        $clock->sleep(30.0);
+        self::assertFalse($transfer->shouldStop(10));
+        $clock->sleep(15.0);
+        self::assertFalse($transfer->shouldStop(10));
+        self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
+        $clock->sleep(12.0);
+        self::assertTrue($transfer->timedOut(new \RuntimeException('reset')));
+    }
+
     /**
      * @param \Closure(): mixed $make
      */

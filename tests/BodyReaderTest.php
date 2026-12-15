@@ -52,6 +52,30 @@ final class BodyReaderTest extends TestCase
         self::assertStringContainsString('No body bytes arrived for 30', $failure->getPrevious()?->getMessage() ?? '');
     }
 
+    public function testALateEndOfBodyIsATimeout(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $body = new class($clock) implements BodyStream {
+            public function __construct(private readonly VirtualClock $clock) {}
+
+            #[\Override]
+            public function read(): ?string
+            {
+                $this->clock->sleep(45);
+
+                return null;
+            }
+
+            #[\Override]
+            public function close(): void {}
+        };
+
+        $failure = $this->failureOf(new BodyReader($clock, 30.0), new Reply(200, [], $body), []);
+
+        self::assertTrue($failure->timedOut);
+        self::assertStringContainsString('No body bytes arrived for 30', $failure->getPrevious()?->getMessage() ?? '');
+    }
+
     public function testACorruptGzipBodyFails(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);

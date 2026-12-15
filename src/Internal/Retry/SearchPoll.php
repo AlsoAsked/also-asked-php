@@ -27,7 +27,8 @@ final readonly class SearchPoll extends BaseCall
         private SearchLedger $ledger,
         private ?CallBounds $firstAttempt = null,
     ) {
-        parent::__construct('GET', "/search/{$pollId}", "/search/{$pollId}", $limits, $bounds);
+        $path = '/search/'.\rawurlencode($pollId);
+        parent::__construct('GET', $path, $path, $limits, $bounds);
     }
 
     #[\Override]

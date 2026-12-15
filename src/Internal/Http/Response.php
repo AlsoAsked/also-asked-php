@@ -130,6 +130,22 @@ final class Response
     }
 
     /**
+     * The Ray ID an error reports: the usable `CF-Ray` header or a usable 300+ body `ray_id`.
+     *
+     * A body `ray_id` is a non-empty string without a comma.
+     */
+    public function observedRayId(): ?string
+    {
+        $rayId = $this->rayId();
+        if ($rayId !== null || $this->status < 300) {
+            return $rayId;
+        }
+        $value = $this->errorBody()->value('ray_id');
+
+        return \is_string($value) ? self::identifier($value) : null;
+    }
+
+    /**
      * The metadata the headers carry.
      */
     public function meta(?string $idempotencyKey = null): ResponseMeta

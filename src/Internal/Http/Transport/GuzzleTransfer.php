@@ -56,6 +56,8 @@ final class GuzzleTransfer
     {
         $this->captured = $response;
         $this->headersAt = $this->clock->monotonic();
+        $this->lastChange = $this->headersAt;
+        $this->lastBytes = 0;
     }
 
     /**
@@ -91,9 +93,11 @@ final class GuzzleTransfer
      */
     public function timedOut(\Throwable $failure): bool
     {
-        $limit = $this->headersAt === null ? $this->timeToHeaders : $this->bodyInactivityLimit;
+        $beforeHeaders = $this->headersAt === null;
+        $limit = $beforeHeaders ? $this->timeToHeaders : $this->bodyInactivityLimit;
+        $phaseStart = $beforeHeaders ? $this->started : $this->lastChange;
 
-        return $this->stopped || Wire::looksLikeTimeout($failure, $this->clock->monotonic() - $this->started, $limit);
+        return $this->stopped || Wire::looksLikeTimeout($failure, $this->clock->monotonic() - $phaseStart, $limit);
     }
 
     /**

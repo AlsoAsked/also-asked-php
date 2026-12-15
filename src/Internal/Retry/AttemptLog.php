@@ -7,6 +7,8 @@ namespace AlsoAsked\Api\Internal\Retry;
 use AlsoAsked\Api\Internal\Error\CallFacts;
 use AlsoAsked\Api\Internal\Error\RequestIdentity;
 use AlsoAsked\Api\Internal\Error\UnknownOutcome;
+use AlsoAsked\Api\Internal\Error\WaitFacts;
+use AlsoAsked\Api\Internal\Http\MetaCopy;
 use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Model\ResponseMeta;
 
@@ -100,9 +102,13 @@ final class AttemptLog
         if ($response === null) {
             return;
         }
-        $this->recordIds($response);
+        $rayId = $response->observedRayId();
+        $this->recordIds($response, $rayId);
         $this->lastResponseAt = $response->arrivedAt;
         $this->lastResponseMeta = $response->meta($this->call->idempotencyKey());
+        if ($this->lastResponseMeta->rayId === null && $rayId !== null) {
+            $this->lastResponseMeta = MetaCopy::withRayId($this->lastResponseMeta, $rayId);
+        }
         $this->lastResponseRetryAfter = $response->retryAfter($response->arrivedAt);
     }
 
@@ -264,6 +270,21 @@ final class AttemptLog
     }
 
     /**
+     * What a wait timeout of this request knows of it.
+     */
+    public function waitFacts(CallFacts $facts, ?ResponseMeta $meta, ?float $retryAfter): WaitFacts
+    {
+        return new WaitFacts(
+            $facts->idempotencyKey,
+            $this->call->search()?->lastSearch(),
+            $facts->attempts > 0 ? $facts->identity : null,
+            $meta ?? $this->waitMeta(),
+            $retryAfter ?? $this->lastResponseRetryAfter,
+            $facts->attempts,
+        );
+    }
+
+    /**
      * The `Retry-After` of this request's last response in seconds, or null when it had none.
      */
     public function lastResponseRetryAfter(): ?float
@@ -282,10 +303,9 @@ final class AttemptLog
     /**
      * Keep the request and Ray ID of a response.
      */
-    private function recordIds(Response $response): void
+    private function recordIds(Response $response, ?string $rayId): void
     {
         $requestId = $response->requestId();
-        $rayId = $response->rayId();
         if ($requestId !== null) {
             $this->requestIds[] = $requestId;
         }

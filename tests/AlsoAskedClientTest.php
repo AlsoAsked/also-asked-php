@@ -181,4 +181,31 @@ final class AlsoAskedClientTest extends TestCase
         $this->expectExceptionMessageMatches('/UPGRADE\.md/');
         Client::create('aa-live-whatever');
     }
+
+    public function testAClosedClientRefusesEveryCallBeforeCheckingArguments(): void
+    {
+        $stack = HandlerStack::create(new MockHandler([]));
+        $client = new AlsoAskedClient(self::SANDBOX_KEY, httpClient: new \GuzzleHttp\Client(['handler' => $stack]));
+        $client->close();
+        $calls = [
+            'getAccount' => static fn (): mixed => $client->getAccount(),
+            'listSearches' => static fn (): mixed => $client->listSearches(),
+            'getSearch' => static fn (): mixed => $client->getSearch('bad!'),
+            'deleteSearch' => static fn (): mixed => $client->deleteSearch('bad!'),
+            'performSearch' => static fn (): mixed => $client->performSearch([]),
+            'startSearch' => static fn (): mixed => $client->startSearch([]),
+            'waitForSearch' => static fn (): mixed => $client->waitForSearch('bad!'),
+            'iterateSearches' => static fn (): mixed => \iterator_to_array($client->iterateSearches(), false),
+            'newIdempotencyKey' => static fn (): mixed => $client->newIdempotencyKey(),
+        ];
+
+        foreach ($calls as $name => $call) {
+            try {
+                $call();
+                self::fail("{$name} must refuse a closed client");
+            } catch (ConfigurationException $error) {
+                self::assertStringContainsString('closed', $error->getMessage());
+            }
+        }
+    }
 }

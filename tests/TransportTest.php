@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
+use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Internal\ClientFactory;
+use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Http\Transport\PsrTransport;
 use AlsoAsked\Api\Internal\Http\Transport\SymfonyBody;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
+use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\SystemClock;
+use AlsoAsked\Api\Internal\Tuning;
+use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use GuzzleHttp\Psr7\HttpFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -70,6 +77,63 @@ final class TransportTest extends TestCase
             self::assertStringContainsString('connection refused', $failure->getMessage());
             self::assertFalse($failure->timedOut);
         }
+    }
+
+    public function testAPsr17FactoryFailureIsNotRetriedOrMarkedAsAnUnknownOutcome(): void
+    {
+        $http = new class implements ClientInterface {
+            private int $calls = 0;
+
+            #[\Override]
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                ++$this->calls;
+
+                throw new \LogicException('The request is never sent.');
+            }
+
+            public function calls(): int
+            {
+                return $this->calls;
+            }
+        };
+        $requests = new class implements RequestFactoryInterface {
+            private int $calls = 0;
+
+            #[\Override]
+            public function createRequest(string $method, mixed $uri): RequestInterface
+            {
+                ++$this->calls;
+
+                throw new \RuntimeException('bad request');
+            }
+
+            public function calls(): int
+            {
+                return $this->calls;
+            }
+        };
+        $transport = new PsrTransport($http, $requests, new HttpFactory(), new SystemClock());
+        $config = new Config(
+            'aa-sandbox-conformance0000000000000000000000000000',
+            Environment::Sandbox,
+            'http://127.0.0.1/v1.1',
+            new Tuning(null, 2, 60, null),
+        );
+        $client = ClientFactory::create(
+            $config,
+            $transport,
+            new Seams(new VirtualClock(1_796_126_400.0), static fn (): float => 0.0),
+        );
+
+        try {
+            $client->startSearch('one');
+            self::fail('A factory that throws gives no request');
+        } catch (ConfigurationException $failure) {
+            self::assertStringContainsString('bad request', $failure->getMessage());
+        }
+        self::assertSame(1, $requests->calls());
+        self::assertSame(0, $http->calls());
     }
 
     public function testASymfonyBodySkipsEmptyChunksAndEndsAtTheLastOne(): void

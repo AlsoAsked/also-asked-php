@@ -10,6 +10,7 @@ use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
+use AlsoAsked\Api\Exception\MethodNotAllowedException;
 use AlsoAsked\Api\Exception\NotFoundException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
@@ -20,6 +21,8 @@ use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
 use AlsoAsked\Api\Internal\Error\Messages;
+use AlsoAsked\Api\Internal\Http\BodyFailure;
+use AlsoAsked\Api\Internal\Http\BodyStream;
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
@@ -72,6 +75,163 @@ final class RetryPathsTest extends TestCase
         } catch (ApiException $error) {
             self::assertSame('abc123', $error->rayId);
             self::assertStringContainsString('Ray ID abc123', $error->getMessage());
+        }
+    }
+
+    public function testACloudflareBodyRayIdIsKeptForEveryAttempt(): void
+    {
+        $attempt = 0;
+        $client = $this->client(static function () use (&$attempt): Reply {
+            ++$attempt;
+
+            return self::reply(503, [['Content-Type', 'application/json']], '{"status":503,"ray_id":"ray-'.$attempt.'"}');
+        }, maxRetries: 1);
+
+        try {
+            $client->getAccount();
+            self::fail('A 503 is an error');
+        } catch (ApiException $error) {
+            self::assertSame(['ray-1', 'ray-2'], $error->rayIds);
+            self::assertSame('ray-2', $error->rayId);
+        }
+    }
+
+    public function testAHeaderAndBodyRayIdStayInAttemptOrder(): void
+    {
+        $attempt = 0;
+        $client = $this->client(static function () use (&$attempt): Reply {
+            return match (++$attempt) {
+                1 => self::reply(503, [['Content-Type', 'application/json'], ['CF-Ray', 'header-a']], '{"status":503}'),
+                default => self::reply(503, [['Content-Type', 'application/json']], '{"status":503,"ray_id":"ray-b"}'),
+            };
+        }, maxRetries: 1);
+
+        try {
+            $client->getAccount();
+            self::fail('A 503 is an error');
+        } catch (ApiException $error) {
+            self::assertSame(['header-a', 'ray-b'], $error->rayIds);
+            self::assertSame('ray-b', $error->rayId);
+        }
+    }
+
+    public function testARedirectKeepsItsBodyRayId(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(302, [['Content-Type', 'application/json']], '{"status":302,"ray_id":"ray-redirect"}'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A redirect is an error');
+        } catch (UnexpectedResponseException $error) {
+            self::assertSame(['ray-redirect'], $error->rayIds);
+            self::assertSame('ray-redirect', $error->rayId);
+        }
+    }
+
+    public function testATimeoutAfterABodyRayResponseKeepsThatRayId(): void
+    {
+        $attempt = 0;
+        $client = $this->client(static function () use (&$attempt): Reply {
+            if (++$attempt === 1) {
+                return self::reply(503, [['Content-Type', 'application/json']], '{"status":503,"ray_id":"ray-a"}');
+            }
+
+            throw new TransportFailure('timeout', true);
+        }, maxRetries: 1);
+
+        try {
+            $client->getAccount();
+            self::fail('A timeout on the retry is an error');
+        } catch (ApiTimeoutException $error) {
+            self::assertSame(['ray-a'], $error->rayIds);
+            self::assertSame('ray-a', $error->rayId);
+        }
+    }
+
+    public function testAnUnusableBodyRayIdCountsAsAbsent(): void
+    {
+        $bodies = [
+            'empty' => '{"status":403,"ray_id":""}',
+            'false' => '{"status":403,"ray_id":false}',
+            'comma' => '{"status":403,"ray_id":"a,b"}',
+            'fractional' => '{"status":403,"ray_id":1.5}',
+            'integer' => '{"status":403,"ray_id":12345}',
+            'decimal' => '{"status":403,"ray_id":1.0}',
+            'exponent' => '{"status":403,"ray_id":1e3}',
+            'large' => '{"status":403,"ray_id":12345678901234567890}',
+        ];
+        foreach ($bodies as $case => $body) {
+            $client = $this->client(static fn (): Reply => self::reply(403, [['Content-Type', 'application/json']], $body), maxRetries: 0);
+
+            try {
+                $client->getAccount();
+                self::fail('A 403 is an error');
+            } catch (ApiException $error) {
+                self::assertNull($error->rayId, $case);
+                self::assertSame([], $error->rayIds, $case);
+                self::assertStringContainsString('Ray ID unknown.', $error->getMessage(), $case);
+            }
+        }
+    }
+
+    public function testAnUnusableHeaderRayIdFallsBackToTheBody(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(503, [['Content-Type', 'application/json'], ['CF-Ray', 'a,b']], '{"status":503,"ray_id":"body-ray"}'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A 503 is an error');
+        } catch (ApiException $error) {
+            self::assertSame(['body-ray'], $error->rayIds);
+            self::assertSame('body-ray', $error->rayId);
+            self::assertStringContainsString('Ray ID body-ray', $error->getMessage());
+        }
+    }
+
+    public function testA200BodyRayIdIsNotReadOnDecodeFailure(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], '{"ray_id":"ok-ray"}'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A body without an account id is an error');
+        } catch (UnexpectedResponseException $error) {
+            self::assertNull($error->rayId);
+            self::assertSame([], $error->rayIds);
+        }
+    }
+
+    public function testAnUnknownOutcomeRedirectKeepsItsBodyRayId(): void
+    {
+        $attempt = 0;
+        $client = $this->client(static function () use (&$attempt): Reply {
+            if (++$attempt === 1) {
+                throw new TransportFailure('reset');
+            }
+
+            return self::reply(302, [['Content-Type', 'application/json']], '{"status":302,"ray_id":"ray-b"}');
+        }, maxRetries: 1);
+
+        try {
+            $client->startSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('A redirect is an error');
+        } catch (SearchOutcomeUnknownException $error) {
+            self::assertSame(['ray-b'], $error->rayIds);
+            self::assertSame('ray-b', $error->rayId);
+        }
+    }
+
+    public function testANumericCloudflareRayIdIsAbsentFromTheMessage(): void
+    {
+        $client = $this->client(static fn (): Reply => self::reply(403, [['Content-Type', 'application/json']], '{"status":403,"ray_id":12345}'), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A 403 is an error');
+        } catch (ApiException $error) {
+            self::assertNull($error->rayId);
+            self::assertSame([], $error->rayIds);
+            self::assertStringContainsString('Ray ID unknown.', $error->getMessage());
         }
     }
 
@@ -452,6 +612,7 @@ final class RetryPathsTest extends TestCase
     {
         $validation = $this->client(static fn (): Reply => self::reply(400, [['Content-Type', 'application/json']], '{"status":"validation","message":"bad","errors":[]}'), maxRetries: 0);
         $limited = $this->client(static fn (): Reply => self::reply(503, [['Content-Type', 'application/json']], '{"status":"rate_limit_exceeded"}'), maxRetries: 0);
+        $notAllowed = $this->client(static fn (): Reply => self::reply(400, [['Content-Type', 'application/json'], ['Allow', 'GET']], '{"status":"method_not_allowed"}'), maxRetries: 0);
 
         try {
             $validation->getAccount();
@@ -465,6 +626,14 @@ final class RetryPathsTest extends TestCase
             self::fail('A rate limit error is raised');
         } catch (RateLimitException $error) {
             self::assertSame(503, $error->statusCode);
+        }
+
+        try {
+            $notAllowed->getAccount();
+            self::fail('A method-not-allowed error is raised');
+        } catch (MethodNotAllowedException $error) {
+            self::assertSame(400, $error->statusCode);
+            self::assertSame('GET', $error->allow);
         }
     }
 
@@ -739,8 +908,84 @@ final class RetryPathsTest extends TestCase
     {
         $client = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'text/html']], '<html>'), maxRetries: 0);
 
-        $this->expectException(UnexpectedResponseException::class);
-        $client->waitForSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
+        try {
+            $client->waitForSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
+            self::fail('A non-JSON poll is an error');
+        } catch (UnexpectedResponseException $error) {
+            self::assertNull($error->idempotencyKey);
+            self::assertSame('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba', $error->searchId);
+        }
+    }
+
+    public function testAMalformedPollAfterAKeyedPostCarriesTheKey(): void
+    {
+        $calls = 0;
+        $client = $this->client(static function () use (&$calls): Reply {
+            if (++$calls === 1) {
+                return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s-1","status":"running","queries":[]}');
+            }
+
+            return self::reply(200, [['Content-Type', 'text/html']], '<html>');
+        }, maxRetries: 0);
+
+        try {
+            $client->performSearch('one', new SearchOptions(idempotencyKey: 'key-1'));
+            self::fail('A non-JSON poll is an error');
+        } catch (UnexpectedResponseException $error) {
+            self::assertSame('key-1', $error->idempotencyKey);
+            self::assertSame('s-1', $error->searchId);
+        }
+    }
+
+    public function testAReplayedRunningPollKeepsTheReplayMetadataOnATimeout(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $calls = 0;
+        $client = $this->client(static function (Request $request) use (&$calls): Reply {
+            ++$calls;
+
+            return $request->method === 'POST'
+                ? self::reply(200, [['Content-Type', 'application/json'], ['Idempotent-Replayed', 'true']], '{"id":"s-1","status":"running","queries":[]}')
+                : self::reply(200, [['Content-Type', 'application/json']], '{"id":"s-1","status":"running","queries":[]}');
+        }, maxRetries: 0, clock: $clock);
+
+        try {
+            $client->performSearch('one', new SearchOptions(idempotencyKey: 'key-1'), waitTimeout: 6);
+            self::fail('A running search outlasts the wait timeout');
+        } catch (SearchWaitTimeoutException $error) {
+            $lastSearch = $error->lastSearch;
+            self::assertNotNull($lastSearch);
+            $meta = $lastSearch->meta;
+            self::assertNotNull($meta);
+            self::assertSame('key-1', $meta->idempotencyKey);
+            self::assertTrue($meta->replayed);
+        }
+    }
+
+    public function testABodyReadFailureKeepsTheTransportCause(): void
+    {
+        $body = new class implements BodyStream {
+            #[\Override]
+            public function read(): ?string
+            {
+                throw new BodyFailure('The response body broke: reset', false, new \RuntimeException('reset'));
+            }
+
+            #[\Override]
+            public function close(): void {}
+        };
+        $client = $this->client(static fn (): Reply => new Reply(200, [['Content-Type', 'application/json']], $body), maxRetries: 0);
+
+        try {
+            $client->getAccount();
+            self::fail('A broken body is a connection error');
+        } catch (ApiConnectionException $error) {
+            $cause = $error->getPrevious();
+
+            self::assertNotNull($cause);
+            self::assertStringContainsString('RuntimeException: reset', $cause->getMessage());
+            self::assertStringNotContainsString('BodyFailure', $cause->getMessage());
+        }
     }
 
     public function testABodyThatIsJsonButNotAnObjectLeavesTheTypeUnset(): void

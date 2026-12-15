@@ -17,8 +17,8 @@ final class ConfigurationException extends AlsoAskedException
     /**
      * @internal
      */
-    public function __construct(string $message)
+    public function __construct(string $message, ?\Throwable $previous = null)
     {
-        parent::__construct($message, false);
+        parent::__construct($message, false, previous: $previous);
     }
 }

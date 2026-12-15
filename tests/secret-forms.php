@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace AlsoAsked\Api\Tests;
+
 /*
  * Builds clients with a recognisable API key and prints a `leak` line for every debug form that shows it, or `ok`.
  * Run by tests/SecretFormsTest.php in its own process, with `zend.exception_ignore_args=0` as in php.ini-development and
@@ -14,7 +16,18 @@ use AlsoAsked\Api\AlsoAskedClient;
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ConfigurationException;
+use AlsoAsked\Api\Internal\ClientFactory;
+use AlsoAsked\Api\Internal\Config;
+use AlsoAsked\Api\Internal\Http\Transport\PsrTransport;
+use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Time\SystemClock;
+use AlsoAsked\Api\Internal\Tuning;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Psr7\HttpFactory;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpClient\CurlHttpClient;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\NativeHttpClient;
@@ -31,7 +44,7 @@ const KEY = 'aa-sandbox-SECRETabcdefghijklmnopqrstuvwxyz0123';
  */
 $leaks = static function (object $value): array {
     $found = [];
-    for ($item = $value; $item !== null; $item = $item instanceof Throwable ? $item->getPrevious() : null) {
+    for ($item = $value; $item !== null; $item = $item instanceof \Throwable ? $item->getPrevious() : null) {
         $forms = ['print_r' => \print_r($item, true)];
         \ob_start();
         \var_dump($item);
@@ -39,17 +52,17 @@ $leaks = static function (object $value): array {
         // var_export warns about a circular reference in a trace and prints the rest.
         $forms['var_export'] = @\var_export($item, true);
         $forms['json_encode'] = (string) \json_encode($item, JSON_PARTIAL_OUTPUT_ON_ERROR);
-        if ($item instanceof Stringable) {
+        if ($item instanceof \Stringable) {
             $forms['string'] = (string) $item;
         }
-        if ($item instanceof Throwable) {
+        if ($item instanceof \Throwable) {
             $forms['trace json'] = (string) \json_encode($item->getTrace(), JSON_PARTIAL_OUTPUT_ON_ERROR);
             $forms['trace print_r'] = \print_r($item->getTrace(), true);
         }
 
         try {
             $forms['serialize'] = \serialize($item);
-        } catch (Throwable) {
+        } catch (\Throwable) {
             // A form that refuses to serialise holds nothing.
         }
         foreach ($forms as $name => $text) {
@@ -70,6 +83,41 @@ try {
 } catch (ConfigurationException $error) {
     foreach ($leaks($error) as $leak) {
         $problems[] = "bad key: {$leak}";
+    }
+}
+
+$factoryClient = ClientFactory::create(
+    new Config(KEY, Environment::Sandbox, 'http://127.0.0.1/v1.1', new Tuning(null, 2, 60, null)),
+    new PsrTransport(
+        new class implements ClientInterface {
+            #[\Override]
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                throw new \LogicException('No request is sent.');
+            }
+        },
+        new class implements RequestFactoryInterface {
+            /**
+             * @throws \RuntimeException
+             */
+            #[\Override]
+            public function createRequest(string $method, mixed $uri): RequestInterface
+            {
+                throw new \RuntimeException('bad request');
+            }
+        },
+        new HttpFactory(),
+        new SystemClock(),
+    ),
+    new Seams(),
+);
+
+try {
+    $factoryClient->startSearch('one');
+    $problems[] = 'a failing PSR-17 factory was accepted';
+} catch (ConfigurationException $error) {
+    foreach ($leaks($error) as $leak) {
+        $problems[] = "failing PSR-17 factory: {$leak}";
     }
 }
 

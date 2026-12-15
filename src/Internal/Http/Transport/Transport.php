@@ -18,6 +18,7 @@ interface Transport
      * Send a request and return its reply once the headers are in.
      *
      * @throws TransportFailure when no response arrived
+     * @throws RequestBuildFailure when the request cannot be built
      */
     public function send(Request $request): Reply;
 }

@@ -10,6 +10,7 @@ use AlsoAsked\Api\Internal\Time\Clock;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 
 /**
@@ -29,12 +30,10 @@ final class PsrTransport implements Transport
     #[\Override]
     public function send(Request $request): Reply
     {
-        $psr = $this->requests->createRequest($request->method, $request->url);
-        foreach ($request->headers as $name => $value) {
-            $psr = $psr->withHeader($name, $value);
-        }
-        if ($request->body !== null) {
-            $psr = $psr->withBody($this->streams->createStream($request->body));
+        try {
+            $psr = $this->request($request);
+        } catch (\Exception $failure) {
+            throw self::buildFailure($failure);
         }
 
         $started = $this->clock->monotonic();
@@ -54,5 +53,29 @@ final class PsrTransport implements Transport
             Wire::pairs($response->getHeaders()),
             new PsrBody($response->getBody(), $request->bodyInactivityLimit, $this->clock),
         );
+    }
+
+    /**
+     * The internal failure of a PSR-17 factory that couldn't build the request.
+     */
+    private static function buildFailure(\Exception $failure): RequestBuildFailure
+    {
+        return new RequestBuildFailure($failure::class, $failure->getMessage(), (int) $failure->getCode());
+    }
+
+    /**
+     * Build the PSR-7 request through the PSR-17 factories.
+     */
+    private function request(Request $request): RequestInterface
+    {
+        $psr = $this->requests->createRequest($request->method, $request->url);
+        foreach ($request->headers as $name => $value) {
+            $psr = $psr->withHeader($name, $value);
+        }
+        if ($request->body !== null) {
+            $psr = $psr->withBody($this->streams->createStream($request->body));
+        }
+
+        return $psr;
     }
 }

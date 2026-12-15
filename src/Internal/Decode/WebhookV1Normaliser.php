@@ -31,7 +31,7 @@ final class WebhookV1Normaliser
     public static function normalise(array $body): array
     {
         $queries = $body['queries'] ?? null;
-        if ($queries !== null && !\is_array($queries)) {
+        if ($queries !== null && !Json::isList($queries)) {
             throw new DecodeFailure('queries is not a list');
         }
         $normalised = [];
