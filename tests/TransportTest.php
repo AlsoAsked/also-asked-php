@@ -10,9 +10,11 @@ use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Http\Transport\PsrTransport;
+use AlsoAsked\Api\Internal\Http\Transport\RequestBuildFailure;
 use AlsoAsked\Api\Internal\Http\Transport\SymfonyBody;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
+use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Internal\Tuning;
@@ -37,6 +39,8 @@ use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 #[CoversClass(PsrTransport::class)]
 #[CoversClass(SymfonyBody::class)]
 #[CoversClass(TransportFactory::class)]
+#[CoversClass(Requester::class)]
+#[CoversClass(RequestBuildFailure::class)]
 final class TransportTest extends TestCase
 {
     public function testAnObjectThatIsNoHttpClientIsRefused(): void
