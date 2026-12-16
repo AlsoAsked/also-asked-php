@@ -364,62 +364,6 @@ final class Support
     }
 
     /**
-     * Fill a message placeholder with PHP's own names.
-     *
-     * @param array<string, mixed> $scenario
-     */
-    public static function fill(string $text, array $scenario): string
-    {
-        $key = '00000000-0000-4000-8000-000000000001';
-        foreach ($scenario['exchanges'] ?? [] as $exchange) {
-            $candidate = $exchange['request']['headers']['required']['Idempotency-Key'] ?? null;
-            if (\is_string($candidate) && \preg_match('/^[0-9a-f-]{36}$/', $candidate) === 1) {
-                $key = $candidate;
-
-                break;
-            }
-        }
-        foreach ($scenario['steps'] ?? [] as $step) {
-            $candidate = $step['args']['idempotencyKey'] ?? null;
-            if (\is_string($candidate)) {
-                $key = $candidate;
-
-                break;
-            }
-        }
-        $values = [
-            'arg.searchId' => 'searchId',
-            'input.coordinates' => 'coordinates',
-            'op.performSearch' => 'performSearch',
-            'helper.waitForSearch' => 'waitForSearch',
-            'input.terms' => 'terms',
-            'input.idempotencyKey' => 'idempotencyKey',
-            'call.waitForSearch' => 'waitForSearch("9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba")',
-            'call.performSearchWithKey' => 'performSearch($terms, new SearchOptions(idempotencyKey: "'.$key.'"))',
-        ];
-
-        return (string) \preg_replace_callback(
-            '/\{([A-Za-z]+(?:\.[A-Za-z0-9_]+)*)\}/',
-            static fn (array $match): string => $values[$match[1]] ?? $match[0],
-            $text,
-        );
-    }
-
-    /**
-     * @param list<string> $failures
-     *
-     * @return array{status: string, pass: list<string>, reason?: string}
-     */
-    public static function result(array $failures, string $pass): array
-    {
-        if ($failures !== []) {
-            return ['status' => 'failed', 'reason' => \implode('; ', \array_slice($failures, 0, 8)), 'pass' => [$pass]];
-        }
-
-        return ['status' => 'passed', 'pass' => [$pass]];
-    }
-
-    /**
      * Objects become arrays; an empty object inside a reply's `body.json` stays an object, so it encodes as `{}`.
      */
     private static function convert(mixed $value, bool $keepEmpty): mixed

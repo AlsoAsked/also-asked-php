@@ -32,9 +32,10 @@ final class Bindings
         }
         $outcome = $steps[$stepId];
         $kind = \array_shift($parts);
+        $sdkError = $outcome instanceof \Throwable && !$outcome instanceof Cancelled && !$outcome instanceof BindingFailure;
         $value = match ($kind) {
             'value' => $outcome instanceof \Throwable ? null : Normaliser::value($outcome),
-            'error' => $outcome instanceof \Throwable ? Normaliser::error($outcome) : null,
+            'error' => $sdkError ? Normaliser::error($outcome) : null,
             'meta' => self::meta($outcome),
             default => null,
         };

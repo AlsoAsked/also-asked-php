@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
-use AlsoAsked\Api\Tests\Conformance\Runner;
+use AlsoAsked\Api\Tests\Conformance\Checker;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The `distinctSteps` expectation: each listed step returned a value and all those values differ.
+ * The central checker's `distinctSteps` expectation: each listed step returned a value and all those values differ.
  *
  * @internal
  */
@@ -18,57 +18,50 @@ final class DistinctStepsTest extends TestCase
 {
     public function testEqualValuesFail(): void
     {
-        $failures = $this->failures(['s1', 's2'], [
-            's1' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e',
-            's2' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e',
-        ]);
+        $result = $this->check(
+            ['s1', 's2'],
+            [
+                's1' => ['kind' => 'value', 'type' => 'string', 'value' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e'],
+                's2' => ['kind' => 'value', 'type' => 'string', 'value' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e'],
+            ],
+        );
 
-        self::assertNotSame([], $failures);
-        self::assertStringContainsString('returned the same value', $failures[0] ?? '');
+        self::assertSame('failed', $result['status'] ?? null);
+        $reason = $result['reason'] ?? null;
+        self::assertIsString($reason);
+        self::assertStringContainsString('returned the same value', $reason);
     }
 
     public function testDistinctValuesPass(): void
     {
-        self::assertSame([], $this->failures(['s1', 's2'], [
-            's1' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e',
-            's2' => '6e8f0a2b-4c6d-4e8f-a0b2-c4d6e8f0a2b4',
-        ]));
+        $result = $this->check(
+            ['s1', 's2'],
+            [
+                's1' => ['kind' => 'value', 'type' => 'string', 'value' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e'],
+                's2' => ['kind' => 'value', 'type' => 'string', 'value' => '6e8f0a2b-4c6d-4e8f-a0b2-c4d6e8f0a2b4'],
+            ],
+        );
+
+        self::assertSame('passed', $result['status'] ?? null);
     }
 
     public function testAListedStepWithoutAValueFails(): void
     {
-        $steps = [
-            's1' => '2b5d3c1e-8f4a-4c6b-9d2e-1a3f5b7c9d0e',
-            's2' => new \RuntimeException('no value'),
-            's3' => null,
-        ];
-
-        self::assertNotSame([], $this->failures(['missing'], $steps));
-        self::assertNotSame([], $this->failures(['s2'], $steps));
-        self::assertNotSame([], $this->failures(['s3'], $steps));
-    }
-
-    public function testDistinctStepsIsAKnownExpectationKey(): void
-    {
-        $failures = (new \ReflectionMethod(Runner::class, 'unknownExpectations'))->invoke(null, [
-            'distinctSteps' => ['s1', 's2'],
-            'steps' => [],
-        ]);
-
-        self::assertSame([], $failures);
+        self::assertSame('failed', $this->check(['missing'], [])['status'] ?? null);
+        self::assertSame('failed', $this->check(['s2'], ['s2' => ['kind' => 'error', 'type' => 'RuntimeException', 'error' => ['class' => 'RuntimeException', 'message' => 'no value']]])['status'] ?? null);
     }
 
     /**
      * @param list<string> $stepIds
-     * @param array<string, mixed> $steps
+     * @param array<string, array<string, mixed>> $steps
      *
-     * @return list<string>
+     * @return array<string, mixed>
      */
-    private function failures(array $stepIds, array $steps): array
+    private function check(array $stepIds, array $steps): array
     {
-        $result = (new \ReflectionMethod(Runner::class, 'distinctStepFailures'))->invoke(null, $stepIds, $steps);
-        self::assertIsArray($result);
-
-        return \array_values(\array_map(static fn (mixed $failure): string => \is_scalar($failure) ? (string) $failure : '', $result));
+        return Checker::resultForScenario(
+            ['expect' => ['distinctSteps' => $stepIds]],
+            ['kind' => 'scenario', 'pass' => 'in-process', 'steps' => $steps],
+        );
     }
 }

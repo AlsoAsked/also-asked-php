@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /*
- * Runs the conformance scenarios against the SDK and writes the results file of CONTRACT.md ("Runners").
+ * Runs the conformance scenarios against the SDK, dumps the raw observations and writes the results file of
+ * CONTRACT.md ("Runners") through the conformance repository's central observation checker.
  *
  *     php tests/run-conformance.php --mode=in-process [--filter=text] [--output=build/results.json]
  *     php tests/run-conformance.php --mode=socket --http=guzzle-curl
@@ -12,6 +13,7 @@ declare(strict_types=1);
  */
 
 use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Tests\Conformance\Checker;
 use AlsoAsked\Api\Tests\Conformance\MockServer;
 use AlsoAsked\Api\Tests\Conformance\Runner;
 use AlsoAsked\Api\Tests\Conformance\Support;
@@ -28,9 +30,9 @@ if (isset($options['print'])) {
 
     exit(0);
 }
-$mode = $options['mode'] ?? 'in-process';
-$http = $options['http'] ?? 'guzzle-curl';
-$filter = $options['filter'] ?? null;
+$mode = \is_string($options['mode'] ?? null) ? $options['mode'] : 'in-process';
+$http = \is_string($options['http'] ?? null) ? $options['http'] : 'guzzle-curl';
+$filter = \is_string($options['filter'] ?? null) ? $options['filter'] : null;
 $socket = $mode === 'socket';
 
 $server = null;
@@ -39,69 +41,109 @@ if ($socket) {
     $server->start();
 }
 
+$observations = [];
 $results = [];
-if (!$socket) {
-    foreach (Support::vectorNames() as $name) {
-        if ($filter !== null && !\str_contains("webhook-vector/{$name}", $filter)) {
+
+try {
+    if (!$socket) {
+        foreach (Support::vectorNames() as $name) {
+            if ($filter !== null && !\str_contains("webhook-vector/{$name}", $filter)) {
+                continue;
+            }
+
+            try {
+                $observations["webhook-vector/{$name}"] = Runner::observeVector($name);
+            } catch (Throwable $error) {
+                $results["webhook-vector/{$name}"] = ['status' => 'failed', 'reason' => $error::class.': '.$error->getMessage(), 'pass' => ['in-process']];
+            }
+        }
+    }
+    foreach (Support::phpScenarios() as $item) {
+        $tags = $item['entry']['tags'];
+        $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');
+        if ($filter !== null && !\str_contains($key, $filter)) {
+            continue;
+        }
+        if ($socket && (\in_array('in-process', $tags, true) || \in_array('local', $tags, true))) {
+            continue;
+        }
+        if (!$socket && \in_array('wire-only', $tags, true)) {
             continue;
         }
 
         try {
-            $results["webhook-vector/{$name}"] = Runner::vector($name);
+            $leftOut = Runner::leftOut($item['id'], $item['case'], $socket, $http);
+            if ($leftOut !== null) {
+                $results[$key] = $leftOut;
+
+                continue;
+            }
+            $observations[$key] = Runner::observe($item['id'], $item['case'], $socket, $server, $http);
         } catch (Throwable $error) {
-            $results["webhook-vector/{$name}"] = ['status' => 'failed', 'reason' => $error::class.': '.$error->getMessage(), 'pass' => ['in-process']];
+            $results[$key] = ['status' => 'failed', 'reason' => $error::class.': '.$error->getMessage().' at '.$error->getFile().':'.$error->getLine(), 'pass' => [$socket ? 'socket' : 'in-process']];
+        }
+    }
+} finally {
+    $server?->stop();
+}
+
+$document = [
+    'format' => 'also-asked-observations/1',
+    'sdk' => 'php',
+    'sdkVersion' => \is_string($options['sdk-version'] ?? null) ? $options['sdk-version'] : Defaults::VERSION,
+    'contract' => Support::contractTag(),
+    'contractCommit' => Support::contractCommit(),
+    'runtime' => 'PHP '.PHP_VERSION,
+    'mode' => $mode,
+    'client' => 'sync',
+    'observations' => $observations,
+];
+$output = $options['output'] ?? null;
+$observationsPath = null;
+if (\is_string($output)) {
+    $directory = \dirname($output);
+    if (!\is_dir($directory)) {
+        \mkdir($directory, 0o777, true);
+    }
+    $observationsPath = $directory.'/observations-'.$mode.($socket ? '-'.$http : '').'.json';
+}
+$checked = Checker::checkDocument($document, $observationsPath, \is_string($output) ? $output : null);
+
+/** @var array<string, array<string, mixed>> $final */
+$final = [];
+$checkedResults = $checked['results'] ?? null;
+foreach ([\is_array($checkedResults) ? $checkedResults : [], $results] as $part) {
+    foreach ($part as $key => $result) {
+        if (\is_array($result)) {
+            $final[(string) $key] = $result;
         }
     }
 }
-foreach (Support::phpScenarios() as $item) {
-    $tags = $item['entry']['tags'];
-    $key = $item['id'].($item['case'] !== null ? '#'.$item['case'] : '');
-    if ($filter !== null && !\str_contains($key, $filter)) {
-        continue;
+if ($socket) {
+    foreach ($final as $key => $result) {
+        if (isset($result['note']) && \is_string($result['note'])) {
+            $final[$key]['note'] = $result['note']." by {$http}";
+        }
     }
-    if ($socket && (\in_array('in-process', $tags, true) || \in_array('local', $tags, true))) {
-        continue;
-    }
-    if (!$socket && \in_array('wire-only', $tags, true)) {
-        continue;
-    }
-
-    try {
-        $result = Runner::run($item['id'], $item['case'], $socket, $server, $http);
-    } catch (Throwable $error) {
-        $result = ['status' => 'failed', 'reason' => $error::class.': '.$error->getMessage().' at '.$error->getFile().':'.$error->getLine(), 'pass' => [$socket ? 'socket' : 'in-process']];
-    }
-    $results[$key] = $result;
 }
-$server?->stop();
+$checked['results'] = $final;
 
 $unexpected = [];
-foreach ($results as $key => $result) {
+foreach ($final as $key => $result) {
     $control = \str_starts_with($key, 'controls/');
-    if ($result['status'] !== 'not-applicable' && ($result['status'] === 'failed') !== $control) {
-        $unexpected[$key] = $result['reason'] ?? 'a negative control passed';
+    $status = $result['status'] ?? null;
+    if ($status !== 'not-applicable' && ($status === 'failed') !== $control) {
+        $reason = $result['reason'] ?? null;
+        $unexpected[$key] = \is_string($reason) ? $reason : 'a negative control passed';
     }
 }
-
-$output = $options['output'] ?? null;
 if (\is_string($output)) {
-    $document = [
-        'sdk' => 'php',
-        'sdkVersion' => $options['sdk-version'] ?? Defaults::VERSION,
-        'contract' => Support::contractTag(),
-        'contractCommit' => Support::contractCommit(),
-        'runtime' => 'PHP '.PHP_VERSION,
-        'results' => $results,
-    ];
-    if (!\is_dir(\dirname($output))) {
-        \mkdir(\dirname($output), 0o777, true);
-    }
-    \file_put_contents($output, \json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+    \file_put_contents($output, \json_encode($checked, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 }
 
-\fwrite(STDOUT, \count($results).' results, '.\count($unexpected)." unexpected\n");
-foreach ($results as $key => $result) {
-    if (isset($result['note'])) {
+\fwrite(STDOUT, \count($final).' results, '.\count($unexpected)." unexpected\n");
+foreach ($final as $key => $result) {
+    if (isset($result['note']) && \is_string($result['note'])) {
         \fwrite(STDOUT, "{$key}: {$result['note']}\n");
     }
 }

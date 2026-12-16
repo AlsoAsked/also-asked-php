@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The conformance key seam: real UUIDs through the SDK when a scenario lists no keys, listed keys and overflow tracking
+ * The conformance key seam: real UUIDs through the SDK when a scenario lists no keys, listed keys and an asked count
  * when it does.
  *
  * @internal
@@ -24,32 +24,32 @@ final class KeySeamTest extends TestCase
         self::assertNotNull($maker);
         self::assertSame('key-1', $maker());
         self::assertSame('key-2', $maker());
-        self::assertSame([], $seam->failures());
+        self::assertSame(2, $seam->asked());
     }
 
-    public function testAMakerOverABrokenKeyListFails(): void
+    public function testAMakerOverABrokenKeyListOverflows(): void
     {
         $seam = new KeySeam(['key-1']);
         $maker = $seam->maker();
         self::assertNotNull($maker);
         self::assertSame('key-1', $maker());
         self::assertSame('overflow-key-0002', $maker());
-        self::assertSame(['the SDK asked for 2 keys, but the scenario lists 1'], $seam->failures());
+        self::assertSame(2, $seam->asked());
     }
 
-    public function testAnEmptyKeyListStillInstallsAMakerAndFailsOnTheFirstKey(): void
+    public function testAnEmptyKeyListStillInstallsAMakerAndOverflowsOnTheFirstKey(): void
     {
         $seam = new KeySeam([]);
         $maker = $seam->maker();
         self::assertNotNull($maker);
         self::assertSame('overflow-key-0001', $maker());
-        self::assertSame(['the SDK asked for 1 keys, but the scenario lists 0'], $seam->failures());
+        self::assertSame(1, $seam->asked());
     }
 
     public function testAnAbsentKeyListInstallsNoMaker(): void
     {
         $seam = new KeySeam(null);
         self::assertNull($seam->maker());
-        self::assertSame([], $seam->failures());
+        self::assertSame(0, $seam->asked());
     }
 }

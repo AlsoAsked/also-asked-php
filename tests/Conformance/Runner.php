@@ -16,17 +16,12 @@ use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Testing\WebhookSigner;
 
 /**
- * Runs one conformance scenario against the SDK: in process on virtual time, or through the mock server.
+ * Drives one conformance scenario against the SDK and records the raw observation the central checker reads: in
+ * process on virtual time, or through the mock server.
  */
 final class Runner
 {
     private const SYNTHETIC = ['synthetic-1' => 1, 'synthetic-2' => 2];
-
-    /** The keys of `expect` that a check reads (scenario.schema.json, `expect`). */
-    private const EXPECT_KEYS = ['construct', 'steps', 'elapsed', 'realTime', 'distinctIdempotencyKeys', 'distinctSteps', 'proxySawConnect'];
-
-    /** The keys of a step's expectation that a check reads (scenario.schema.json, `outcome`). */
-    private const OUTCOME_KEYS = ['value', 'meta', 'error', 'cancelled', 'secretsAbsent', 'stringFormsOmit'];
 
     /** The arguments each concept accepts (CONTRACT.md, "Construction, arguments and forms"). */
     private const STEP_ARGUMENTS = [
@@ -56,10 +51,57 @@ final class Runner
      */
     public static function run(string $id, ?string $case, bool $socket = false, ?MockServer $server = null, string $http = 'guzzle-curl'): array
     {
-        $fiber = new \Fiber(static fn (): array => self::execute($id, $case, $socket, $server, $http));
+        $leftOut = self::leftOut($id, $case, $socket, $http);
+        if ($leftOut !== null) {
+            return $leftOut;
+        }
+        $result = Checker::result(self::key($id, $case), self::observe($id, $case, $socket, $server, $http));
+        if ($socket && isset($result['note']) && \is_string($result['note'])) {
+            $result['note'] .= " by {$http}";
+        }
+
+        return $result;
+    }
+
+    /**
+     * Runs one scenario (and case) and returns its raw observation.
+     *
+     * @return array<string, mixed>
+     */
+    public static function observe(string $id, ?string $case, bool $socket = false, ?MockServer $server = null, string $http = 'guzzle-curl'): array
+    {
+        $fiber = new \Fiber(static fn (): array => self::observeScenario($id, $case, $socket, $server, $http));
         $fiber->start();
 
         return $fiber->getReturn();
+    }
+
+    /**
+     * The result of a socket pass this stack or runtime leaves out, or null when the scenario runs.
+     *
+     * @return null|array{status: string, pass: list<string>, reason?: string, note?: string}
+     */
+    public static function leftOut(string $id, ?string $case, bool $socket, string $http): ?array
+    {
+        if (!$socket) {
+            return null;
+        }
+        $scenario = Support::scenario($id, $case);
+        $inapplicable = HttpClients::inapplicable($http, $scenario);
+        if ($inapplicable !== null) {
+            return ['status' => 'not-applicable', 'reason' => "{$http}: {$inapplicable}", 'pass' => []];
+        }
+        $unmet = self::unmetRequirement($scenario, Support::caseRequires($id, $case), $http);
+        if ($unmet === null) {
+            return null;
+        }
+        // A runtime condition leaves out only the pass it affects, the socket pass (contract/requires.json):
+        // the whole result of a wire-only scenario, and otherwise only this pass beside the in-process one.
+        $reason = "{$http}: {$unmet}";
+
+        return \in_array('wire-only', $scenario['tags'], true)
+            ? ['status' => 'not-applicable', 'reason' => $reason, 'pass' => []]
+            : ['status' => 'passed', 'pass' => [], 'notApplicable' => ['socket' => $reason]];
     }
 
     /**
@@ -70,261 +112,26 @@ final class Runner
      */
     public static function vector(string $name): array
     {
-        $fiber = new \Fiber(static fn (): array => self::executeVector($name));
+        return Checker::result("webhook-vector/{$name}", self::observeVector($name));
+    }
+
+    /**
+     * Runs one webhook vector and returns its raw observation.
+     *
+     * @return array<string, mixed>
+     */
+    public static function observeVector(string $name): array
+    {
+        $fiber = new \Fiber(static fn (): array => self::observeVectorRaw($name));
         $fiber->start();
 
         return $fiber->getReturn();
     }
 
     /**
-     * @return array{status: string, pass: list<string>, reason?: string, note?: string}
-     */
-    private static function execute(string $id, ?string $case, bool $socket, ?MockServer $server, string $http): array
-    {
-        $scenario = Support::scenario($id, $case);
-        if ($socket) {
-            $inapplicable = HttpClients::inapplicable($http, $scenario);
-            if ($inapplicable !== null) {
-                return ['status' => 'not-applicable', 'reason' => "{$http}: {$inapplicable}", 'pass' => []];
-            }
-            $unmet = self::unmetRequirement($scenario, Support::caseRequires($id, $case), $http);
-            if ($unmet !== null) {
-                // A runtime condition leaves out only the pass it affects, the socket pass (contract/requires.json):
-                // the whole result of a wire-only scenario, and otherwise only this pass beside the in-process one.
-                $reason = "{$http}: {$unmet}";
-
-                return \in_array('wire-only', $scenario['tags'], true)
-                    ? ['status' => 'not-applicable', 'reason' => $reason, 'pass' => []]
-                    : ['status' => 'passed', 'pass' => [], 'notApplicable' => ['socket' => $reason]];
-            }
-        }
-        $proxyEnv = [];
-
-        try {
-            return self::executeScenario($id, $case, $scenario, $server, $socket ? $http : null, $proxyEnv);
-        } finally {
-            self::restoreEnv($proxyEnv);
-        }
-    }
-
-    /**
-     * Run a scenario that applies: build its client through the public constructor, run its steps and check them.
-     *
-     * @param array<string, mixed> $scenario
-     * @param null|string $http the stack of the socket pass, or null in process
-     * @param array<string, null|string> $proxyEnv the proxy variables to restore
-     *
-     * @return array{status: string, pass: list<string>, reason?: string, note?: string}
-     */
-    private static function executeScenario(string $id, ?string $case, array $scenario, ?MockServer $server, ?string $http, array &$proxyEnv): array
-    {
-        $socket = $http !== null;
-        $clockSpec = $scenario['clock'] ?? [];
-        $start = Support::parseTime($clockSpec['start'] ?? '2026-12-01T12:00:00Z');
-        $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start, (float) ($clockSpec['sleepOverrun'] ?? 0));
-        $pass = $socket ? 'socket' : 'in-process';
-        $sessionId = null;
-        if ($socket) {
-            \assert($server !== null);
-            $scale = \in_array('wire-only', $scenario['tags'], true) ? 1.0 : 0.01;
-            $created = $server->createSession(['scenario' => $id, 'case' => $case, 'timeScale' => $scale]);
-            $sessionId = $created['id'];
-            $options = $scenario['client']['options'] ?? [];
-            $raw = $options['baseUrl'] ?? null;
-            if ($raw === null || \str_starts_with((string) $raw, '$mock')) {
-                $options['baseUrl'] = $created['baseUrl'];
-            } else {
-                foreach ($created['placeholders'] as $placeholder => $value) {
-                    $options['baseUrl'] = \str_replace($placeholder, $value, (string) $options['baseUrl']);
-                }
-            }
-            $scenario['client']['options'] = $options;
-            $scenario['client']['env'] = \array_map(
-                static fn (mixed $value): mixed => \is_string($value) ? \str_replace(\array_keys($created['placeholders']), \array_values($created['placeholders']), $value) : $value,
-                $scenario['client']['env'] ?? [],
-            );
-            $proxyEnv = self::setProxyEnv($scenario['client']['env'] ?? []);
-        }
-        $expected = $scenario['expect'];
-        $constructFailures = self::unknownExpectations($expected);
-        $form = (string) ($scenario['client']['options']['httpClient'] ?? 'sdk');
-        $injected = $socket ? HttpClients::injected($http, $form) : null;
-        $built = self::construct($scenario, $injected);
-        if (isset($expected['construct'])) {
-            $constructFailures = [...$constructFailures, ...self::checkConstruct($scenario, $expected['construct'], $built)];
-            if (($scenario['steps'] ?? []) === [] || isset($expected['construct']['error'])) {
-                return Support::result($constructFailures, $pass);
-            }
-        }
-        if ($built instanceof \Throwable) {
-            return Support::result([...$constructFailures, 'c1: unexpected construction error '.$built::class.': '.$built->getMessage()], $pass);
-        }
-
-        $keys = new KeySeam($scenario['keys'] ?? null);
-        $random = self::sequence($scenario['random'] ?? [0]);
-        $limit = (float) ($scenario['client']['seams']['bodyInactivityLimit']['seconds'] ?? Defaults::BODY_INACTIVITY_LIMIT);
-        $seams = new Seams($clock, $random, $keys->maker(), $limit);
-        $scripted = null;
-        $steps = [];
-        if ($socket) {
-            \assert($server !== null);
-            $server->request('DELETE', '/_mock/connects');
-            $transport = HttpClients::transport($http, $form);
-        } else {
-            $basePath = \rtrim((string) \parse_url(ClientFactory::config($built)->baseUrl, PHP_URL_PATH), '/');
-            $scripted = new ScriptedTransport(
-                $scenario,
-                $clock,
-                $basePath,
-                $limit,
-                static function (string $ref) use (&$steps): array {
-                    return Bindings::resolve($ref, $steps);
-                },
-            );
-            $transport = $form === 'marker-header' ? MarkerClients::transport($scripted) : $scripted;
-        }
-        $client = ClientFactory::withSeams($built, $transport, $seams);
-
-        $cancels = [];
-        foreach ($scenario['steps'] as $step) {
-            if (isset($step['cancel'])) {
-                $cancels[] = $step;
-            }
-        }
-        $startedAt = $clock->monotonic();
-        $realStarted = \microtime(true);
-        $bindingFailures = [];
-        foreach ($scenario['steps'] as $step) {
-            if (isset($step['cancel'])) {
-                continue;
-            }
-            $calls = $step['parallel'] ?? [$step];
-            $clock->watchBounds($calls);
-            foreach ($calls as $call) {
-                foreach ($cancels as $event) {
-                    if ($event['cancel'] === $call['id']) {
-                        $clock->cancelAt = (float) $event['at'];
-                    }
-                }
-                $steps[$call['id']] = self::invoke($call, $client, $steps, $clock, $bindingFailures);
-            }
-        }
-        $elapsed = $clock->monotonic() - $startedAt;
-        $note = null;
-        if ($socket && ($scenario['expect']['proxySawConnect'] ?? null) === 'record') {
-            \assert($server !== null);
-            $connects = $server->request('GET', '/_mock/connects')['connects'] ?? [];
-            $note = 'HTTPS_PROXY '.($connects === [] ? 'was not used' : 'was used').' by '.$http;
-        }
-        $failures = $constructFailures;
-        \array_push($failures, ...$bindingFailures, ...$keys->failures());
-        $ceiling = $expected['realTime']['max'] ?? null;
-        if ($ceiling !== null && \microtime(true) - $realStarted > $ceiling) {
-            $failures[] = 'the call took '.\round(\microtime(true) - $realStarted, 2)." real seconds, over the {$ceiling} s ceiling";
-        }
-        if ($scripted !== null) {
-            $names = $expected['distinctIdempotencyKeys'] ?? [];
-            if ($names !== []) {
-                $seen = [];
-                foreach ($scripted->exchanges as $exchange) {
-                    if (\in_array($exchange['id'], $names, true)) {
-                        $seen[] = $exchange['key'] ?? null;
-                    }
-                }
-                if (\count($seen) !== \count(\array_unique($seen))) {
-                    $failures[] = 'Idempotency-Key values of '.\implode(', ', $names).' must all differ';
-                }
-            }
-        }
-        $distinctSteps = $expected['distinctSteps'] ?? [];
-        if (\is_array($distinctSteps)) {
-            \array_push($failures, ...self::distinctStepFailures($distinctSteps, $steps));
-        }
-        foreach ($expected['steps'] ?? [] as $stepId => $outcome) {
-            \array_push($failures, ...self::checkOutcome($stepId, $steps[$stepId] ?? null, $outcome, $scenario));
-        }
-        if (isset($expected['elapsed'])) {
-            $bounds = $expected['elapsed'];
-            if (!(($bounds['min'] ?? 0) <= $elapsed && $elapsed <= ($bounds['max'] ?? INF))) {
-                $failures[] = "elapsed {$elapsed} outside ".\json_encode($bounds);
-            }
-        }
-        // A cancelled step excuses neither an unconsumed reply nor an unexpected request (CONTRACT.md, "Runners").
-        if ($scripted !== null) {
-            if ($scripted->remaining() > 0) {
-                $failures[] = 'unconsumed exchanges: '.$scripted->remaining();
-            }
-            foreach ($scripted->exchanges as $exchange) {
-                \array_push($failures, ...($exchange['failures'] ?? []));
-            }
-            foreach ($scripted->unexpected as $item) {
-                $failures[] = "unexpected request {$item}";
-            }
-        }
-        if ($sessionId !== null) {
-            \assert($server !== null);
-            $verdict = $server->verdict($sessionId);
-            if (\is_file(\dirname(__DIR__, 2).'/build/debug')) {
-                \fwrite(STDERR, \json_encode($verdict, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
-            }
-            \array_push($failures, ...($verdict['failures'] ?? []));
-            if (($verdict['unconsumed'] ?? []) !== []) {
-                $failures[] = 'unconsumed '.\json_encode($verdict['unconsumed']);
-            }
-            $unchecked = \array_filter(
-                $verdict['unchecked'] ?? [],
-                static fn (string $item): bool => !\str_contains($item, 'the reset comes before it is read') && !\str_contains($item, '(checked in process)'),
-            );
-            if ($unchecked !== []) {
-                $failures[] = 'unchecked '.\json_encode(\array_values($unchecked));
-            }
-        }
-        $result = $note === null ? Support::result($failures, $pass) : [...Support::result($failures, $pass), 'note' => $note];
-        if ($scripted !== null && $failures === []) {
-            $result['trace'] = self::trace($scripted->log, $startedAt, $elapsed, $steps);
-        }
-
-        return $result;
-    }
-
-    /**
-     * The normalised trace of an in-process run (CONTRACT.md, "Runners"): the requests in order with their virtual
-     * time, each step's outcome, and the total virtual time.
-     *
-     * @param list<array{request: string, at: float, origin: null|float}> $log
-     * @param array<string, mixed> $steps
-     *
      * @return array<string, mixed>
      */
-    private static function trace(array $log, float $startedAt, float $elapsed, array $steps): array
-    {
-        $outcomes = [];
-        foreach ($steps as $id => $outcome) {
-            if (!$outcome instanceof \Throwable) {
-                $outcomes[$id] = ['ok' => true];
-
-                continue;
-            }
-            if ($outcome instanceof Cancelled) {
-                $outcomes[$id] = ['cancelled' => true];
-
-                continue;
-            }
-            $error = Normaliser::error($outcome);
-            $outcomes[$id] = ['error' => $error['class'], 'retryable' => $error['retryable'] ?? null, 'attempts' => $error['attempts'] ?? null];
-        }
-
-        return [
-            'elapsed' => \round($elapsed, 2),
-            'requests' => \array_map(static fn (array $entry): array => ['request' => $entry['request'], 'at' => \round($entry['at'] - ($entry['origin'] ?? $startedAt), 2)], $log),
-            'steps' => $outcomes,
-        ];
-    }
-
-    /**
-     * @return array{status: string, pass: list<string>, reason?: string}
-     */
-    private static function executeVector(string $name): array
+    private static function observeVectorRaw(string $name): array
     {
         $vector = Support::vector($name);
         $expect = $vector['expect'];
@@ -334,16 +141,272 @@ final class Runner
         } catch (\Throwable $error) {
             $actual = $error;
         }
-        if (isset($expect['event'])) {
-            $failures = $actual instanceof \Throwable
-                ? ['event: unexpected '.$actual::class.': '.$actual->getMessage()]
-                : Normaliser::missing($actual, $expect['event'], 'event');
-        } else {
-            $scenario = ['client' => [], 'steps' => [['args' => ['vector' => $name]]]];
-            $failures = self::checkOutcome('vector', $actual, ['error' => $expect['error']], $scenario);
+        $expected = isset($expect['error']) ? ['error' => $expect['error']] : ['value' => $expect['event']];
+
+        return [
+            'kind' => 'vector',
+            'pass' => 'in-process',
+            'outcome' => self::observeOutcome($actual, $expected),
+        ];
+    }
+
+    /**
+     * Run a scenario that applies: build its client through the public constructor, run its steps and record what the
+     * SDK and the seams observed.
+     *
+     * @return array<string, mixed>
+     */
+    private static function observeScenario(string $id, ?string $case, bool $socket, ?MockServer $server, string $http): array
+    {
+        $scenario = Support::scenario($id, $case);
+        $clockSpec = $scenario['clock'] ?? [];
+        $start = Support::parseTime($clockSpec['start'] ?? '2026-12-01T12:00:00Z');
+        $clock = new VirtualClock($start, (float) ($clockSpec['serverOffset'] ?? 0), $start, (float) ($clockSpec['sleepOverrun'] ?? 0));
+        $pass = $socket ? 'socket' : 'in-process';
+        $sessionId = null;
+        $proxyEnv = [];
+
+        try {
+            if ($socket) {
+                \assert($server !== null);
+                $scale = \in_array('wire-only', $scenario['tags'], true) ? 1.0 : 0.01;
+                $created = $server->createSession(['scenario' => $id, 'case' => $case, 'timeScale' => $scale]);
+                $sessionId = $created['id'];
+                $options = $scenario['client']['options'] ?? [];
+                $raw = $options['baseUrl'] ?? null;
+                if ($raw === null || \str_starts_with((string) $raw, '$mock')) {
+                    $options['baseUrl'] = $created['baseUrl'];
+                } else {
+                    foreach ($created['placeholders'] as $placeholder => $value) {
+                        $options['baseUrl'] = \str_replace($placeholder, $value, (string) $options['baseUrl']);
+                    }
+                }
+                $scenario['client']['options'] = $options;
+                $scenario['client']['env'] = \array_map(
+                    static fn (mixed $value): mixed => \is_string($value) ? \str_replace(\array_keys($created['placeholders']), \array_values($created['placeholders']), $value) : $value,
+                    $scenario['client']['env'] ?? [],
+                );
+                $proxyEnv = self::setProxyEnv($scenario['client']['env'] ?? []);
+            }
+            $expected = $scenario['expect'];
+            $form = (string) ($scenario['client']['options']['httpClient'] ?? 'sdk');
+            $injected = $socket ? HttpClients::injected($http, $form) : null;
+            $built = self::construct($scenario, $injected);
+            $construct = null;
+            if (isset($expected['construct'])) {
+                $construct = self::observeConstruct($built, $expected['construct']);
+                if (($scenario['steps'] ?? []) === [] || isset($expected['construct']['error']) || $built instanceof \Throwable) {
+                    return [
+                        'kind' => 'scenario',
+                        'pass' => ($scenario['steps'] ?? []) === [] ? 'in-process' : $pass,
+                        'construct' => $construct,
+                    ];
+                }
+            }
+            if ($built instanceof \Throwable) {
+                throw new \RuntimeException('unexpected construction error '.$built::class.': '.$built->getMessage());
+            }
+
+            $keys = new KeySeam($scenario['keys'] ?? null);
+            $random = self::sequence($scenario['random'] ?? [0]);
+            $limit = (float) ($scenario['client']['seams']['bodyInactivityLimit']['seconds'] ?? Defaults::BODY_INACTIVITY_LIMIT);
+            $seams = new Seams($clock, $random, $keys->maker(), $limit);
+            $scripted = null;
+            if ($socket) {
+                \assert($server !== null);
+                $server->request('DELETE', '/_mock/connects');
+                $transport = HttpClients::transport($http, $form);
+            } else {
+                $basePath = \rtrim((string) \parse_url(ClientFactory::config($built)->baseUrl, PHP_URL_PATH), '/');
+                $scripted = new ScriptedTransport($scenario, $clock, $basePath, $limit);
+                $transport = $form === 'marker-header' ? MarkerClients::transport($scripted) : $scripted;
+            }
+            $client = ClientFactory::withSeams($built, $transport, $seams);
+
+            $cancels = [];
+            foreach ($scenario['steps'] as $step) {
+                if (isset($step['cancel'])) {
+                    $cancels[] = $step;
+                }
+            }
+            $startedAt = $clock->monotonic();
+            $realStarted = \microtime(true);
+            $steps = [];
+            foreach ($scenario['steps'] as $step) {
+                if (isset($step['cancel'])) {
+                    continue;
+                }
+                $calls = $step['parallel'] ?? [$step];
+                $clock->watchBounds($calls);
+                foreach ($calls as $call) {
+                    foreach ($cancels as $event) {
+                        if ($event['cancel'] === $call['id']) {
+                            $clock->cancelAt = (float) $event['at'];
+                        }
+                    }
+                    $steps[$call['id']] = self::invoke($call, $client, $steps, $clock);
+                }
+            }
+            $elapsed = $clock->monotonic() - $startedAt;
+            $observation = [
+                'kind' => 'scenario',
+                'pass' => $pass,
+                'steps' => self::observeSteps($steps, $expected),
+                'startedAt' => $startedAt,
+                'elapsed' => $elapsed,
+                'realTime' => \microtime(true) - $realStarted,
+                'keysAsked' => $keys->asked(),
+            ];
+            if ($construct !== null) {
+                $observation['construct'] = $construct;
+            }
+            if ($scripted !== null) {
+                $observation['requests'] = $scripted->requests;
+            } else {
+                \assert($server !== null);
+                $verdict = $server->verdict((string) $sessionId);
+                if (\is_file(\dirname(__DIR__, 2).'/build/debug')) {
+                    \fwrite(STDERR, \json_encode($verdict, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+                }
+                $observation['server'] = [
+                    'failures' => $verdict['failures'] ?? [],
+                    'unconsumed' => $verdict['unconsumed'] ?? [],
+                    'unchecked' => $verdict['unchecked'] ?? [],
+                ];
+                if (($scenario['expect']['proxySawConnect'] ?? null) === 'record') {
+                    $connects = $server->request('GET', '/_mock/connects')['connects'] ?? [];
+                    $observation['proxySawConnect'] = $connects !== [];
+                }
+            }
+
+            return $observation;
+        } finally {
+            self::restoreEnv($proxyEnv);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $steps
+     * @param array<string, mixed> $expected
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function observeSteps(array $steps, array $expected): array
+    {
+        $out = [];
+        foreach ($steps as $stepId => $outcome) {
+            $wanted = $expected['steps'][$stepId] ?? null;
+            $out[(string) $stepId] = self::observeOutcome($outcome, \is_array($wanted) ? $wanted : null);
         }
 
-        return Support::result($failures, 'in-process');
+        return $out;
+    }
+
+    /**
+     * Turn one SDK step outcome into the raw outcome the central checker reads.
+     *
+     * @param null|array<string, mixed> $expected
+     *
+     * @return array<string, mixed>
+     */
+    private static function observeOutcome(mixed $outcome, ?array $expected): array
+    {
+        if ($outcome instanceof BindingFailure) {
+            return ['kind' => 'binding-error', 'type' => 'BindingError', 'message' => $outcome->getMessage()];
+        }
+        if ($outcome instanceof Cancelled) {
+            return ['kind' => 'cancelled', 'type' => 'Cancelled'];
+        }
+        if ($outcome instanceof \Throwable) {
+            return self::observeError($outcome, $expected);
+        }
+        $observation = [
+            'kind' => 'value',
+            'type' => \get_debug_type($outcome),
+            'value' => Normaliser::value($outcome),
+        ];
+        if (($expected['secretsAbsent'] ?? false) === true) {
+            $observation['strings'] = \array_values(Forms::of($outcome));
+        }
+        if ($expected !== null && \array_key_exists('stringFormsOmit', $expected)) {
+            $observation['displayStrings'] = Forms::display($outcome);
+        }
+        if ($outcome instanceof ResponseMeta) {
+            $observation['hasMeta'] = true;
+            $observation['meta'] = Normaliser::value($outcome);
+        } elseif (\is_object($outcome) && \property_exists($outcome, 'meta')) {
+            $observation['hasMeta'] = true;
+            $meta = $outcome->meta;
+            $observation['meta'] = $meta === null ? null : Normaliser::value($meta);
+        } else {
+            $observation['hasMeta'] = false;
+            $observation['meta'] = null;
+        }
+
+        return $observation;
+    }
+
+    /**
+     * @param null|array<string, mixed> $expected
+     *
+     * @return array<string, mixed>
+     */
+    private static function observeError(\Throwable $error, ?array $expected): array
+    {
+        $wanted = \is_array($expected['error'] ?? null) ? $expected['error'] : [];
+        $observation = [
+            'kind' => 'error',
+            'type' => \get_debug_type($error),
+            'error' => Normaliser::error($error),
+            'cause' => $error->getPrevious() !== null ? true : null,
+        ];
+        if (($wanted['secretsAbsent'] ?? false) === true) {
+            $observation['strings'] = \array_values(Forms::of($error));
+        }
+        if (\array_key_exists('serialisedKeeps', $wanted) || \array_key_exists('serialisedDrops', $wanted)) {
+            $observation['serialised'] = ErrorForms::serialisedFields($error);
+        }
+
+        return $observation;
+    }
+
+    /**
+     * The construction observation: the error, or the client's environment, base URL and defaults.
+     *
+     * @param array<string, mixed> $expected the `expect.construct` entry
+     *
+     * @return array<string, mixed>
+     */
+    private static function observeConstruct(AlsoAskedClient|\Throwable $built, array $expected): array
+    {
+        if ($built instanceof \Throwable) {
+            return self::observeError($built, $expected);
+        }
+        if (isset($expected['error'])) {
+            return ['kind' => 'value', 'type' => \get_debug_type($built)];
+        }
+        $config = ClientFactory::config($built);
+        $observation = [
+            'kind' => 'value',
+            'type' => \get_debug_type($built),
+            'value' => ['environment' => $built->environment()?->value, 'baseUrl' => $config->baseUrl, 'defaults' => $config->defaults()],
+        ];
+        if (($expected['secretsAbsent'] ?? false) === true) {
+            $observation['strings'] = \array_values(Forms::of($built));
+        }
+        if (\array_key_exists('stringFormsOmit', $expected)) {
+            $observation['displayStrings'] = Forms::display($built);
+        }
+
+        return $observation;
+    }
+
+    /**
+     * The results key of a scenario or case.
+     */
+    private static function key(string $id, ?string $case): string
+    {
+        return $id.($case !== null ? '#'.$case : '');
     }
 
     /**
@@ -465,89 +528,6 @@ final class Runner
         return $arguments;
     }
 
-    /**
-     * Check a construction against `expect.construct`: the error, or the client's environment, base URL and the
-     * defaults read from the client it built.
-     *
-     * @param array<string, mixed> $scenario
-     * @param array<string, mixed> $expected
-     *
-     * @return list<string>
-     */
-    private static function checkConstruct(
-        #[\SensitiveParameter]
-        array $scenario,
-        array $expected,
-        AlsoAskedClient|\Throwable $built,
-    ): array {
-        if ($built instanceof \Throwable) {
-            return isset($expected['error'])
-                ? self::checkOutcome('c1', $built, $expected, $scenario)
-                : ["c1: unexpected construction error {$built->getMessage()}"];
-        }
-        if (isset($expected['error'])) {
-            return ['c1: error expected, construction succeeded'];
-        }
-        $config = ClientFactory::config($built);
-        $value = ['environment' => $built->environment()?->value, 'baseUrl' => $config->baseUrl, 'defaults' => $config->defaults()];
-        $failures = Normaliser::missing($value, $expected['value'], 'c1');
-        if (($expected['secretsAbsent'] ?? false) && Support::apiKey($scenario) !== '') {
-            $leak = Forms::leak($built, self::secrets($scenario));
-            if ($leak !== null) {
-                $failures[] = "c1: secretsAbsent: a secret appears in the client's {$leak}";
-            }
-        }
-
-        return $failures;
-    }
-
-    /**
-     * The keys of an expectation that no check reads: a runner fails on an unknown field (CONTRACT.md, "Runners").
-     *
-     * @param array<string, mixed> $expect
-     *
-     * @return list<string>
-     */
-    private static function unknownExpectations(array $expect): array
-    {
-        $failures = [];
-        foreach (\array_diff(\array_keys($expect), self::EXPECT_KEYS) as $key) {
-            $failures[] = "unknown expectation expect.{$key}";
-        }
-        foreach ($expect['steps'] ?? [] as $stepId => $outcome) {
-            foreach (\array_diff(\array_keys($outcome), self::OUTCOME_KEYS) as $key) {
-                $failures[] = "unknown expectation {$stepId}.{$key}";
-            }
-        }
-
-        return $failures;
-    }
-
-    /**
-     * The secrets a scenario must keep out of its errors and values: the API key and the signing key of each webhook
-     * vector its steps run; `Forms` matches each as given and trimmed.
-     *
-     * @param array<string, mixed> $scenario
-     *
-     * @return list<string>
-     */
-    private static function secrets(array $scenario): array
-    {
-        $secrets = [Support::apiKey($scenario)];
-        $steps = [];
-        foreach ($scenario['steps'] ?? [] as $step) {
-            \array_push($steps, ...($step['parallel'] ?? [$step]));
-        }
-        foreach ($steps as $step) {
-            $name = $step['args']['vector'] ?? null;
-            if (\is_string($name)) {
-                $secrets[] = self::vectorKey(Support::vector($name));
-            }
-        }
-
-        return \array_values(\array_filter($secrets, static fn (string $secret): bool => \trim($secret) !== ''));
-    }
-
     private static function replaceMock(string $value): string
     {
         return \str_replace(
@@ -560,9 +540,8 @@ final class Runner
     /**
      * @param array<string, mixed> $call
      * @param array<string, mixed> $steps
-     * @param list<string> $failures the runner's failures, which an unresolved binding joins
      */
-    private static function invoke(array $call, AlsoAskedClient $client, array $steps, VirtualClock $clock, array &$failures): mixed
+    private static function invoke(array $call, AlsoAskedClient $client, array $steps, VirtualClock $clock): mixed
     {
         if (!isset($call['call'])) {
             return null;
@@ -571,9 +550,7 @@ final class Runner
         try {
             $args = self::resolve($call['args'] ?? [], $steps);
         } catch (BindingFailure $failure) {
-            $failures[] = "{$call['id']}: {$failure->getMessage()}";
-
-            return null;
+            return $failure;
         }
 
         try {
@@ -740,217 +717,6 @@ final class Runner
         }
 
         return self::resolve($item, $steps);
-    }
-
-    /**
-     * @param array<string, mixed> $scenario
-     * @param array<string, mixed> $expected
-     *
-     * @return list<string>
-     */
-    private static function checkOutcome(string $stepId, mixed $actual, array $expected, array $scenario): array
-    {
-        $failures = [];
-        if (isset($expected['error'])) {
-            $want = $expected['error'];
-            if (!$actual instanceof \Throwable) {
-                return ["{$stepId}: expected error {$want['class']}, got ".\get_debug_type($actual)];
-            }
-            $error = Normaliser::error($actual);
-            if (($error['class'] ?? null) !== $want['class']) {
-                $failures[] = "{$stepId}: error {$error['class']} != {$want['class']}";
-            }
-            foreach ($want as $key => $value) {
-                if (\in_array($key, ['class', 'messageContains', 'messageNotContains', 'present', 'absent', 'fields', 'secretsAbsent', ...ErrorForms::KEYS], true)) {
-                    continue;
-                }
-                if ($key === 'bodyExcerptLength') {
-                    $length = \preg_match_all('/./su', (string) ($error['bodyExcerpt'] ?? ''));
-                    if ($length !== $value) {
-                        $failures[] = "{$stepId}: bodyExcerptLength {$length} != {$value}";
-                    }
-
-                    continue;
-                }
-                if ($key === 'argument') {
-                    $text = \is_array($value) ? ($value['pattern'] ?? '') : Support::fill((string) $value, $scenario);
-                    $ok = \is_array($value) ? \preg_match('~'.\str_replace('~', '\~', $text).'~', (string) ($error['argument'] ?? '')) === 1 : ($error['argument'] ?? null) === $text;
-                    if (!$ok) {
-                        $failures[] = "{$stepId}: argument ".\json_encode($error['argument'] ?? null).' != '.\json_encode($value);
-                    }
-
-                    continue;
-                }
-                if (!Normaliser::match($error[$key] ?? null, $value)) {
-                    $failures[] = "{$stepId}: {$key} ".\json_encode($error[$key] ?? null).' != '.\json_encode($value);
-                }
-            }
-            foreach ($want['present'] ?? [] as $name) {
-                if (($error[$name] ?? null) === null) {
-                    $failures[] = "{$stepId}: present {$name} missing";
-                }
-            }
-            foreach ($want['absent'] ?? [] as $name) {
-                if (($error[$name] ?? null) !== null) {
-                    $failures[] = "{$stepId}: absent {$name} present";
-                }
-            }
-            $message = (string) $error['message'];
-            foreach ($want['messageContains'] ?? [] as $text) {
-                if (!\str_contains($message, Support::fill($text, $scenario))) {
-                    $failures[] = "{$stepId}: message lacks ".Support::fill($text, $scenario);
-                }
-            }
-            foreach ($want['messageNotContains'] ?? [] as $text) {
-                if (\str_contains($message, Support::fill($text, $scenario))) {
-                    $failures[] = "{$stepId}: message contains {$text}";
-                }
-            }
-            foreach (self::repeated($message) as $sentence) {
-                $failures[] = "{$stepId}: message repeats {$sentence}";
-            }
-            $leak = ($want['secretsAbsent'] ?? false) === true ? Forms::leak($actual, self::secrets($scenario)) : null;
-            if ($leak !== null) {
-                $failures[] = "{$stepId}: secretsAbsent: a secret appears in {$leak}";
-            }
-            foreach ($want['fields'] ?? [] as $name => $value) {
-                if (!Normaliser::match($error[$name] ?? null, $value)) {
-                    $failures[] = "{$stepId}: fields {$name} mismatch";
-                }
-            }
-            foreach (ErrorForms::check($actual, $want) as $failure) {
-                $failures[] = "{$stepId}: {$failure}";
-            }
-
-            return $failures;
-        }
-        if (isset($expected['cancelled'])) {
-            return $actual instanceof Cancelled ? [] : ["{$stepId}: expected cancellation, got ".\get_debug_type($actual)];
-        }
-        if ($actual instanceof \Throwable) {
-            return ["{$stepId}: unexpected ".$actual::class.': '.$actual->getMessage()];
-        }
-        if (isset($expected['meta'])) {
-            $meta = $actual instanceof ResponseMeta ? $actual : (\is_object($actual) && \property_exists($actual, 'meta') ? $actual->meta : null);
-            if ($meta === null) {
-                $failures[] = "{$stepId}: meta missing";
-            } else {
-                $normalised = Normaliser::value($meta);
-                foreach ($expected['meta']['present'] ?? [] as $name) {
-                    if (($normalised[$name] ?? null) === null) {
-                        $failures[] = "{$stepId}: meta.{$name} missing";
-                    }
-                }
-                foreach ($expected['meta']['absent'] ?? [] as $name) {
-                    $value = $normalised[$name] ?? null;
-                    if ($name === 'replayed' && $value === false) {
-                        continue;
-                    }
-                    if ($value !== null) {
-                        $failures[] = "{$stepId}: meta.{$name} present";
-                    }
-                }
-                foreach ($expected['meta'] as $name => $value) {
-                    if (!\in_array($name, ['present', 'absent'], true) && !Normaliser::match($normalised[$name] ?? null, $value)) {
-                        $failures[] = "{$stepId}: meta.{$name} mismatch";
-                    }
-                }
-            }
-        }
-        if (isset($expected['value'])) {
-            \array_push($failures, ...Normaliser::missing(Normaliser::value($actual), $expected['value'], $stepId));
-        }
-        if (($expected['secretsAbsent'] ?? false) === true) {
-            $leak = Forms::leak($actual, self::secrets($scenario));
-            if ($leak !== null) {
-                $failures[] = "{$stepId}: secretsAbsent: a secret appears in {$leak}";
-            }
-        }
-        if (($expected['stringFormsOmit'] ?? []) !== []) {
-            \array_push($failures, ...self::omitted($stepId, $actual, $expected['stringFormsOmit']));
-        }
-
-        return $failures;
-    }
-
-    /**
-     * The fields of a value whose values show in its string and debug forms (`(string)`, `print_r`, `var_dump`).
-     *
-     * @param list<string> $names concept field names
-     *
-     * @return list<string>
-     */
-    private static function omitted(string $stepId, mixed $actual, array $names): array
-    {
-        if (!\is_object($actual)) {
-            return ["{$stepId}: stringFormsOmit needs a value that is an object"];
-        }
-        $fields = Normaliser::value($actual);
-        $failures = [];
-        foreach ($names as $name) {
-            $value = $fields[$name] ?? null;
-            if (!\is_string($value) || $value === '') {
-                $failures[] = "{$stepId}: stringFormsOmit names {$name}, which the value has no text for";
-
-                continue;
-            }
-            $form = Forms::showing(Forms::of($actual), $value);
-            if ($form !== null) {
-                $failures[] = "{$stepId}: stringFormsOmit {$name} appears in {$form}";
-            }
-        }
-
-        return $failures;
-    }
-
-    /**
-     * The steps named by `distinctSteps` must each have returned a value, and all those values must differ, compared
-     * by their normalised representation (CONTRACT.md, "Runners").
-     *
-     * @param array<array-key, mixed> $stepIds
-     * @param array<string, mixed> $steps
-     *
-     * @return list<string>
-     */
-    private static function distinctStepFailures(array $stepIds, array $steps): array
-    {
-        $seen = [];
-        $failures = [];
-        foreach ($stepIds as $stepId) {
-            $id = (string) $stepId;
-            if (!\array_key_exists($id, $steps) || $steps[$id] === null || $steps[$id] instanceof \Throwable) {
-                $failures[] = "distinctSteps: step {$id} returned no value";
-
-                continue;
-            }
-            $value = Normaliser::value($steps[$id]);
-            if ($value === null) {
-                $failures[] = "distinctSteps: step {$id} returned no value";
-
-                continue;
-            }
-            $encoded = \json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_PARTIAL_OUTPUT_ON_ERROR);
-            $key = $encoded === false ? \serialize($value) : $encoded;
-            if (\array_key_exists($key, $seen)) {
-                $failures[] = "distinctSteps: steps {$seen[$key]} and {$id} returned the same value";
-
-                continue;
-            }
-            $seen[$key] = $id;
-        }
-
-        return $failures;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function repeated(string $message): array
-    {
-        $sentences = \preg_split('/(?<=[.!?])\s+/', $message, -1, PREG_SPLIT_NO_EMPTY);
-        $counts = \array_count_values(\array_map('trim', $sentences === false ? [] : $sentences));
-
-        return \array_keys(\array_filter($counts, static fn (int $count): bool => $count > 1));
     }
 
     /**

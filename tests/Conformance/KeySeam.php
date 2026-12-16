@@ -39,14 +39,10 @@ final class KeySeam
     }
 
     /**
-     * @return list<string>
+     * How many times the SDK asked the seam for a key.
      */
-    public function failures(): array
+    public function asked(): int
     {
-        if ($this->values !== null && $this->asked > \count($this->values)) {
-            return ["the SDK asked for {$this->asked} keys, but the scenario lists ".\count($this->values)];
-        }
-
-        return [];
+        return $this->asked;
     }
 }

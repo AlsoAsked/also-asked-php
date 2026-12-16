@@ -35,50 +35,20 @@ final class Forms
     }
 
     /**
-     * The name of the first form of the value that holds one of the secrets, or null.
+     * The string, print_r and var_dump forms a `stringFormsOmit` expectation checks.
      *
-     * @param list<string> $secrets
+     * @return list<string>
      */
-    public static function leak(mixed $value, array $secrets): ?string
+    public static function display(mixed $value): array
     {
-        return self::leakIn(self::of($value), $secrets);
-    }
-
-    /**
-     * The name of the first text that holds one of the secrets as given or trimmed of whitespace, or null: a key
-     * without its trailing newline is a leak too.
-     *
-     * @param array<array-key, string> $texts
-     * @param list<string> $secrets
-     */
-    public static function leakIn(array $texts, array $secrets): ?string
-    {
-        $forms = \array_unique([...$secrets, ...\array_map(\trim(...), $secrets)]);
-        foreach ($texts as $name => $text) {
-            foreach ($forms as $secret) {
-                if ($secret !== '' && \str_contains($text, $secret)) {
-                    return (string) $name;
-                }
+        $out = [];
+        foreach (self::of($value) as $form => $text) {
+            if (\preg_match('/ (string|print_r|var_dump)$/', $form) === 1) {
+                $out[] = $text;
             }
         }
 
-        return null;
-    }
-
-    /**
-     * The name of the first string or debug form that shows the text, or null.
-     *
-     * @param array<string, string> $forms
-     */
-    public static function showing(array $forms, string $text): ?string
-    {
-        foreach ($forms as $form => $shown) {
-            if (\preg_match('/ (string|print_r|var_dump)$/', $form) === 1 && \str_contains($shown, $text)) {
-                return $form;
-            }
-        }
-
-        return null;
+        return $out;
     }
 
     /**

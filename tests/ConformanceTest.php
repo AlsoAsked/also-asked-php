@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
+use AlsoAsked\Api\Tests\Conformance\Checker;
 use AlsoAsked\Api\Tests\Conformance\Runner;
 use AlsoAsked\Api\Tests\Conformance\Support;
 use PHPUnit\Framework\Attributes\CoversNamespace;
@@ -77,5 +78,47 @@ final class ConformanceTest extends TestCase
 
             yield $key => [$item['id'], $item['case']];
         }
+    }
+
+    public function testTheRunnerRecordsRawObservationsForTheCentralChecker(): void
+    {
+        if (!Support::present()) {
+            if (Support::inCi()) {
+                self::fail('The conformance submodule is empty; run git submodule update --init');
+            }
+            self::markTestSkipped('Run git submodule update --init for the conformance suite.');
+        }
+        $observation = Runner::observe('operations/get-account', null);
+        $steps = $observation['steps'] ?? null;
+        self::assertIsArray($steps);
+        $step = $steps['s1'] ?? null;
+        self::assertIsArray($step);
+
+        self::assertSame('scenario', $observation['kind'] ?? null);
+        self::assertSame('in-process', $observation['pass'] ?? null);
+        self::assertSame('value', $step['kind'] ?? null);
+        $requests = $observation['requests'] ?? null;
+        self::assertIsArray($requests);
+        self::assertNotSame([], $requests);
+        $result = Checker::result('operations/get-account', $observation);
+        self::assertSame('passed', $result['status'] ?? null);
+        $trace = $result['trace'] ?? null;
+        self::assertIsArray($trace);
+        $traceRequests = $trace['requests'] ?? null;
+        self::assertIsArray($traceRequests);
+        $first = $traceRequests[0] ?? null;
+        self::assertIsArray($first);
+        self::assertSame('GET /account', $first['request'] ?? null);
+        $value = $step['value'] ?? null;
+        self::assertIsArray($value);
+        $value['credits'] = 999;
+        $step['value'] = $value;
+        $steps['s1'] = $step;
+        $observation['steps'] = $steps;
+        $failed = Checker::result('operations/get-account', $observation);
+        self::assertSame('failed', $failed['status'] ?? null);
+        $reason = $failed['reason'] ?? null;
+        self::assertIsString($reason);
+        self::assertStringContainsString('credits', $reason);
     }
 }

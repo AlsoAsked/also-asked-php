@@ -8,6 +8,7 @@ use AlsoAsked\Api\Enum\PlanTypeValue;
 use AlsoAsked\Api\Model\Account;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Testing\WebhookSigner;
+use AlsoAsked\Api\Tests\Conformance\Checker;
 use AlsoAsked\Api\Tests\Conformance\Forms;
 use AlsoAsked\Api\Tests\Conformance\Runner;
 use AlsoAsked\Api\Tests\Conformance\Support;
@@ -15,7 +16,7 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The conformance runner's secret and expectation checks fail when a leak or an unknown field is planted.
+ * The runner's secret and string forms fail when a leak or a wrong debug form is observed, through the central checker.
  *
  * @internal
  */
@@ -26,16 +27,20 @@ final class RunnerNegativeControlsTest extends TestCase
 
     public function testAMessageLeakFailsTheErrorCheck(): void
     {
-        $failures = $this->check(new \RuntimeException('failed with '.self::KEY), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]]);
+        $result = $this->checkStep(new \RuntimeException('failed with '.self::KEY), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]]);
 
-        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString('a secret appears', self::reason($result));
     }
 
     public function testALeakInThePreviousChainFailsTheErrorCheck(): void
     {
         $error = new \RuntimeException('outer', 0, new \LogicException('inner '.self::KEY));
 
-        self::assertNotNull(Forms::leak($error, [self::KEY]));
+        self::assertStringContainsString(self::KEY, \implode("\n", Forms::of($error)));
+        $result = $this->checkStep($error, ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]]);
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString('a secret appears', self::reason($result));
     }
 
     public function testALeakInAValueFailsTheValueCheck(): void
@@ -44,7 +49,30 @@ final class RunnerNegativeControlsTest extends TestCase
             public function __construct(public string $secret) {}
         };
 
-        self::assertNotSame([], $this->check($value, ['secretsAbsent' => true]));
+        $result = $this->checkStep($value, ['secretsAbsent' => true]);
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString('a secret appears', self::reason($result));
+    }
+
+    public function testALeakInAnArrayValueFailsTheValueCheck(): void
+    {
+        $result = $this->checkStep([self::KEY], ['secretsAbsent' => true]);
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString('a secret appears', self::reason($result));
+    }
+
+    public function testALeakInAScalarValueFailsTheValueCheck(): void
+    {
+        $result = $this->checkStep('failed with '.self::KEY, ['secretsAbsent' => true]);
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString('a secret appears', self::reason($result));
+    }
+
+    public function testAnAbsentLeakPasses(): void
+    {
+        $result = $this->checkStep(new \RuntimeException('clean'), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]]);
+
+        self::assertSame('passed', $result['status'] ?? null, self::reason($result));
     }
 
     public function testTheSigningKeyOfAVectorStepIsASecret(): void
@@ -52,11 +80,21 @@ final class RunnerNegativeControlsTest extends TestCase
         $vector = Support::vector('missing-timestamp-header');
         $key = (new \ReflectionMethod(Runner::class, 'vectorKey'))->invoke(null, $vector);
         self::assertIsString($key);
-        $scenario = ['client' => ['apiKey' => self::KEY], 'steps' => [['id' => 's1', 'call' => 'helper.verifyWebhook', 'args' => ['vector' => 'missing-timestamp-header']]]];
+        $scenario = [
+            'client' => ['apiKey' => self::KEY],
+            'steps' => [['id' => 's1', 'call' => 'helper.verifyWebhook', 'args' => ['vector' => 'missing-timestamp-header']]],
+        ];
+        $expected = ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]];
+        $observation = [
+            'kind' => 'scenario',
+            'pass' => 'in-process',
+            'steps' => ['s1' => $this->observe(new \RuntimeException("bad signature with {$key}"), $expected)],
+        ];
+        $scenario['expect'] = ['steps' => ['s1' => $expected]];
+        $result = Checker::resultForScenario($scenario, $observation);
 
-        $failures = $this->invoke('checkOutcome', ['s1', new \RuntimeException("bad signature with {$key}"), ['error' => ['class' => 'RuntimeException', 'secretsAbsent' => true]], $scenario]);
-
-        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString('a secret appears', self::reason($result));
     }
 
     public function testTheSigningHelperUsesTheSignedTimestampAndFallsBackToNow(): void
@@ -81,69 +119,69 @@ final class RunnerNegativeControlsTest extends TestCase
         );
     }
 
-    public function testALeakInAnArrayValueFailsTheValueCheck(): void
-    {
-        $failures = $this->check([self::KEY], ['secretsAbsent' => true]);
-
-        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
-    }
-
-    public function testALeakInAScalarValueFailsTheValueCheck(): void
-    {
-        $failures = $this->check('failed with '.self::KEY, ['secretsAbsent' => true]);
-
-        self::assertNotSame([], \array_filter($failures, static fn (string $failure): bool => \str_contains($failure, 'a secret appears')));
-    }
-
-    public function testFormsLeakCoversArraysAndScalars(): void
-    {
-        self::assertNotNull(Forms::leak([self::KEY], [self::KEY]));
-        self::assertNotNull(Forms::leak('x'.self::KEY, [self::KEY]));
-        self::assertNull(Forms::leak(['clean'], [self::KEY]));
-    }
-
-    public function testAnAbsentLeakPasses(): void
-    {
-        self::assertNull(Forms::leak(new \RuntimeException('clean'), [self::KEY]));
-    }
-
     public function testAFieldInADebugFormFailsStringFormsOmit(): void
     {
         $account = new Account('acct-1', 'Ada', 'ada@example.com', new PlanTypeValue('free'), 1, 1, 0, new \DateTimeImmutable(), new \DateTimeImmutable(), new ResponseMeta(null, null, null, null));
+        $failed = $this->checkStep($account, ['stringFormsOmit' => ['id']]);
+        $passed = $this->checkStep($account, ['stringFormsOmit' => ['email', 'name']]);
 
-        self::assertNotSame([], $this->invoke('omitted', ['step', $account, ['id']]));
-        self::assertSame([], $this->invoke('omitted', ['step', $account, ['email', 'name']]));
+        self::assertSame('failed', $failed['status'] ?? null);
+        self::assertStringContainsString('stringFormsOmit', self::reason($failed));
+        self::assertSame('passed', $passed['status'] ?? null, self::reason($passed));
     }
 
     public function testUnknownExpectationKeysFail(): void
     {
-        $failures = $this->invoke('unknownExpectations', [['steps' => ['one' => ['value' => [], 'secretAbsent' => true]], 'extra' => 1]]);
+        $result = $this->checkStep([], ['value' => [], 'secretAbsent' => true]);
 
-        self::assertSame(['unknown expectation expect.extra', 'unknown expectation one.secretAbsent'], $failures);
+        self::assertSame('failed', $result['status'] ?? null);
+        self::assertStringContainsString("unknown expectation key 'secretAbsent'", self::reason($result));
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     */
+    private static function reason(array $result): string
+    {
+        $reason = $result['reason'] ?? null;
+
+        return \is_string($reason) ? $reason : '';
     }
 
     /**
      * @param array<string, mixed> $expected
      *
-     * @return list<string>
+     * @return array<string, mixed>
      */
-    private function check(mixed $actual, array $expected): array
+    private function checkStep(mixed $actual, array $expected): array
     {
-        $scenario = ['client' => ['apiKey' => self::KEY]];
+        $scenario = [
+            'client' => ['apiKey' => self::KEY],
+            'expect' => ['steps' => ['s1' => $expected]],
+        ];
+        $observation = [
+            'kind' => 'scenario',
+            'pass' => 'in-process',
+            'steps' => ['s1' => $this->observe($actual, $expected)],
+        ];
 
-        return $this->invoke('checkOutcome', ['step', $actual, $expected, $scenario]);
+        return Checker::resultForScenario($scenario, $observation);
     }
 
     /**
-     * @param list<mixed> $arguments
+     * @param null|array<string, mixed> $expected
      *
-     * @return list<string>
+     * @return array<string, mixed>
      */
-    private function invoke(string $method, array $arguments): array
+    private function observe(mixed $actual, ?array $expected): array
     {
-        $result = (new \ReflectionMethod(Runner::class, $method))->invokeArgs(null, $arguments);
+        $result = (new \ReflectionMethod(Runner::class, 'observeOutcome'))->invoke(null, $actual, $expected);
         self::assertIsArray($result);
+        $out = [];
+        foreach ($result as $key => $value) {
+            $out[(string) $key] = $value;
+        }
 
-        return \array_map(static fn (mixed $failure): string => (string) (\is_scalar($failure) ? $failure : ''), \array_values($result));
+        return $out;
     }
 }
