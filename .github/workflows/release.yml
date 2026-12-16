@@ -109,7 +109,6 @@ jobs:
       - name: Write the release notes
         env:
           TAG: ${{ github.ref_name }}
-          GO_SUM: ${{ env.GO_SUM }}
         run: |
           python3 conformance/ci/release/notes.py --tag "$TAG" --repo "$GITHUB_REPOSITORY" \
             --changelog CHANGELOG.md --sums SHA256SUMS > "$RUNNER_TEMP/notes.md"
