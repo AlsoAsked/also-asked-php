@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Tests;
 use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Internal\Operation\SearchState;
 use AlsoAsked\Api\Internal\Retry\Action;
-use AlsoAsked\Api\Internal\Retry\ActionKind;
 use AlsoAsked\Api\Internal\Retry\AttemptLog;
 use AlsoAsked\Api\Internal\Retry\Call;
 use AlsoAsked\Api\Internal\Retry\DeleteCall;
@@ -75,7 +74,7 @@ final class RetryUnitTest extends TestCase
         self::assertSame('k', $poll->idempotencyKey());
         self::assertTrue($poll->waitsOutRateLimit());
         self::assertFalse($poll->createsSearch());
-        self::assertSame([], $poll->payload(7.0, new AttemptLog($poll, self::START))->headers);
+        self::assertSame([], $poll->payload(7.0, new AttemptLog($poll, self::START))['headers']);
     }
 
     public function testASearchPostSendsAsyncWhenTheTimeLeftIsShort(): void
@@ -84,7 +83,7 @@ final class RetryUnitTest extends TestCase
         $limits = new Limits(130.0, true, 2, 60.0);
         $post = static fn (float $seconds, ?string $key = 'k'): SearchPost => new SearchPost($limits, CallBounds::of(new Deadline($clock, $seconds), new Deadline($clock, 1200.0)), ['terms' => ['a']], self::contextOf($key), null);
         $payload = static function (SearchPost $call, float $timeout, ?AttemptLog $log = null): bool {
-            $decoded = \json_decode((string) $call->payload($timeout, $log ?? new AttemptLog($call, self::START))->json, true);
+            $decoded = \json_decode((string) ($call->payload($timeout, $log ?? new AttemptLog($call, self::START))['json'] ?? ''), true);
 
             return \is_array($decoded) && ($decoded['async'] ?? null) === true;
         };
@@ -98,9 +97,9 @@ final class RetryUnitTest extends TestCase
         $log->markAsync();
         self::assertTrue($payload($long, 130.0, $log));
         $capped = $post(500.0)->payload(99.0, new AttemptLog($long, self::START));
-        self::assertSame(30.0, $capped->timeout);
-        self::assertSame(['Content-Type' => 'application/json', 'Idempotency-Key' => 'k'], $capped->headers);
-        self::assertSame(['Content-Type' => 'application/json'], $post(500.0, null)->payload(130.0, new AttemptLog($long, self::START))->headers);
+        self::assertSame(30.0, $capped['timeout']);
+        self::assertSame(['Content-Type' => 'application/json', 'Idempotency-Key' => 'k'], $capped['headers']);
+        self::assertSame(['Content-Type' => 'application/json'], $post(500.0, null)->payload(130.0, new AttemptLog($long, self::START))['headers']);
         self::assertTrue($long->createsSearch());
         self::assertSame('POST', $long->method());
     }
@@ -115,12 +114,12 @@ final class RetryUnitTest extends TestCase
         $draw = static fn (): float => 0.5;
         $classify = static fn (Call $call, int $status, string $body = '', ?float $retryAfter = null): Action => Policy::classify(new Response($status, [], $body), $call, new Tries(2, 3, 2), $retryAfter, $draw);
 
-        self::assertSame(ActionKind::Done, $classify($get, 204)->kind);
-        self::assertSame(ActionKind::Raise, $classify($get, 302)->kind);
-        self::assertSame(ActionKind::Raise, $classify($get, 404)->kind);
-        self::assertSame(ActionKind::Raise, $classify($get, 525)->kind);
-        self::assertSame(ActionKind::Raise, $classify($get, 600)->kind);
-        self::assertSame(ActionKind::Raise, $classify($post, 600)->kind);
+        self::assertSame(Action::DONE, $classify($get, 204)->kind);
+        self::assertSame(Action::RAISE, $classify($get, 302)->kind);
+        self::assertSame(Action::RAISE, $classify($get, 404)->kind);
+        self::assertSame(Action::RAISE, $classify($get, 525)->kind);
+        self::assertSame(Action::RAISE, $classify($get, 600)->kind);
+        self::assertSame(Action::RAISE, $classify($post, 600)->kind);
 
         $server = $classify($post, 500);
         self::assertTrue($server->ambiguous);
@@ -132,15 +131,15 @@ final class RetryUnitTest extends TestCase
         self::assertTrue($conflict->conflict);
         self::assertTrue($conflict->ambiguous);
         self::assertSame(4.5, $conflict->delay);
-        self::assertSame(ActionKind::Raise, $classify($post, 409, '<html>409</html>', 1.0)->kind);
-        self::assertSame(ActionKind::Raise, $classify($post, 409, '{"message":"conflict"}')->kind);
-        self::assertSame(ActionKind::Raise, $classify($get, 409)->kind);
+        self::assertSame(Action::RAISE, $classify($post, 409, '<html>409</html>', 1.0)->kind);
+        self::assertSame(Action::RAISE, $classify($post, 409, '{"message":"conflict"}')->kind);
+        self::assertSame(Action::RAISE, $classify($get, 409)->kind);
 
         self::assertTrue($classify($get, 429, '', 3.0)->rateLimited);
         self::assertSame(3.5, $classify($get, 429, '', 3.0)->delay);
         self::assertSame(1.5, $classify($get, 429)->delay);
-        self::assertSame(ActionKind::Raise, $classify($get, 429, '', 11.0)->kind);
-        self::assertSame(ActionKind::Retry, $classify($poll, 429, '', 600.0)->kind);
+        self::assertSame(Action::RAISE, $classify($get, 429, '', 11.0)->kind);
+        self::assertSame(Action::RETRY, $classify($poll, 429, '', 600.0)->kind);
         self::assertSame(8.0 * 0.75 + 0.0, Policy::backoff(10, 0.5));
     }
 

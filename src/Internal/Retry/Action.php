@@ -11,6 +11,15 @@ namespace AlsoAsked\Api\Internal\Retry;
  */
 final readonly class Action
 {
+    /** Accept the response. */
+    public const string DONE = 'done';
+
+    /** Raise the response's error. */
+    public const string RAISE = 'raise';
+
+    /** Send again after a delay. */
+    public const string RETRY = 'retry';
+
     /**
      * @param float $delay seconds to wait before the next attempt
      * @param bool $ambiguous whether the attempt may have created a search, so that the next one is asynchronous
@@ -18,7 +27,7 @@ final readonly class Action
      * @param bool $rateLimited whether the response was a 429
      */
     private function __construct(
-        public ActionKind $kind,
+        public string $kind,
         public float $delay = 0.0,
         public bool $ambiguous = false,
         public bool $conflict = false,
@@ -30,7 +39,7 @@ final readonly class Action
      */
     public static function done(): self
     {
-        return new self(ActionKind::Done);
+        return new self(self::DONE);
     }
 
     /**
@@ -38,7 +47,7 @@ final readonly class Action
      */
     public static function raise(): self
     {
-        return new self(ActionKind::Raise);
+        return new self(self::RAISE);
     }
 
     /**
@@ -46,7 +55,7 @@ final readonly class Action
      */
     public static function retry(float $delay): self
     {
-        return new self(ActionKind::Retry, $delay);
+        return new self(self::RETRY, $delay);
     }
 
     /**
@@ -54,7 +63,7 @@ final readonly class Action
      */
     public static function retryMaybeCreated(float $delay): self
     {
-        return new self(ActionKind::Retry, $delay, ambiguous: true);
+        return new self(self::RETRY, $delay, ambiguous: true);
     }
 
     /**
@@ -62,7 +71,7 @@ final readonly class Action
      */
     public static function retryConflict(float $delay): self
     {
-        return new self(ActionKind::Retry, $delay, ambiguous: true, conflict: true);
+        return new self(self::RETRY, $delay, ambiguous: true, conflict: true);
     }
 
     /**
@@ -70,6 +79,6 @@ final readonly class Action
      */
     public static function retryRateLimited(float $delay): self
     {
-        return new self(ActionKind::Retry, $delay, rateLimited: true);
+        return new self(self::RETRY, $delay, rateLimited: true);
     }
 }

@@ -88,8 +88,11 @@ interface Call
 
     /**
      * What to send in an attempt that has `$timeout` seconds, given what the earlier attempts left.
+     *
+     * @return array{json: null|string, headers: array<string, string>, timeout: float} the JSON body, its headers and
+     *                                                                                  the time to the headers
      */
-    public function payload(float $timeout, AttemptLog $log): Payload;
+    public function payload(float $timeout, AttemptLog $log): array;
 
     /**
      * The call that tells whether a 404 on this one only means that an earlier attempt succeeded.

@@ -53,7 +53,7 @@ final class ErrorFactory
      *
      * That is its metadata, with the Ray ID of the body when no header had one.
      */
-    public function observe(Response $response, CallFacts $facts): Observation
+    public function observe(Response $response, CallFacts $facts): ResponseMeta
     {
         $meta = $response->meta($facts->idempotencyKey);
         $rayId = $response->observedRayId();
@@ -61,7 +61,7 @@ final class ErrorFactory
             $meta = MetaCopy::withRayId($meta, $rayId);
         }
 
-        return new Observation($meta);
+        return $meta;
     }
 
     /**
@@ -70,31 +70,31 @@ final class ErrorFactory
      * After an ambiguous POST /search it is the unknown outcome, with the response's own error as its cause, unless
      * the response proves that no search was created.
      */
-    public function forResponse(Response $response, CallFacts $facts, Observation $seen): AlsoAskedException
+    public function forResponse(Response $response, CallFacts $facts, ResponseMeta $meta): AlsoAskedException
     {
-        $error = $this->responseOnly($response, $facts, $seen);
+        $error = $this->responseOnly($response, $facts, $meta);
         $unknown = $facts->unknownOutcome;
         $retryAfter = $response->retryAfter($this->clock->now());
         if ($unknown === null) {
             return $error;
         }
         if (Status::isRedirect($response->status)) {
-            return $this->outcomeUnknown($facts, $unknown, $seen->meta, $retryAfter, $error);
+            return $this->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $error);
         }
         if (ErrorClassifier::provesNoSearch($response->status, $response->errorBody()->type())) {
             return $error;
         }
 
-        return $this->outcomeUnknown($facts, $unknown, $seen->meta, $retryAfter, $error);
+        return $this->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $error);
     }
 
     /**
      * The error a response that isn't a success makes on its own, the cause of an unknown outcome.
      */
-    public function responseOnly(Response $response, CallFacts $facts, Observation $seen): AlsoAskedException
+    public function responseOnly(Response $response, CallFacts $facts, ResponseMeta $meta): AlsoAskedException
     {
         if (Status::isRedirect($response->status)) {
-            return $this->redirect($response, $facts, $seen);
+            return $this->redirect($response, $facts, $meta);
         }
         $retryAfter = $response->retryAfter($this->clock->now());
         $classified = $this->redactor->classification(
@@ -118,7 +118,7 @@ final class ErrorFactory
             $classified,
             $message,
             $response,
-            $facts->context($this->redactor->meta($seen->meta), $retryAfter),
+            $facts->context($this->redactor->meta($meta), $retryAfter),
             $facts->resumePage,
         );
     }
@@ -136,7 +136,7 @@ final class ErrorFactory
         \Throwable $cause,
     ): UnexpectedResponseException {
         $facts = $this->redactor->facts($facts);
-        $seen = $this->observe($response, $facts);
+        $meta = $this->observe($response, $facts);
         $identity = $facts->identity;
         $encoding = $this->redactor->nullable($response->unsupportedEncoding);
         $cause = $this->redactor->cause($cause);
@@ -148,7 +148,7 @@ final class ErrorFactory
                 Messages::decodeFailure($response->status, $identity, $resendKey, $encoding),
             ),
             $response->status,
-            $facts->context($this->redactor->meta($seen->meta), null),
+            $facts->context($this->redactor->meta($meta), null),
             $this->redactor->nullable($response->contentType()),
             Messages::excerpt($response->body, $this->apiKey()),
             null,
@@ -280,7 +280,7 @@ final class ErrorFactory
     /**
      * A redirect, as an UnexpectedResponseException.
      */
-    private function redirect(Response $response, CallFacts $facts, Observation $seen): UnexpectedResponseException
+    private function redirect(Response $response, CallFacts $facts, ResponseMeta $meta): UnexpectedResponseException
     {
         $location = $this->redactor->nullable($response->header('Location'));
         $facts = $this->redactor->facts($facts);
@@ -289,7 +289,7 @@ final class ErrorFactory
         return new UnexpectedResponseException(
             $this->known($facts, $facts->identity, Messages::redirect($location, $facts->identity)),
             $response->status,
-            $facts->context($this->redactor->meta($seen->meta), $retryAfter),
+            $facts->context($this->redactor->meta($meta), $retryAfter),
             $this->redactor->nullable($response->contentType()),
             Messages::excerpt($response->body, $this->apiKey()),
             $location,

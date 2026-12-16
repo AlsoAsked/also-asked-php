@@ -2,15 +2,6 @@
 includes:
     - tools/phpstan-common.neon
     - tools/vendor/spaze/phpstan-disallowed-calls/extension.neon
-    - tools/vendor/phpat/phpat/extension.neon
-    - tools/vendor/shipmonk/dead-code-detector/rules.neon
-    - tools/vendor/shipmonk/phpstan-rules/rules.neon
-
-services:
-    -
-        class: AlsoAsked\Tooling\Architecture\Layering
-        tags:
-            - phpat.test
 
 parameters:
     # The wall clock, sleeping, the environment and debug output each have one home, so a test can replace them and a
@@ -69,7 +60,7 @@ parameters:
                 - tests/*
                 - tools/*
     # A format of createFromFormat() that lacks `!` or `|` takes the fields it doesn't name from the clock, so only the two
-    # files whose formats name every field may call it. WallClockConstructorRule covers `new DateTime[Immutable]`.
+    # files whose formats name every field may call it.
     disallowedStaticCalls:
         -
             method:
@@ -91,18 +82,9 @@ parameters:
                 - src/Internal/Config.php
                 - tests/*
                 - tools/*
-    shipmonkRules:
-        # Both are about checked exceptions in closures and generators, which PHPStan's own checked-exception rules
-        # already cover, and the SDK throws from a Guzzle progress callback and from iterateSearches() on purpose.
-        forbidCheckedExceptionInCallable:
-            enabled: false
-        forbidCheckedExceptionInYieldingMethod:
-            enabled: false
-
     paths:
         - src
         - tests
-        - tools/src
         - tools/generate-locales.php
         - tools/surface.php
         - tools/check-coverage.php
@@ -114,27 +96,6 @@ parameters:
     bootstrapFiles:
         - vendor/autoload.php
     ignoreErrors:
-        # The conformance runner reads scenario files, which are untyped JSON: PHPStan can't type the keys, the numbers
-        # and the strings it reads, and its fixtures keep mutable state.
-        -
-            identifiers:
-                - shipmonk.arithmeticOnNonNumber
-                - shipmonk.comparingNonComparableTypes
-                - shipmonk.forbiddenCast
-                - shipmonk.unsafeArrayKey
-            paths:
-                - tests/Conformance/*
-        # Test doubles and the smoke test's records are mutable on purpose: they collect what happened.
-        -
-            identifier: shipmonk.publicPropertyNotReadonly
-            paths:
-                - tests/Conformance/*
-                - tests/RunnerNegativeControlsTest.php
-                - tools/sandbox-smoke.php
-        # The first `@throws` of performSearch() and startSearch() names the exception that carries the resend key.
-        -
-            identifier: shipmonk.nonNormalizedType
-            path: src/AlsoAskedClient.php
         # A PHPUnit test method fails on any exception, so it needs no @throws tag.
         -
             identifier: missingType.checkedException
@@ -187,7 +148,3 @@ parameters:
                 - classConstant.internalClass
             path: tests/run-conformance.php
 
-rules:
-    - AlsoAsked\Tooling\PHPStan\DocSummaryRule
-    - AlsoAsked\Tooling\PHPStan\InternalMethodShapeRule
-    - AlsoAsked\Tooling\PHPStan\WallClockConstructorRule

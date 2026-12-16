@@ -60,7 +60,7 @@ final readonly class SearchPost extends BaseCall
     }
 
     #[\Override]
-    public function payload(float $timeout, AttemptLog $log): Payload
+    public function payload(float $timeout, AttemptLog $log): array
     {
         $async = $log->sendsAsync() || $this->mustBeAsync($timeout);
         if ($async && $this->limits()->timeoutIsDefault) {
@@ -76,7 +76,7 @@ final readonly class SearchPost extends BaseCall
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION,
         );
 
-        return new Payload($json, $headers, $timeout);
+        return ['json' => $json, 'headers' => $headers, 'timeout' => $timeout];
     }
 
     /**

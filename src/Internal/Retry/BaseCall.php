@@ -107,9 +107,9 @@ abstract readonly class BaseCall implements Call
     }
 
     #[\Override]
-    public function payload(float $timeout, AttemptLog $log): Payload
+    public function payload(float $timeout, AttemptLog $log): array
     {
-        return new Payload(null, [], $timeout);
+        return ['json' => null, 'headers' => [], 'timeout' => $timeout];
     }
 
     #[\Override]

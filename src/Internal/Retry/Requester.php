@@ -62,17 +62,14 @@ final class Requester
             $timeout = $this->timeLimit($log);
             $sent = $this->attempt($log, $timeout);
             $log->recordSent($sent);
-            $outcome = $sent->response === null ? Outcome::Interrupted : $this->handleResponse(
-                $log,
-                $sent,
-                $sent->response,
-                $timeout,
-            );
-            if ($outcome instanceof Completed) {
-                return $outcome;
-            }
-            if ($outcome === Outcome::Interrupted) {
+            if ($sent->response === null) {
                 $this->retryConnection($log, $sent);
+
+                continue;
+            }
+            $done = $this->handleResponse($log, $sent, $sent->response, $timeout);
+            if ($done !== null) {
+                return $done;
             }
         }
     }
@@ -82,23 +79,25 @@ final class Requester
      *
      * @throws AlsoAskedException
      */
-    private function handleResponse(AttemptLog $log, Sent $sent, Response $response, float $timeout): Completed|Outcome
+    private function handleResponse(AttemptLog $log, Sent $sent, Response $response, float $timeout): ?Completed
     {
         $broken = $sent->error !== null;
         if ($broken && $response->status < 300) {
-            return Outcome::Interrupted;
+            $this->retryConnection($log, $sent);
+
+            return null;
         }
         if (!$broken && $this->confirmsDeletion($log, $response, $timeout)) {
             return $this->finish($log, $response);
         }
         $action = $this->classify($log, $response);
-        if (!$broken && $action->kind === ActionKind::Done) {
+        if (!$broken && $action->kind === Action::DONE) {
             return $this->finish($log, $response);
         }
-        if ($action->kind === ActionKind::Retry) {
+        if ($action->kind === Action::RETRY) {
             $this->retry($log, $action, $response);
 
-            return Outcome::Retry;
+            return null;
         }
 
         throw $this->responseError($log, $response);
@@ -320,7 +319,12 @@ final class Requester
     /**
      * The HTTP request of one attempt of a call.
      */
-    private function request(AttemptLog $log, Payload $payload): Request
+    /**
+     * The HTTP request of one attempt of a call.
+     *
+     * @param array{json: null|string, headers: array<string, string>, timeout: float} $payload
+     */
+    private function request(AttemptLog $log, array $payload): Request
     {
         $call = $log->call();
         $headers = [
@@ -335,9 +339,9 @@ final class Requester
         return new Request(
             $call->method(),
             $this->config->baseUrl.$call->target(),
-            [...$headers, ...$payload->headers],
-            $payload->json,
-            $payload->timeout,
+            [...$headers, ...$payload['headers']],
+            $payload['json'],
+            $payload['timeout'],
             $this->seams->bodyInactivityLimit,
             $this->attemptBounds($log)->remaining(),
         );
@@ -400,14 +404,14 @@ final class Requester
         $retryAfter = $response?->retryAfter($this->seams->clock->now());
         $seen = $response === null ? null : $this->errors->observe($response, $facts);
         if ($unknown !== null) {
-            $meta = $seen === null ? null : $seen->meta;
+            $meta = $seen;
 
             return $this->errors->outcomeUnknown($facts, $unknown, $meta, $retryAfter, $this->lastCause($log));
         }
         $call = $log->call();
         $searchId = $call->searchId();
         if ($searchId !== null) {
-            return $this->errors->waitTimeout($searchId, $log->waitFacts($facts, $seen?->meta, $retryAfter));
+            return $this->errors->waitTimeout($searchId, $log->waitFacts($facts, $seen, $retryAfter));
         }
         if ($response !== null && $response->status === 429) {
             return $this->responseError($log, $response);

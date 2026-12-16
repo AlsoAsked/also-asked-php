@@ -33,7 +33,6 @@
 /examples/ export-ignore
 /mise.lock export-ignore
 /mise.toml export-ignore
-/phpcs.xml.dist export-ignore
 /phpstan.neon.dist export-ignore
 /phpunit.xml.dist export-ignore
 /tests/ export-ignore
