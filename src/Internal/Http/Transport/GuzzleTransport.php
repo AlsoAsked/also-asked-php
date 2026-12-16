@@ -62,7 +62,7 @@ final class GuzzleTransport implements Transport
 
         return new Reply(
             $response->getStatusCode(),
-            Wire::pairs($response->getHeaders()),
+            self::headers($response),
             new PsrBody(
                 self::withBodyTimeout($response, $request->bodyInactivityLimit),
                 $request->bodyInactivityLimit,
@@ -83,12 +83,31 @@ final class GuzzleTransport implements Transport
         if ($captured !== null) {
             return new Reply(
                 $captured->getStatusCode(),
-                Wire::pairs($captured->getHeaders()),
+                self::headers($captured),
                 new BrokenBody($failure, $timedOut),
             );
         }
 
         throw new TransportFailure('No response arrived: '.$failure->getMessage(), $timedOut, $failure);
+    }
+
+    /**
+     * The response headers, restoring a Content-Encoding Guzzle removed for a coding it doesn't decode.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function headers(ResponseInterface $response): array
+    {
+        $pairs = Wire::pairs($response->getHeaders());
+        foreach ($pairs as &$pair) {
+            if (\strtolower($pair[0]) === 'x-encoded-content-encoding'
+                && !\in_array(\strtolower(\trim($pair[1])), ['gzip', 'deflate'], true)
+            ) {
+                $pair[0] = 'Content-Encoding';
+            }
+        }
+
+        return $pairs;
     }
 
     /**
@@ -110,7 +129,7 @@ final class GuzzleTransport implements Transport
      *     allow_redirects: false,
      *     http_errors: false,
      *     stream?: true,
-     *     decode_content: false,
+     *     decode_content: 'gzip',
      *     connect_timeout: float,
      *     read_timeout: float,
      *     on_headers: \Closure(ResponseInterface): void,
@@ -125,7 +144,7 @@ final class GuzzleTransport implements Transport
             'allow_redirects' => false,
             'http_errors' => false,
             ...$this->streamOption(),
-            'decode_content' => false,
+            'decode_content' => 'gzip',
             'connect_timeout' => $request->timeToHeaders,
             'read_timeout' => $request->timeToHeaders,
             'on_headers' => $transfer->headersArrived(...),

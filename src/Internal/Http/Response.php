@@ -31,7 +31,7 @@ final class Response
     /**
      * @param list<array{string, string}> $headers name and value pairs, in order
      * @param float $arrivedAt Unix seconds when the body was complete, 0 when unknown
-     * @param null|string $unsupportedEncoding the `Content-Encoding` the SDK can't decode, which leaves the body as
+     * @param null|string $unsupportedEncoding the `Content-Encoding` still on the response, which leaves the body as
      *                                         received
      */
     public function __construct(

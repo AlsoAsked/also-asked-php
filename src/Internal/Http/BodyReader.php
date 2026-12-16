@@ -8,10 +8,10 @@ use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Clock;
 
 /**
- * Reads a reply's body under the inactivity limit and the call's bounds, and decodes gzip.
+ * Reads a reply's body under the inactivity limit and the call's bounds.
  *
- * It decodes only when the response says `Content-Encoding: gzip` and the bytes start with 1f 8b, which also covers
- * clients that already decoded the body. Any other content encoding is left as received and reported.
+ * The HTTP stack negotiates and decodes response compression; a body that still carries a Content-Encoding is
+ * reported for the response to reject.
  *
  * @internal
  */
@@ -33,33 +33,36 @@ final class BodyReader
         $encoding = $this->encoding($reply);
 
         try {
-            $body = $this->collect($reply, $encoding, $bounds);
+            $body = $this->collect($reply, $bounds);
+            $this->checkDecoded($reply, $body);
         } catch (BodyFailure $failure) {
+            if ($reply->status >= 200 && $reply->status < 300 && $encoding !== null) {
+                return new Response($reply->status, $reply->headers, '', $this->clock->now(), $encoding);
+            }
+
             throw new BodyReadFailure($empty, $failure->timedOut, $failure);
         } finally {
             $this->close($reply);
         }
-        $unsupported = $encoding !== null && $encoding !== 'gzip' && $encoding !== 'identity' ? $encoding : null;
+        $unsupported = $body === '' ? null : $this->encoding($reply);
 
         return new Response($reply->status, $reply->headers, $body, $this->clock->now(), $unsupported);
     }
 
     /**
-     * The decoded body, read to its end.
+     * The body bytes, read to the end.
      *
      * @throws BodyFailure
      */
-    private function collect(Reply $reply, ?string $encoding, CallBounds $bounds): string
+    private function collect(Reply $reply, CallBounds $bounds): string
     {
-        $gzip = new GzipBody($encoding === 'gzip');
         $received = 0;
         $parts = [];
         foreach ($this->chunks($reply, $bounds) as $chunk) {
             $received += \strlen($chunk);
-            $parts[] = $gzip->feed($chunk);
+            $parts[] = $chunk;
         }
-        $parts[] = $gzip->finish();
-        $this->checkLength($reply, $encoding, $received);
+        $this->checkLength($reply, $received);
 
         return \implode('', $parts);
     }
@@ -93,13 +96,32 @@ final class BodyReader
     }
 
     /**
+     * Fail when a compressed 2xx body the stack decoded is not complete JSON: Guzzle and Symfony stop reading a
+     * truncated gzip stream without reporting it, leaving a partial body.
+     *
+     * @throws BodyFailure
+     */
+    private function checkDecoded(Reply $reply, string $body): void
+    {
+        if ($body === '' || $reply->status < 200 || $reply->status >= 300 || $reply->header('x-encoded-content-encoding') === null) {
+            return;
+        }
+
+        try {
+            \json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $failure) {
+            throw new BodyFailure('The compressed response body did not decode completely', false, $failure);
+        }
+    }
+
+    /**
      * Fail when a body with a known length ended short of it.
      *
      * @throws BodyFailure
      */
-    private function checkLength(Reply $reply, ?string $encoding, int $received): void
+    private function checkLength(Reply $reply, int $received): void
     {
-        if (($encoding !== null && $encoding !== 'identity') || $reply->header('Transfer-Encoding') !== null) {
+        if ($reply->header('Content-Encoding') !== null || $reply->header('Transfer-Encoding') !== null) {
             return;
         }
         $length = $reply->header('Content-Length');
@@ -109,7 +131,7 @@ final class BodyReader
     }
 
     /**
-     * The reply's `Content-Encoding` in lower case, or null when there is none.
+     * The reply's `Content-Encoding`, trimmed, or null when it is absent or empty.
      */
     private function encoding(Reply $reply): ?string
     {
@@ -117,7 +139,7 @@ final class BodyReader
         if ($value === null) {
             return null;
         }
-        $value = \strtolower(\trim($value));
+        $value = \trim($value);
 
         return $value === '' ? null : $value;
     }

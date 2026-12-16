@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests\Conformance;
 
-use AlsoAsked\Api\Internal\Decode\JsonText;
-
 /**
  * Loads scenarios and vectors from the conformance submodule and fills in what the scenarios leave to the runner.
  */
@@ -74,10 +72,7 @@ final class Support
         if ($text === false) {
             throw new \RuntimeException("Can't read {$path}; run git submodule update --init");
         }
-        $numbers = [];
-        $encoded = self::encodeNumbers($text, $numbers);
-        $data = self::convert(\json_decode($encoded, false, 512, JSON_THROW_ON_ERROR), false);
-        $data = self::restoreNumbers($data, $numbers);
+        $data = self::convert(\json_decode($text, false, 512, JSON_THROW_ON_ERROR), false);
         \assert(\is_array($data));
 
         return $data;
@@ -388,108 +383,10 @@ final class Support
     }
 
     /**
-     * Replace precision-losing number tokens with placeholder strings before decoding.
-     *
-     * @param array<string, string> $numbers
-     */
-    private static function encodeNumbers(string $text, array &$numbers): string
-    {
-        $prefix = "\x00".\bin2hex(\random_bytes(8)).':';
-
-        return JsonText::rewrite($text, static function (string $token) use (&$numbers, $prefix): string {
-            if (!self::preserveNumber($token)) {
-                return $token;
-            }
-            $placeholder = $prefix.\count($numbers);
-            $numbers[$placeholder] = $token;
-
-            return \json_encode($placeholder, JSON_THROW_ON_ERROR);
-        });
-    }
-
-    /**
-     * Whether a number token would lose precision when decoded to a PHP int or float.
-     */
-    private static function preserveNumber(string $token): bool
-    {
-        if (!\str_contains($token, '.') && !\str_contains($token, 'e') && !\str_contains($token, 'E')) {
-            $negative = $token[0] === '-';
-            $digits = $negative ? \substr($token, 1) : $token;
-            $max = $negative ? '9223372036854775808' : '9223372036854775807';
-
-            return \strlen($digits) > 19
-                || (\strlen($digits) === 19 && \strcmp($digits, $max) > 0);
-        }
-        $number = (float) $token;
-        if (!\is_finite($number)) {
-            return true;
-        }
-        $mantissa = \explode('e', \strtolower($token))[0];
-        $digits = \str_replace('.', '', \ltrim($mantissa, '-'));
-        $digits = \rtrim(\ltrim($digits, '0'), '0');
-
-        return \strlen($digits) > 15;
-    }
-
-    /**
-     * Put BigNumber markers back where the decoded placeholder strings are.
-     *
-     * @param array<string, string> $numbers
-     */
-    private static function restoreNumbers(mixed $value, array $numbers): mixed
-    {
-        if (\is_array($value)) {
-            $out = [];
-            foreach ($value as $key => $item) {
-                $out[$key] = self::restoreNumbers($item, $numbers);
-            }
-
-            return $out;
-        }
-        if (\is_string($value) && \array_key_exists($value, $numbers)) {
-            return new BigNumber($numbers[$value]);
-        }
-
-        return $value;
-    }
-
-    /**
-     * Encode a reply body's JSON, writing a BigNumber as its exact source token.
+     * Encode a reply body's JSON.
      */
     private static function encodeJson(mixed $value): string
     {
-        $tokens = [];
-        $prepared = self::replaceBigNumbers($value, $tokens);
-        $json = \json_encode($prepared, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
-        foreach ($tokens as $placeholder => $text) {
-            $json = \str_replace(\json_encode($placeholder, JSON_THROW_ON_ERROR), $text, $json);
-        }
-
-        return $json;
-    }
-
-    /**
-     * Replace BigNumber markers with unique placeholders and record the source token each stands for.
-     *
-     * @param array<string, string> $tokens
-     */
-    private static function replaceBigNumbers(mixed $value, array &$tokens): mixed
-    {
-        if ($value instanceof BigNumber) {
-            $placeholder = '__ALSOASKED_BIGINT_'.\count($tokens).'__';
-            $tokens[$placeholder] = $value->text;
-
-            return $placeholder;
-        }
-        if (\is_array($value)) {
-            $out = [];
-            foreach ($value as $key => $item) {
-                $out[$key] = self::replaceBigNumbers($item, $tokens);
-            }
-
-            return $out;
-        }
-
-        return $value;
+        return \json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
     }
 }

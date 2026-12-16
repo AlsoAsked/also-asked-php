@@ -39,7 +39,6 @@
     "symfony/http-client": "^7.4 || ^8.0"
   },
   "suggest": {
-    "ext-zlib": "Lets the SDK ask for gzip-compressed responses",
     "nyholm/psr7": "PSR-7 and PSR-17 factories for symfony/http-client",
     "symfony/http-client": "An HTTP client the SDK can build or take (with nyholm/psr7)"
   },

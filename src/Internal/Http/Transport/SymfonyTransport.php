@@ -43,7 +43,7 @@ final class SymfonyTransport implements Transport
         try {
             $response = $this->client->request($request->method, $request->url, $options);
             $status = $response->getStatusCode();
-            $pairs = Wire::pairs($response->getHeaders(false));
+            $pairs = self::decodedHeaders(Wire::pairs($response->getHeaders(false)));
         } catch (\Exception|TransportExceptionInterface $failure) {
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
@@ -57,5 +57,40 @@ final class SymfonyTransport implements Transport
             $pairs,
             new SymfonyBody($this->client, $response, $request->bodyInactivityLimit, $this->clock),
         );
+    }
+
+    /**
+     * The response headers without the gzip Content-Encoding and its encoded Content-Length, since Symfony's response
+     * stream inflates the body but keeps those headers.
+     *
+     * @param list<array{string, string}> $pairs
+     *
+     * @return list<array{string, string}>
+     */
+    private static function decodedHeaders(array $pairs): array
+    {
+        $gzip = false;
+        foreach ($pairs as $pair) {
+            if (\strtolower($pair[0]) === 'content-encoding' && \strtolower(\trim($pair[1])) === 'gzip') {
+                $gzip = true;
+
+                break;
+            }
+        }
+        if (!$gzip) {
+            return $pairs;
+        }
+
+        $out = [];
+        foreach ($pairs as $pair) {
+            $name = \strtolower($pair[0]);
+            if ($name === 'content-encoding') {
+                $out[] = ['x-encoded-content-encoding', $pair[1]];
+            } elseif ($name !== 'content-length') {
+                $out[] = $pair;
+            }
+        }
+
+        return $out;
     }
 }

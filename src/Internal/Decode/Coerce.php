@@ -24,10 +24,6 @@ final class Coerce
     private const INT32_MIN = -2_147_483_648;
     private const INT32_MAX = 2_147_483_647;
 
-    /** The largest magnitude an int64 can hold as a float: 2^63 exactly, which is exclusive for the upper bound. */
-    private const INT64_LOWER = -9.223372036854775808E+18;
-    private const INT64_UPPER = 9.223372036854775808E+18;
-
     private function __construct() {}
 
     /**
@@ -72,10 +68,9 @@ final class Coerce
     }
 
     /**
-     * An integral JSON number as an int within the given range.
+     * A JSON integer within the given range, and 0 for anything else.
      *
-     * A float with a whole value (`110.0`, `1.1e2`) is that int; a fraction, an out-of-range number or a value that
-     * isn't a number is 0 as "Decoding" states.
+     * A fraction, a float, an out-of-range integer or a value that isn't an integer is 0 as "Decoding" states.
      */
     public static function int(mixed $value, int $min = PHP_INT_MIN, int $max = PHP_INT_MAX): int
     {
@@ -116,21 +111,11 @@ final class Coerce
     }
 
     /**
-     * An integral JSON number as an int within the range, as int() reads it, and anything else as null.
+     * A JSON integer within the range, and anything else as null.
      */
     public static function nullableInt(mixed $value, int $min = PHP_INT_MIN, int $max = PHP_INT_MAX): ?int
     {
-        if (\is_int($value)) {
-            return self::inRange($value, $min, $max);
-        }
-        if ($value instanceof JsonNumber) {
-            return $value->asInt($min, $max);
-        }
-        if (!\is_float($value) || !self::isIntegralFloat($value)) {
-            return null;
-        }
-
-        return self::inRange((int) $value, $min, $max);
+        return \is_int($value) ? self::inRange($value, $min, $max) : null;
     }
 
     /**
@@ -142,34 +127,27 @@ final class Coerce
     }
 
     /**
-     * An RFC 3339 date-time with `Z` or a numeric offset as a UTC date, or null for anything else.
+     * An RFC 3339 date-time with an offset, parsed by PHP's standard parser and returned in UTC.
      *
-     * `T` and `Z` may be lower case, and a fraction of any length is truncated to microseconds. A zone-less value, a
-     * date alone, another format, a date or time that doesn't exist and a value that isn't a string are null
+     * A value without an offset, a date alone, a value the parser rejects or a value that isn't a string is null
      * (CONTRACT.md, "Responses").
      */
     public static function date(mixed $value): ?\DateTimeImmutable
     {
-        $pattern = '/^([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?'
-            .'(?:[Zz]|([+-])([0-9]{2}):([0-9]{2}))$/D';
-        if (!\is_string($value) || \preg_match($pattern, $value, $part, PREG_UNMATCHED_AS_NULL) !== 1) {
+        if (!\is_string($value)) {
             return null;
         }
-        [, $year, $month, $day, $hour, $minute, $second, $fraction, $sign, $offsetHours, $offsetMinutes] = $part;
-        $fields = [$year, $month, $day, $hour, $minute, $second, $offsetHours ?? '0', $offsetMinutes ?? '0'];
-        if (!self::exists(\array_map(\intval(...), $fields))) {
-            return null;
-        }
-        $offset = $sign === null || $offsetHours === null || $offsetMinutes === null
-            ? '+00:00'
-            : "{$sign}{$offsetHours}:{$offsetMinutes}";
-        $micros = \substr(\str_pad($fraction ?? '', 6, '0'), 0, 6);
-        // Every field was checked above, so the text always parses.
-        $date = new \DateTimeImmutable("{$year}-{$month}-{$day}T{$hour}:{$minute}:{$second}.{$micros}{$offset}");
-        $utc = $date->setTimezone(new \DateTimeZone('UTC'));
-        $utcYear = (int) $utc->format('Y');
+        foreach (['Y-m-d\TH:i:sP', 'Y-m-d\TH:i:s.uP'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat($format, $value);
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+                continue;
+            }
 
-        return $utcYear >= 1 && $utcYear <= 9999 ? $utc : null;
+            return $date->setTimezone(new \DateTimeZone('UTC'));
+        }
+
+        return null;
     }
 
     /**
@@ -232,25 +210,8 @@ final class Coerce
         if (\is_int($value)) {
             return (float) $value;
         }
-        if (\is_float($value)) {
-            return \is_finite($value) ? $value : null;
-        }
-        if ($value instanceof JsonNumber) {
-            return $value->asFloat();
-        }
 
-        return null;
-    }
-
-    /**
-     * Whether a value is a finite float with a whole value inside the int64 range.
-     */
-    private static function isIntegralFloat(float $value): bool
-    {
-        return \is_finite($value)
-            && \floor($value) === $value
-            && $value >= self::INT64_LOWER
-            && $value < self::INT64_UPPER;
+        return \is_float($value) && \is_finite($value) ? $value : null;
     }
 
     /**
@@ -259,24 +220,5 @@ final class Coerce
     private static function inRange(int $value, int $min, int $max): ?int
     {
         return $value >= $min && $value <= $max ? $value : null;
-    }
-
-    /**
-     * Whether the date, the time of day and the offset of a matched RFC 3339 date-time exist.
-     *
-     * The fields are the year, month, day, hour, minute and second, then the offset's hours and minutes.
-     *
-     * @param array{int, int, int, int, int, int, int, int} $fields
-     */
-    private static function exists(array $fields): bool
-    {
-        [$year, $month, $day, $hour, $minute, $second, $offsetHours, $offsetMinutes] = $fields;
-
-        return \checkdate($month, $day, $year)
-            && $hour <= 23
-            && $minute <= 59
-            && $second <= 59
-            && $offsetHours <= 23
-            && $offsetMinutes <= 59;
     }
 }

@@ -11,8 +11,6 @@ use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Error\ErrorContext;
-use AlsoAsked\Api\Internal\Http\BodyFailure;
-use AlsoAsked\Api\Internal\Http\GzipBody;
 use AlsoAsked\Api\Internal\Http\Request as HttpRequest;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransfer;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
@@ -36,7 +34,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 
 /**
- * The checked arguments and options, the gzip decoder and the Guzzle transfer state, each on its own.
+ * The checked arguments and options and the Guzzle transfer state, each on its own.
  *
  * @internal
  */
@@ -45,7 +43,6 @@ use Psr\Http\Message\RequestInterface;
 #[CoversClass(Config::class)]
 #[CoversClass(Deadlines::class)]
 #[CoversClass(GuzzleTransfer::class)]
-#[CoversClass(GzipBody::class)]
 #[CoversClass(SearchRequest::class)]
 final class InputUnitTest extends TestCase
 {
@@ -235,82 +232,6 @@ final class InputUnitTest extends TestCase
         }
     }
 
-    public function testGzipIsDecodedOnlyWhenTheBodyIsGzip(): void
-    {
-        $gzip = \gzencode('{"a":1}');
-        self::assertIsString($gzip);
-        $decoder = new GzipBody(true);
-
-        $out = $decoder->feed(\substr($gzip, 0, 1)).$decoder->feed(\substr($gzip, 1, 9)).$decoder->feed(\substr($gzip, 10)).$decoder->finish();
-
-        self::assertSame('{"a":1}', $out);
-        $plain = new GzipBody(true);
-        self::assertSame('', $plain->feed('{'));
-        self::assertSame('{}', $plain->feed('}'));
-        self::assertSame('', $plain->finish());
-        $short = new GzipBody(true);
-        self::assertSame('', $short->feed('x'));
-        self::assertSame('x', $short->finish());
-        $identity = new GzipBody(false);
-        self::assertSame("\x1f\x8bnot", $identity->feed("\x1f\x8bnot"));
-    }
-
-    public function testBrokenGzipIsAFailure(): void
-    {
-        $corrupt = new GzipBody(true);
-
-        try {
-            $corrupt->feed("\x1f\x8bnot a gzip stream");
-            self::fail('A corrupt body should fail');
-        } catch (BodyFailure $failure) {
-            self::assertSame('The gzip body is corrupt', $failure->getMessage());
-        }
-
-        $gzip = \gzencode(\str_repeat('x', 100));
-        self::assertIsString($gzip);
-        $cut = new GzipBody(true);
-        $cut->feed(\substr($gzip, 0, 20));
-
-        try {
-            $cut->finish();
-            self::fail('A cut stream should fail');
-        } catch (BodyFailure $failure) {
-            self::assertStringContainsString('before its end-of-stream marker', $failure->getMessage());
-        }
-    }
-
-    public function testConcatenatedGzipMembersDecodeAndTrailingBytesAreIgnored(): void
-    {
-        $first = \gzencode('{"a":1}');
-        $second = \gzencode('{"b":2}');
-        self::assertIsString($first);
-        self::assertIsString($second);
-
-        $decoder = new GzipBody(true);
-        $out = '';
-        foreach (\str_split($first.$second, 5) as $chunk) {
-            $out .= $decoder->feed($chunk);
-        }
-        self::assertSame('{"a":1}{"b":2}', $out.$decoder->finish());
-
-        $trailing = new GzipBody(true);
-        $out = '';
-        foreach (\str_split($first."\x00\x00\x00", 7) as $chunk) {
-            $out .= $trailing->feed($chunk);
-        }
-        self::assertSame('{"a":1}', $out.$trailing->finish());
-
-        $cut = new GzipBody(true);
-        $cut->feed($first.\substr($second, 0, -6));
-
-        try {
-            $cut->finish();
-            self::fail('A cut second gzip member should fail');
-        } catch (BodyFailure $failure) {
-            self::assertStringContainsString('before its end-of-stream marker', $failure->getMessage());
-        }
-    }
-
     public function testAGuzzleTransferStopsWhenNoHeadersOrBytesComeInTime(): void
     {
         $clock = new VirtualClock(1.0);
@@ -365,7 +286,7 @@ final class InputUnitTest extends TestCase
         self::assertArrayNotHasKey('stream', $unknown);
         self::assertFalse($unknown['allow_redirects'] ?? null);
         self::assertFalse($unknown['http_errors'] ?? null);
-        self::assertFalse($unknown['decode_content'] ?? null);
+        self::assertSame('gzip', $unknown['decode_content'] ?? null);
         self::assertSame(5.0, $unknown['connect_timeout'] ?? null);
         self::assertSame(5.0, $unknown['read_timeout'] ?? null);
         self::assertIsCallable($unknown['on_headers'] ?? null);
@@ -379,7 +300,7 @@ final class InputUnitTest extends TestCase
         self::assertTrue($stream['stream']);
         self::assertFalse($stream['allow_redirects'] ?? null);
         self::assertFalse($stream['http_errors'] ?? null);
-        self::assertFalse($stream['decode_content'] ?? null);
+        self::assertSame('gzip', $stream['decode_content'] ?? null);
         self::assertSame(5.0, $stream['connect_timeout'] ?? null);
         self::assertSame(5.0, $stream['read_timeout'] ?? null);
         self::assertIsCallable($stream['on_headers'] ?? null);

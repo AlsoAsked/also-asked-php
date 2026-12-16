@@ -59,7 +59,7 @@ parameters:
             allowIn:
                 - tests/*
                 - tools/*
-    # A format of createFromFormat() that lacks `!` or `|` takes the fields it doesn't name from the clock, so only the two
+    # A format of createFromFormat() that lacks `!` or `|` takes the fields it doesn't name from the clock, so only the
     # files whose formats name every field may call it.
     disallowedStaticCalls:
         -
@@ -70,6 +70,7 @@ parameters:
             allowIn:
                 - src/Internal/Time/Moment.php
                 - src/Internal/Http/Response.php
+                - src/Internal/Decode/Coerce.php
                 - tests/*
                 - tools/*
     disallowedSuperglobals:

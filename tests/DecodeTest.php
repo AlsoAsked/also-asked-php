@@ -9,7 +9,6 @@ use AlsoAsked\Api\Internal\Decode\Coerce;
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
 use AlsoAsked\Api\Internal\Decode\FieldErrorHydrator;
 use AlsoAsked\Api\Internal\Decode\Json;
-use AlsoAsked\Api\Internal\Decode\JsonNumber;
 use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Decode\SearchPageHydrator;
 use AlsoAsked\Api\Internal\Decode\WebhookEventHydrator;
@@ -49,7 +48,7 @@ final class DecodeTest extends TestCase
         self::assertSame(['a' => 1], Json::parse('{"a":1}'));
     }
 
-    public function testJsonKeepsExactNumberTokensApartFromSmallIntegersAndStrings(): void
+    public function testJsonUsesTheStandardDecoderForNumbers(): void
     {
         $parsed = Json::parse('{"small":52,"decimal":52.0,"precise":52.0000000000000001,"low":-9223372036854775809.0,"edge":2147483647.0000000001,"big":9223372036854775808,"text":"9223372036854775808"}');
         self::assertIsArray($parsed);
@@ -57,16 +56,13 @@ final class DecodeTest extends TestCase
             self::assertArrayHasKey($key, $parsed);
         }
         self::assertSame(52, $parsed['small']);
-        self::assertInstanceOf(JsonNumber::class, $parsed['decimal']);
-        self::assertSame('52.0', $parsed['decimal']->text);
-        self::assertSame(52, $parsed['decimal']->asInt(PHP_INT_MIN, PHP_INT_MAX));
-        self::assertInstanceOf(JsonNumber::class, $parsed['precise']);
+        self::assertIsFloat($parsed['decimal']);
+        self::assertSame(52.0, $parsed['decimal']);
+        self::assertSame(0, Coerce::int($parsed['decimal']));
         self::assertSame(0, Coerce::int($parsed['precise']));
-        self::assertInstanceOf(JsonNumber::class, $parsed['low']);
         self::assertSame(0, Coerce::int($parsed['low']));
-        self::assertInstanceOf(JsonNumber::class, $parsed['edge']);
         self::assertSame(0, Coerce::int($parsed['edge']));
-        self::assertInstanceOf(JsonNumber::class, $parsed['big']);
+        self::assertIsFloat($parsed['big']);
         self::assertSame(0, Coerce::int($parsed['big']));
         self::assertSame('9223372036854775808', $parsed['text']);
     }
@@ -78,8 +74,7 @@ final class DecodeTest extends TestCase
         $parsed = Json::parse('{"message":'.$encoded.',"depth":52.5}');
         self::assertIsArray($parsed);
         self::assertSame($raw, $parsed['message'] ?? null);
-        self::assertInstanceOf(JsonNumber::class, $parsed['depth'] ?? null);
-        self::assertSame('52.5', $parsed['depth']->text);
+        self::assertSame(52.5, $parsed['depth'] ?? null);
 
         $process = \proc_open(
             [PHP_BINARY, '-d', 'pcre.jit=0', '-d', 'pcre.backtrack_limit=1', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/json-escaped-string.php'],
@@ -95,25 +90,22 @@ final class DecodeTest extends TestCase
         self::assertSame("ok\n", $output);
     }
 
-    public function testExactIntegerBoundariesAreAcceptedAndNeighboursAreNot(): void
+    public function testIntegerBoundariesAreAcceptedAndNeighboursAreNot(): void
     {
-        $parsed = Json::parse('{"a":2147483647,"b":-2147483648,"c":9223372036854775807,"d":-9223372036854775808,"e":2147483647.0,"f":-2147483648.0,"g":9223372036854775807.0,"h":-9223372036854775808.0}');
+        $parsed = Json::parse('{"a":2147483647,"b":-2147483648,"c":9223372036854775807,"d":-9223372036854775808,"e":9223372036854775808,"f":-9223372036854775809}');
         self::assertIsArray($parsed);
-        foreach (['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as $key) {
+        foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $key) {
             self::assertArrayHasKey($key, $parsed);
         }
         self::assertSame(2_147_483_647, Coerce::nullableInt($parsed['a'], -2_147_483_648, 2_147_483_647));
         self::assertSame(-2_147_483_648, Coerce::nullableInt($parsed['b'], -2_147_483_648, 2_147_483_647));
         self::assertSame(PHP_INT_MAX, Coerce::nullableInt($parsed['c']));
         self::assertSame(PHP_INT_MIN, Coerce::nullableInt($parsed['d']));
-        self::assertSame(2_147_483_647, Coerce::nullableInt($parsed['e'], -2_147_483_648, 2_147_483_647));
-        self::assertSame(-2_147_483_648, Coerce::nullableInt($parsed['f'], -2_147_483_648, 2_147_483_647));
-        self::assertSame(PHP_INT_MAX, Coerce::nullableInt($parsed['g']));
-        self::assertSame(PHP_INT_MIN, Coerce::nullableInt($parsed['h']));
-        self::assertNull(Coerce::nullableInt(new JsonNumber('2147483648'), -2_147_483_648, 2_147_483_647));
-        self::assertNull(Coerce::nullableInt(new JsonNumber('-2147483649'), -2_147_483_648, 2_147_483_647));
-        self::assertNull(Coerce::nullableInt(new JsonNumber('9223372036854775808')));
-        self::assertNull(Coerce::nullableInt(new JsonNumber('-9223372036854775809')));
+        self::assertNull(Coerce::nullableInt($parsed['e']));
+        self::assertNull(Coerce::nullableInt($parsed['f']));
+        self::assertNull(Coerce::nullableInt(2_147_483_648, -2_147_483_648, 2_147_483_647));
+        self::assertNull(Coerce::nullableInt(52.0));
+        self::assertNull(Coerce::nullableInt('52'));
     }
 
     public function testAResponseRefusesToParseAnEncodingTheSdkCantDecode(): void
@@ -140,10 +132,10 @@ final class DecodeTest extends TestCase
         }
     }
 
-    public function testOnlyIntegralNumbersWithinTheRangeBecomeInts(): void
+    public function testOnlyStandardDecodedIntegersWithinTheRangeBecomeInts(): void
     {
-        self::assertSame(110, Coerce::int(1.1e2));
-        self::assertSame(3, Coerce::int(3.0));
+        self::assertSame(0, Coerce::int(1.1e2));
+        self::assertSame(0, Coerce::int(3.0));
         self::assertSame(0, Coerce::int(3.9));
         self::assertSame(0, Coerce::int(1e30));
         self::assertSame(0, Coerce::int(-1e30));
@@ -155,9 +147,9 @@ final class DecodeTest extends TestCase
         self::assertNull(Coerce::nullableInt('7'));
         self::assertNull(Coerce::nullableInt(52.5));
         self::assertNull(Coerce::nullableInt(2147483648, -2_147_483_648, 2_147_483_647));
-        self::assertSame(52, Coerce::nullableInt32(52.0));
+        self::assertNull(Coerce::nullableInt32(52.0));
         self::assertNull(Coerce::nullableInt32(2147483648));
-        self::assertSame([1, 0, 4], Coerce::ints([1, 'x', 4.0]));
+        self::assertSame([1, 0, 0], Coerce::ints([1, 'x', 4.0]));
         self::assertSame([1, 0, 0, 2], Coerce::ints32([1, 'x', 4.2, 2]));
         self::assertSame([1, 0], Coerce::ints32([1, 2147483648]));
     }
@@ -169,23 +161,29 @@ final class DecodeTest extends TestCase
         self::assertSame([], Coerce::texts(['a' => 'object value']));
         self::assertNull(Coerce::date('2026-13-45 99:99'));
         self::assertNull(Coerce::date(12));
-        self::assertNull(Coerce::date('0001-01-01T00:00:00+01:00'));
-        self::assertNull(Coerce::date('9999-12-31T23:59:59-01:00'));
-        self::assertSame('0001-01-01T00:00:00Z', Coerce::date('0001-01-01T01:00:00+01:00')?->format('Y-m-d\TH:i:s\Z'));
-        self::assertSame('9999-12-31T23:59:59Z', Coerce::date('9999-12-31T22:59:59-01:00')?->format('Y-m-d\TH:i:s\Z'));
-        self::assertSame('2026-12-01T10:30:00+00:00', Coerce::date('2026-12-01T10:30:00+00:00')?->format('c'));
+        self::assertNull(Coerce::date('2026-12-01T12:00:00'));
+        self::assertNull(Coerce::date('2026-12-01'));
+        self::assertNull(Coerce::date('2026-02-30T00:00:00Z'));
+        self::assertSame('2026-12-01T12:00:00+00:00', Coerce::date('2026-12-01T12:00:00Z')?->format('c'));
+        self::assertSame('2026-12-01T12:00:00+00:00', Coerce::date('2026-12-01T17:30:00+05:30')?->format('c'));
+        self::assertSame('2026-12-01T12:00:00+00:00', Coerce::date('2026-12-01T07:00:00-05:00')?->format('c'));
+        self::assertSame('2026-12-01T12:00:00.125000+00:00', Coerce::date('2026-12-01T12:00:00.125Z')?->format('Y-m-d\TH:i:s.uP'));
         self::assertSame('1970-01-01T00:00:00+00:00', Coerce::dateOrEpoch(null)->format('c'));
         self::assertNull(Coerce::coordinates(['latitude' => 1, 'longitude' => 'x']));
         self::assertNull(Coerce::coordinates(['latitude' => NAN, 'longitude' => 1]));
         self::assertNull(Coerce::coordinates(['latitude' => 1, 'longitude' => INF]));
         self::assertSame(1.5, Coerce::coordinates(['latitude' => 1.5, 'longitude' => 2])?->latitude);
         self::assertSame(2.0, Coerce::coordinates(['latitude' => 1, 'longitude' => 2])?->longitude);
+        $zero = Coerce::coordinates(['latitude' => 52, 'longitude' => 0]);
+        self::assertNotNull($zero);
+        self::assertSame(52.0, $zero->latitude);
+        self::assertSame(0.0, $zero->longitude);
     }
 
     public function testAnAccountNeedsAnId(): void
     {
         $meta = new ResponseMeta(null, null, null, null);
-        $account = AccountHydrator::hydrate(['id' => 'a-1', 'name' => 'Ada', 'credits' => 3.0, 'plan_type' => 'free'], $meta);
+        $account = AccountHydrator::hydrate(['id' => 'a-1', 'name' => 'Ada', 'credits' => 3, 'plan_type' => 'free'], $meta);
 
         self::assertSame('a-1', $account->id);
         self::assertSame(3, $account->credits);

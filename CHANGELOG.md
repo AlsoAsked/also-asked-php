@@ -15,6 +15,9 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Changed
 
+- JSON numbers and timestamps now use PHP's standard JSON decoder and date parser, so large or unusual values decode
+  as missing and large JSON responses parse much faster.
+- Guzzle or Symfony now negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
 - The conformance runner records raw SDK observations and lets the contract's central observation checker judge them.
 - Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working
   client. The package no longer conflicts with older Guzzle or Symfony HttpClient versions.
@@ -36,10 +39,8 @@ All notable changes to this package are documented in this file. The format is b
 ### Fixed
 
 - A poll that keeps getting `429` now backs off up to 8 seconds instead of retrying about every second.
-- A response field of the wrong type decodes as missing instead of failing the whole response, and JSON numbers are
-  checked exactly rather than after float rounding.
+- A response field of the wrong type decodes as missing instead of failing the whole response.
 - Every `429` is a `RateLimitException`, and a status of 600 or above is no longer retried as a server error.
-- Gzip responses made of several members decode as one body.
 - A poll that fails after a retried `POST` raises its own error with the search ID, not
   `SearchOutcomeUnknownException`.
 - `deleteSearch()` retries its confirming `GET`, so a brief server error no longer turns a deletion into

@@ -934,9 +934,9 @@ final class RetryPathsTest extends TestCase
         }
     }
 
-    public function testAnIntegerFieldAcceptsIntegralJsonNumbersWithinItsRange(): void
+    public function testIntegerFieldsUseStandardDecodedIntegersWithinTheirRange(): void
     {
-        $body = '{"results":[],"total":110.0,"page":1.1e2}';
+        $body = '{"results":[],"total":110,"page":110}';
         $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
         self::assertSame(110, $page->total);
         self::assertSame(110, $page->page);
@@ -946,10 +946,15 @@ final class RetryPathsTest extends TestCase
         self::assertSame(PHP_INT_MAX, $page->total);
         self::assertSame(PHP_INT_MIN, $page->page);
 
-        $body = '{"results":[],"total":9223372036854775807.0,"page":-9223372036854775808.0}';
+        $body = '{"results":[],"total":110.0,"page":1.1e2}';
         $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
-        self::assertSame(PHP_INT_MAX, $page->total);
-        self::assertSame(PHP_INT_MIN, $page->page);
+        self::assertSame(0, $page->total);
+        self::assertSame(0, $page->page);
+
+        $body = '{"results":[],"total":9223372036854775808,"page":-9223372036854775809}';
+        $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
+        self::assertSame(0, $page->total);
+        self::assertSame(0, $page->page);
     }
 
     public function testWrongTypedFractionalOutOfRangeAndNullScalarsDecodeLikeMissingFields(): void
@@ -973,7 +978,7 @@ final class RetryPathsTest extends TestCase
         $search = $this->client(static fn (): Reply => self::reply(
             200,
             [['Content-Type', 'application/json']],
-            '{"id":"s-1","status":"success","depth":52.0,"cached":"yes","deleted":null,"queries":null}',
+            '{"id":"s-1","status":"success","depth":52,"cached":"yes","deleted":null,"queries":null}',
         ))->getSearch('s1');
         self::assertSame(52, $search->depth);
         self::assertNull($search->cached);
@@ -987,7 +992,7 @@ final class RetryPathsTest extends TestCase
         ))->getSearch('s1');
         self::assertNull($search->depth);
         $result = $search->queries[0]?->results[0] ?? self::fail('No result');
-        self::assertSame([1, 2, 0, 0, 0], $result->position);
+        self::assertSame([1, 0, 0, 0, 0], $result->position);
 
         $account = $this->client(static fn (): Reply => self::reply(
             200,
