@@ -1,5 +1,7 @@
 [settings]
 minimum_release_age = "7d"
+# Every CI job installs only the tools it uses before `mise run`; tasks must not pull the full toolchain.
+task.run_auto_install = false
 # BEGIN shared
 [tools]
 actionlint = "1.7.12"

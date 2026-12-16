@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 15
     # END template: runner
     env:
+      MISE_TOOLS: actionlint rumdl shellcheck typos vale zizmor
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
     steps:
       # BEGIN template: checkout
@@ -56,11 +57,9 @@ jobs:
       # END template: install-mise
       # BEGIN template: install-tools
       - name: Install tools
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKED_VERIFY_PROVENANCE: "true"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise install --locked
+        uses: ./.github/actions/install-tools  # zizmor: ignore[self-repository] actionlint rejects the $/ form
+        with:
+          tools: ${{ env.MISE_TOOLS }}
       # END template: install-tools
       - name: Lint
         run: mise run lint:shared
@@ -100,11 +99,9 @@ jobs:
       # END template: install-mise
       # BEGIN template: install-tools
       - name: Install tools
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MISE_LOCKED_VERIFY_PROVENANCE: "true"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-        run: mise install --locked
+        uses: ./.github/actions/install-tools  # zizmor: ignore[self-repository] actionlint rejects the $/ form
+        with:
+          tools: ${{ env.MISE_TOOLS }}
       # END template: install-tools
       # The PHP CI image: php:8.5-cli-trixie by digest from public.ecr.aws/docker/library (ci/run.sh). No secret or
       # token reaches the container, because the image's apt-get layer isn't covered by the digest pin.

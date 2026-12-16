@@ -1,0 +1,19 @@
+name: Install mise tools
+description: Install only the mise tools named in the tools input, from the lockfile.
+inputs:
+  tools:
+    description: Space-separated mise tool names; an empty list installs nothing.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install tools
+      if: ${{ inputs.tools != '' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        MISE_LOCKED_VERIFY_PROVENANCE: "true"
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        TOOLS: ${{ inputs.tools }}
+      run: mise install --locked $TOOLS
