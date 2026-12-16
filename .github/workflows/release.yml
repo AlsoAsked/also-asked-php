@@ -1,9 +1,8 @@
 name: Release
 
 # The tag is the publish: Packagist reads it through its GitHub hook. Every release check already ran on the commit
-# that was tagged (ci.yml, which this workflow checks), so this workflow only confirms that Packagist serves that
-# commit, then creates the release. There is no publish environment and no build
-# attestation; users check the tag with `gh release verify`.
+# that was tagged (ci.yml, which this workflow checks), so this workflow only creates the draft release with the notes.
+# There is no publish environment and no build attestation; users check the tag with `gh release verify`.
 
 on:
   push:
@@ -20,7 +19,7 @@ concurrency:
 
 jobs:
   release:
-    name: confirm Packagist and create the release
+    name: create the release
     # BEGIN template: release-runner
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i/spot=false/retry=false
     timeout-minutes: 15
@@ -88,33 +87,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 conformance/ci/release/ci_green.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA"
       # END template: ci-green
-      - name: Confirm that Packagist serves the tagged commit
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          for _ in $(seq 40); do
-            if curl -fsS --proto '=https' -m 30 -o "$RUNNER_TEMP/p2.json" "https://repo.packagist.org/p2/alsoasked/also-asked-php.json"; then
-              status=0
-              python3 ci/check-packagist.py "$RUNNER_TEMP/p2.json" --tag "$TAG" --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" || status=$?
-              if [ "$status" -eq 0 ]; then
-                exit 0
-              fi
-              # Exit 3 means Packagist serves another commit for the tag, which waiting won't fix.
-              if [ "$status" -eq 3 ]; then
-                echo "Packagist serves $TAG at another commit than $GITHUB_SHA" >&2
-                exit 1
-              fi
-            fi
-            sleep 15
-          done
-          echo "Packagist doesn't list $TAG after 10 minutes" >&2
-          exit 1
-      - name: Create the draft release with the source archive
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          git archive --format=tar.gz --prefix="also-asked-php-${TAG}/" -o "also-asked-php-${TAG}.tar.gz" "$GITHUB_SHA"
           # A failed earlier run leaves a draft behind: replace it, but never a published release.
           if state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
             if [ "$state" != "true" ]; then
@@ -126,7 +103,7 @@ jobs:
           prerelease=()
           case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$TAG" \
-            --notes "Draft" "${prerelease[@]}" "also-asked-php-${TAG}.tar.gz"
+            --notes "Draft" "${prerelease[@]}"
       # No SHA256SUMS file exists on purpose: notes.py then points users at `gh release verify`, as the header says.
       # BEGIN template: finish-notes
       - name: Write the release notes

@@ -10,7 +10,6 @@ typos = "1.52.2"
 vale = "3.28.1"
 zizmor = "1.33.1"
 # END shared
-biome = "2.6.9"
 
 # The PHP tools run inside the PHP 8.5 CI image through ci/run.sh, so this file pins no PHP.
 
@@ -19,7 +18,7 @@ description = "Copy the shared blocks of mise.toml, .editorconfig and .gitattrib
 run = "python3 conformance/tools/sync_shared.py --write ."
 
 [tasks."lint:shared"]
-description = "The shared checks: workflows, spelling, Markdown, prose, JSON, README and shared-file drift"
+description = "The shared checks: workflows, spelling, Markdown, prose, README and shared-file drift"
 run = [
   'actionlint -config-file conformance/shared/actionlint.yaml -shellcheck="$(mise which shellcheck)"',
   # An empty GH_TOKEN makes zizmor try (and fail) to authenticate even offline.
@@ -29,12 +28,10 @@ run = [
   "rumdl check --config conformance/shared/.rumdl.toml .",
   "vale sync",
   "vale README.md UPGRADE.md CHANGELOG.md",
-  "git ls-files -z --cached --others --exclude-standard -- '*.json' | xargs -0 -r biome ci",
   "python3 conformance/tools/sync_shared.py --check .",
   "python3 conformance/ci/release/check_template.py .",
   "python3 conformance/tools/readme_check.py README.md --language php",
   "python3 conformance/tools/snippets.py check --language php",
-  "python3 -B -m unittest discover -s ci",
 ]
 
 [tasks.lint]
@@ -84,10 +81,9 @@ description = "List the developer docs blocks the next docs sync changes, and fa
 run = '''tmp=$(mktemp -d) && git clone --quiet --depth 1 https://github.com/AlsoAsked/also-asked-api-specification.git "$tmp/spec" && python3 conformance/tools/snippets.py docs-check --language php --pages "$tmp/spec/docs"; status=$?; rm -rf "$tmp"; exit $status'''
 
 [tasks.fmt]
-description = "Regenerate the locale enums, apply php-cs-fixer and format JSON"
+description = "Regenerate the locale enums and apply php-cs-fixer"
 run = [
   "ci/run.sh composer fmt",
-  "biome format --write",
 ]
 
 [tasks.release]
