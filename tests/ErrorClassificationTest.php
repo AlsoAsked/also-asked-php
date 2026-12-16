@@ -11,6 +11,7 @@ use AlsoAsked\Api\Exception\ServerException;
 use AlsoAsked\Api\Exception\UnknownEndpointException;
 use AlsoAsked\Api\Exception\ValidationException;
 use AlsoAsked\Api\Internal\Error\CallFacts;
+use AlsoAsked\Api\Internal\Error\Classification;
 use AlsoAsked\Api\Internal\Error\ErrorClassifier;
 use AlsoAsked\Api\Internal\Error\Messages;
 use AlsoAsked\Api\Internal\Error\RequestIdentity;
@@ -140,19 +141,22 @@ final class ErrorClassificationTest extends TestCase
     public function testTheSentenceAboutWaitingFollowsARateLimitMessage(): void
     {
         $identity = new RequestIdentity(['r-1'], [], 'GET /account', 1.0, 1.0);
-        $limited = static fn (?string $typed, ?float $retryAfter, string $body = '') => Messages::forResponse(RateLimitException::class, $typed, new Response(429, [], $body), $retryAfter, $identity);
+        $classification = static fn (?string $typed): Classification => new Classification(RateLimitException::class, true, null, [], $typed);
+        $limited = static fn (?string $typed, ?float $retryAfter, string $body = '') => Messages::forResponse($classification($typed), new Response(429, [], $body), $retryAfter, $identity);
 
         self::assertSame('Slow down. Retry after 3 seconds. Request IDs: r-1.', $limited('Slow down.', 2.5));
         self::assertSame('Slow down. The response had no Retry-After; wait before retrying. Request IDs: r-1.', $limited('Slow down.', null));
         self::assertStringEndsWith('Retry after 3 seconds. Request IDs: r-1.', $limited(null, 2.5, '{"status":429}'));
-        self::assertSame('No such endpoint. Request IDs: r-1.', Messages::forResponse(UnknownEndpointException::class, 'No such endpoint.', new Response(404, [], ''), null, $identity));
+        self::assertSame('No such endpoint. Request IDs: r-1.', Messages::forResponse(new Classification(UnknownEndpointException::class, false, null, [], 'No such endpoint.'), new Response(404, [], ''), null, $identity));
     }
 
     public function testTheMessagesOfTheSdksOwnErrors(): void
     {
         $identity = new RequestIdentity([], [], 'POST /search', null, 1_796_126_400.0);
 
-        self::assertStringContainsString('1 attempt', Messages::attempts(1));
+        self::assertSame('1 attempt', Messages::attempts(1));
+        self::assertSame('0 attempts', Messages::attempts(0));
+        self::assertSame('2 attempts', Messages::attempts(2));
         self::assertSame('3 attempts', Messages::attempts(3));
         self::assertStringContainsString('redirected to https://x.test/; redirects', Messages::redirect('https://x.test/', $identity));
         self::assertStringContainsString('without a Location header', Messages::redirect(null, $identity));

@@ -62,6 +62,19 @@ final class ModelManifestTest extends TestCase
         }
     }
 
+    public function testEveryJsonModelDecodesNullFieldsLikeMissingFields(): void
+    {
+        $models = $this->manifestModels();
+        foreach ($models as $name => $model) {
+            if (($model['fromHeaders'] ?? false) === true) {
+                continue;
+            }
+            foreach (self::fields($model) as $field) {
+                self::assertNullField((string) $name, $field, $models);
+            }
+        }
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -387,6 +400,59 @@ final class ModelManifestTest extends TestCase
         $concept = self::fieldString($field, 'concept');
         self::assertArrayHasKey($concept, $values);
         self::assertMissingValue($values[$concept], $field, $name.'.'.$concept);
+    }
+
+    /**
+     * @param array<string, mixed> $field
+     * @param array<string, array<string, mixed>> $models
+     */
+    private static function assertNullField(string $name, array $field, array $models): void
+    {
+        $wire = $field['wire'] ?? null;
+        if ($wire === null || $wire === '*' || !\array_key_exists('missing', $field)) {
+            return;
+        }
+        $missing = $field['missing'];
+        if ($missing === 'derived' || $missing === 'the remaining fields, decoded as Search') {
+            return;
+        }
+        $fixture = self::fixture($name, $models);
+        self::setField($fixture, $field, null);
+        $concept = self::fieldString($field, 'concept');
+        $isId = $missing === 'error' || ($name === 'WebhookEvent' && $concept === 'eventId');
+        if ($isId) {
+            try {
+                self::hydrate($name, $fixture);
+                self::fail($name.'.'.$concept.' should fail with null');
+            } catch (DecodeFailure $failure) {
+                self::assertNotSame('', $failure->getMessage());
+            }
+
+            return;
+        }
+        $actual = self::hydrate($name, $fixture);
+        $values = \get_object_vars($actual);
+        self::assertArrayHasKey($concept, $values);
+        self::assertMissingValue($values[$concept], $field, $name.'.'.$concept);
+    }
+
+    /**
+     * @param array<string, mixed> $fixture
+     * @param array<string, mixed> $field
+     */
+    private static function setField(array &$fixture, array $field, mixed $value): void
+    {
+        $wire = $field['wire'] ?? null;
+        if (\is_array($wire)) {
+            foreach ($wire as $name) {
+                \assert(\is_string($name));
+                $fixture[$name] = $value;
+            }
+
+            return;
+        }
+        \assert(\is_string($wire));
+        $fixture[$wire] = $value;
     }
 
     /**

@@ -47,7 +47,7 @@ final class SearchHydrator
             id: $id,
             queries: $queries,
             meta: $meta,
-            queriesPresent: ($data['queries'] ?? null) !== null,
+            queriesPresent: Json::isList($data['queries'] ?? null),
         );
     }
 
@@ -77,7 +77,7 @@ final class SearchHydrator
             'coordinates' => Coerce::coordinates($data),
             'status' => Coerce::searchStatus($data['status'] ?? null),
             'deleted' => self::isDeleted($data),
-            'depth' => Coerce::nullableInt($data['depth'] ?? null),
+            'depth' => Coerce::nullableInt32($data['depth'] ?? null),
             'cached' => Coerce::nullableBool($data['cached'] ?? null),
             'createdAt' => Coerce::dateOrEpoch($data['created_at'] ?? null),
             'updatedAt' => Coerce::dateOrEpoch($data['updated_at'] ?? null),
@@ -126,7 +126,7 @@ final class SearchHydrator
 
         return new Result(
             Coerce::text($data['question'] ?? null),
-            Coerce::ints($data['position'] ?? null),
+            Coerce::ints32($data['position'] ?? null),
             Coerce::nullableText($data['answer_excerpt'] ?? null),
             Coerce::nullableText($data['answer_href'] ?? null),
             Coerce::nullableText($data['answer_page_title'] ?? null),

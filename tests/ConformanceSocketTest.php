@@ -78,12 +78,17 @@ final class ConformanceSocketTest extends TestCase
         }
 
         $notApplicable = $result['notApplicable'] ?? null;
-        if (\is_array($notApplicable) && \array_key_exists('socket', $notApplicable)) {
+        $expectedReason = self::notApplicableReason($http, $id, $case);
+        if ($expectedReason !== null) {
+            self::assertIsArray($notApplicable, "{$id}: the socket pass must say why it was left out");
+            self::assertArrayHasKey('socket', $notApplicable, "{$id}: the socket pass must say why it was left out");
             self::assertSame(
-                self::notApplicableReason($http, $id, $case),
+                $expectedReason,
                 $notApplicable['socket'],
                 "{$id}: the socket pass is left out for a reason no manifest requires condition gives",
             );
+        } else {
+            self::assertArrayNotHasKey('socket', \is_array($notApplicable) ? $notApplicable : []);
         }
 
         self::assertSame('passed', $result['status'], $result['reason'] ?? '');

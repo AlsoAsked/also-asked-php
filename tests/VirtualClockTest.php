@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
+use AlsoAsked\Api\Tests\Conformance\Cancelled;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -50,5 +51,55 @@ final class VirtualClockTest extends TestCase
         $clock->sleep(4.0);
 
         self::assertSame(4.5, $clock->monotonic());
+    }
+
+    public function testACancelAtTheStartOfASleepFiresAtOnceAndIsConsumed(): void
+    {
+        $clock = new VirtualClock(1_000.0);
+        $clock->cancelAt = $clock->monotonic();
+
+        try {
+            $clock->sleep(2.0);
+            self::fail('The scheduled cancellation fires');
+        } catch (Cancelled) {
+        }
+        self::assertNull($clock->cancelAt);
+        self::assertSame(0.0, $clock->monotonic());
+        self::assertSame(1_000.0, $clock->now());
+        $clock->sleep(2.0);
+        self::assertSame(2.0, $clock->monotonic());
+    }
+
+    public function testACancelInsideASleepEndsItAtTheCancelPoint(): void
+    {
+        $clock = new VirtualClock(1_000.0);
+        $clock->cancelAt = 1.25;
+
+        try {
+            $clock->sleep(2.0);
+            self::fail('The scheduled cancellation fires');
+        } catch (Cancelled) {
+        }
+        self::assertNull($clock->cancelAt);
+        self::assertSame(1.25, $clock->monotonic());
+        self::assertSame(1_001.25, $clock->now());
+    }
+
+    public function testACancelAfterASleepLeavesTheSleepAndTheCancelInPlace(): void
+    {
+        $clock = new VirtualClock(1_000.0);
+        $clock->cancelAt = 3.0;
+        $clock->sleep(2.0);
+
+        self::assertSame(3.0, $clock->cancelAt);
+        self::assertSame(2.0, $clock->monotonic());
+
+        try {
+            $clock->sleep(1.0);
+            self::fail('The cancellation falls inside the next sleep');
+        } catch (Cancelled) {
+        }
+        self::assertNull($clock->cancelAt);
+        self::assertSame(3.0, $clock->monotonic());
     }
 }

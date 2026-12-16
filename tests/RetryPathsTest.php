@@ -9,6 +9,7 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
+use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\MethodNotAllowedException;
 use AlsoAsked\Api\Exception\NotFoundException;
@@ -38,6 +39,7 @@ use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\ScriptedBody;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -62,6 +64,8 @@ final class RetryPathsTest extends TestCase
             self::fail('A redirect is an error');
         } catch (UnexpectedResponseException $error) {
             self::assertStringContainsString('without a Location header', $error->getMessage());
+            self::assertNull($error->location);
+            self::assertSame(302, $error->statusCode);
         }
     }
 
@@ -447,13 +451,54 @@ final class RetryPathsTest extends TestCase
         try {
             $client->waitForSearch('s1', waitTimeout: 60);
             self::fail('A poll that is always rate limited ends at the wait timeout');
-        } catch (RateLimitException|SearchWaitTimeoutException) {
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertSame('s1', $error->searchId);
         }
 
         $gaps = \array_map(static fn (float $later, float $earlier): float => $later - $earlier, \array_slice($times, 1), \array_slice($times, 0, -1));
         self::assertGreaterThan(3, \count($gaps));
-        self::assertGreaterThan(\min($gaps), \max($gaps));
-        self::assertSame(\max($gaps), \max(\array_slice($gaps, 2)));
+        self::assertSame([0.5, 1.0, 2.0, 4.0], \array_map(static fn (float $gap): float => \round($gap, 6), \array_slice($gaps, 0, 4)));
+        $previous = 0.0;
+        foreach ($gaps as $gap) {
+            self::assertGreaterThanOrEqual($previous, $gap);
+            $previous = $gap;
+        }
+    }
+
+    public function testARetryAfterAtTheMaxRetryWaitIsSlept(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            return ++$sent === 1
+                ? self::reply(429, [['Content-Type', 'application/json'], ['Retry-After', '3']], '{"status":"rate_limit_exceeded"}')
+                : self::reply(200, [['Content-Type', 'application/json']], '{"id":"a-1"}');
+        }, maxRetries: 1, clock: $clock, maxRetryWait: 3);
+
+        self::assertSame('a-1', $client->getAccount()->id);
+        self::assertSame(2, $sent);
+        self::assertSame(3.0, $clock->monotonic());
+    }
+
+    public function testARetryAfterAboveTheMaxRetryWaitIsNotSlept(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $sent = 0;
+        $client = $this->client(static function () use (&$sent): Reply {
+            ++$sent;
+
+            return self::reply(429, [['Content-Type', 'application/json'], ['Retry-After', '5']], '{"status":"rate_limit_exceeded"}');
+        }, maxRetries: 1, clock: $clock, maxRetryWait: 3);
+
+        try {
+            $client->getAccount();
+            self::fail('A Retry-After above maxRetryWait is not slept');
+        } catch (RateLimitException $error) {
+            self::assertSame(1, $sent);
+            self::assertSame(0.0, $clock->monotonic());
+            self::assertSame(5.0, $error->retryAfter);
+            self::assertSame(1, $error->attempts);
+        }
     }
 
     public function testNoJitterIsDrawnForTheAttemptThatEndsTheCall(): void
@@ -586,26 +631,126 @@ final class RetryPathsTest extends TestCase
     {
         $clock = new VirtualClock(1_796_126_400.0);
         $calls = [];
-        $client = $this->client(static function (Request $request) use (&$calls): Reply {
+        $times = [];
+        $client = $this->client(static function (Request $request) use (&$calls, &$times, $clock): Reply {
             $calls[] = $request->method;
+            $times[] = $clock->monotonic();
             $json = [['Content-Type', 'application/json']];
             if ($request->method === 'DELETE') {
                 if (\count($calls) === 1) {
                     throw new TransportFailure('reset');
                 }
 
-                return self::reply(404, $json, '{"status":"not_found"}');
+                return self::reply(404, [...$json, ['X-Request-Id', 'req-delete'], ['CF-Ray', 'ray-delete']], '{"status":"not_found"}');
             }
             if (\count(\array_keys($calls, 'GET', true)) === 1) {
-                return self::reply(500, $json, '{"status":"internal_server"}');
+                return self::reply(500, [...$json, ['X-Request-Id', 'req-get-1']], '{"status":"internal_server"}');
             }
 
-            return self::reply(200, $json, '{"id":"s-1","status":"success","deleted":true}');
+            return self::reply(200, [...$json, ['X-Request-Id', 'req-get-2']], '{"id":"s-1","status":"success","deleted":true}');
         }, clock: $clock);
 
-        $client->deleteSearch('s1');
+        $meta = $client->deleteSearch('s1');
 
         self::assertSame(['DELETE', 'DELETE', 'GET', 'GET'], $calls);
+        self::assertSame('req-delete', $meta->requestId);
+        self::assertSame('ray-delete', $meta->rayId);
+        $getTimes = \array_slice($times, 2);
+        $previousGet = \array_shift($getTimes);
+        $getGap = 0.0;
+        foreach ($getTimes as $at) {
+            $getGap = $at - ($previousGet ?? 0.0);
+        }
+        self::assertSame(0.5, \round($getGap, 6));
+    }
+
+    public function testATypedNotFoundOnTheFirstDeleteAttemptIsNotFoundWithoutAConfirmingGet(): void
+    {
+        $calls = [];
+        $client = $this->client(static function (Request $request) use (&$calls): Reply {
+            $calls[] = $request->method;
+
+            return self::reply(404, [['Content-Type', 'application/json']], '{"status":"not_found"}');
+        });
+
+        try {
+            $client->deleteSearch('s1');
+            self::fail('A typed 404 is not found');
+        } catch (NotFoundException $error) {
+            self::assertFalse($error->retryable);
+            self::assertSame(404, $error->statusCode);
+            self::assertSame(1, $error->attempts);
+        }
+        self::assertSame(['DELETE'], $calls);
+    }
+
+    public function testAnUnconfirmedDeleteRaisesItsOwnNotFoundAfterTheConfirmingGetsBudget(): void
+    {
+        $calls = [];
+        $client = $this->client(static function (Request $request) use (&$calls): Reply {
+            $calls[] = $request->method;
+            $json = [['Content-Type', 'application/json']];
+            if ($request->method === 'DELETE') {
+                if (\count(\array_keys($calls, 'DELETE', true)) === 1) {
+                    throw new TransportFailure('reset');
+                }
+
+                return self::reply(404, [...$json, ['X-Request-Id', 'req-delete']], '{"status":"not_found"}');
+            }
+
+            return self::reply(500, $json, '{"status":"internal_server"}');
+        }, maxRetries: 1);
+
+        try {
+            $client->deleteSearch('s1');
+            self::fail('An unconfirmed delete is not found');
+        } catch (NotFoundException $error) {
+            self::assertSame(404, $error->statusCode);
+            self::assertSame('req-delete', $error->requestId);
+        }
+        self::assertSame(['DELETE', 'DELETE', 'GET', 'GET'], $calls);
+    }
+
+    /**
+     * @param list<string> $failures
+     */
+    #[DataProvider('provideADeleteRetriedThrough5xxAnd429ConfirmsWithAGetCases')]
+    public function testADeleteRetriedThrough5xxAnd429ConfirmsWithAGet(array $failures): void
+    {
+        $calls = [];
+        $script = $failures;
+        $client = $this->client(static function (Request $request) use (&$calls, &$script): Reply {
+            $calls[] = $request->method;
+            $json = [['Content-Type', 'application/json']];
+            if ($request->method === 'DELETE') {
+                $action = \array_shift($script);
+                if ($action === '500') {
+                    return self::reply(500, $json, '{"status":"internal_server"}');
+                }
+                if ($action === '429') {
+                    return self::reply(429, [...$json, ['Retry-After', '0']], '{"status":"rate_limit_exceeded"}');
+                }
+
+                return self::reply(404, [...$json, ['X-Request-Id', 'req-delete']], '{"status":"not_found"}');
+            }
+
+            return self::reply(200, [...$json, ['X-Request-Id', 'req-get']], '{"id":"s1","status":"success","deleted":true}');
+        });
+
+        $meta = $client->deleteSearch('s1');
+
+        self::assertSame(['DELETE', 'DELETE', 'DELETE', 'GET'], $calls);
+        self::assertSame('req-delete', $meta->requestId);
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function provideADeleteRetriedThrough5xxAnd429ConfirmsWithAGetCases(): iterable
+    {
+        yield '5xx then 429' => [['500', '429']];
+
+        yield '429 then 5xx' => [['429', '500']];
     }
 
     public function testTheErrorsKeepTheStatusOfTheResponse(): void
@@ -790,17 +935,323 @@ final class RetryPathsTest extends TestCase
         }
     }
 
-    public function testAnIntegerFieldReadsAnyJsonNumberAndNeverASilentZero(): void
+    public function testAnIntegerFieldAcceptsIntegralJsonNumbersWithinItsRange(): void
     {
         $body = '{"results":[],"total":110.0,"page":1.1e2}';
         $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
         self::assertSame(110, $page->total);
         self::assertSame(110, $page->page);
 
-        $body = '{"results":[],"total":9223372036854775808,"page":-9223372036854775809}';
+        $body = '{"results":[],"total":9223372036854775807,"page":-9223372036854775808}';
         $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
         self::assertSame(PHP_INT_MAX, $page->total);
         self::assertSame(PHP_INT_MIN, $page->page);
+
+        $body = '{"results":[],"total":9223372036854775807.0,"page":-9223372036854775808.0}';
+        $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
+        self::assertSame(PHP_INT_MAX, $page->total);
+        self::assertSame(PHP_INT_MIN, $page->page);
+    }
+
+    public function testWrongTypedFractionalOutOfRangeAndNullScalarsDecodeLikeMissingFields(): void
+    {
+        $bodies = [
+            '{"results":[],"total":3.9,"page":52.5}',
+            '{"results":[],"total":"52","page":true}',
+            '{"results":[],"total":9223372036854775808,"page":-1e30}',
+            '{"results":[],"total":9223372036854775808,"page":-9223372036854775809}',
+            '{"results":[],"total":52.0000000000000001,"page":-9223372036854775809.0}',
+            '{"results":[],"total":2147483647.0000000001,"page":9223372036854775807.5}',
+            '{"results":[],"total":null,"page":[]}',
+        ];
+        foreach ($bodies as $body) {
+            $page = $this->client(static fn (): Reply => self::reply(200, [['Content-Type', 'application/json']], $body))->listSearches();
+            self::assertSame(0, $page->total, $body);
+            self::assertSame(0, $page->page, $body);
+            self::assertSame([], $page->results, $body);
+        }
+
+        $search = $this->client(static fn (): Reply => self::reply(
+            200,
+            [['Content-Type', 'application/json']],
+            '{"id":"s-1","status":"success","depth":52.0,"cached":"yes","deleted":null,"queries":null}',
+        ))->getSearch('s1');
+        self::assertSame(52, $search->depth);
+        self::assertNull($search->cached);
+        self::assertFalse($search->deleted);
+        self::assertSame([], $search->queries);
+
+        $search = $this->client(static fn (): Reply => self::reply(
+            200,
+            [['Content-Type', 'application/json']],
+            '{"id":"s-1","status":"success","depth":2147483648,"queries":[{"term":"a","status":"success","results":[{"question":"q","position":[1,2.0,3.5,"4",2147483648]}]}]}',
+        ))->getSearch('s1');
+        self::assertNull($search->depth);
+        $result = $search->queries[0]?->results[0] ?? self::fail('No result');
+        self::assertSame([1, 2, 0, 0, 0], $result->position);
+
+        $account = $this->client(static fn (): Reply => self::reply(
+            200,
+            [['Content-Type', 'application/json']],
+            '{"id":"a-1","credits":"12","web_credits":1.5,"api_credits":null,"plan_type":null,"credits_reset_at":null}',
+        ))->getAccount();
+        self::assertSame(0, $account->credits);
+        self::assertSame(0, $account->planCredits);
+        self::assertSame(0, $account->payAsYouGoCredits);
+        self::assertSame('', $account->planType->value);
+        self::assertSame(0, $account->creditsResetAt->getTimestamp());
+    }
+
+    public function testAModelWithAQueriesObjectDecodesItLikeMissing(): void
+    {
+        $search = $this->client(static fn (): Reply => self::reply(
+            200,
+            [['Content-Type', 'application/json']],
+            '{"id":"s-1","status":"future","queries":{"term":"a"}}',
+        ))->getSearch('s1');
+
+        self::assertSame([], $search->queries);
+        self::assertFalse($search->isComplete());
+    }
+
+    public function testTheApiKeyInServerControlledTextIsRedacted(): void
+    {
+        $key = 'aa-sandbox-conformance0000000000000000000000000000';
+        $client = $this->client(static fn (Request $request): Reply => match ($request->url) {
+            'http://127.0.0.1/v1.1/account' => self::reply(
+                422,
+                [['Content-Type', 'application/json']],
+                '{"status":"validation","message":"no '.$key.'","errors":[{"field":"'.$key.'","message":"bad '.$key.'"}]}',
+            ),
+            default => self::reply(200, [], '{}'),
+        });
+
+        try {
+            $client->getAccount();
+            self::fail('A validation error is raised');
+        } catch (ValidationException $error) {
+            self::assertStringNotContainsString($key, $error->getMessage());
+            self::assertStringNotContainsString($key, $error->bodyExcerpt ?? '');
+            $field = $error->fieldErrors[0] ?? self::fail('No field error');
+            self::assertSame('[redacted]', $field->field);
+            self::assertSame('bad [redacted]', $field->message);
+        }
+
+        $notAllowed = $this->client(static fn (): Reply => new Reply(
+            405,
+            [['Content-Type', 'application/json'], ['Allow', 'GET, '.$key]],
+            new ScriptedBody(['{"status":"method_not_allowed","message":"no"}']),
+        ), maxRetries: 0);
+
+        try {
+            $notAllowed->getAccount();
+            self::fail('A method-not-allowed error is raised');
+        } catch (MethodNotAllowedException $error) {
+            self::assertSame('GET, [redacted]', $error->allow);
+        }
+
+        $typed = $this->client(static fn (): Reply => new Reply(
+            403,
+            [['Content-Type', 'application/json']],
+            new ScriptedBody(['{"status":"'.$key.'","message":"x"}']),
+        ), maxRetries: 0);
+
+        try {
+            $typed->getAccount();
+            self::fail('A 403 is an error');
+        } catch (ApiException $error) {
+            self::assertSame('[redacted]', $error->type);
+            self::assertStringNotContainsString($key, $error->getMessage());
+        }
+
+        $redirect = $this->client(static fn (): Reply => new Reply(
+            302,
+            [['Location', 'https://example.test/'.$key]],
+            new ScriptedBody([]),
+        ), maxRetries: 0);
+
+        try {
+            $redirect->getAccount();
+            self::fail('A redirect is an error');
+        } catch (UnexpectedResponseException $error) {
+            self::assertSame('https://example.test/[redacted]', $error->location);
+            self::assertStringNotContainsString($key, $error->getMessage());
+        }
+
+        $untyped = $this->client(static fn (): Reply => new Reply(
+            502,
+            [['Content-Type', 'text/plain; key='.$key], ['X-Request-Id', 'req-'.$key]],
+            new ScriptedBody(['bad body '.$key]),
+        ), maxRetries: 0);
+
+        try {
+            $untyped->getAccount();
+            self::fail('A 502 is an error');
+        } catch (ApiException $error) {
+            self::assertStringNotContainsString($key, $error->getMessage());
+            self::assertStringNotContainsString($key, $error->contentType ?? '');
+            self::assertStringNotContainsString($key, $error->bodyExcerpt ?? '');
+            self::assertStringNotContainsString($key, $error->requestId ?? '');
+        }
+
+        $caused = $this->client(static function () use ($key): never {
+            throw new TransportFailure('No response arrived: '.$key, false, new \RuntimeException('failed for '.$key));
+        }, maxRetries: 0);
+
+        try {
+            $caused->getAccount();
+            self::fail('A transport failure is an error');
+        } catch (ApiConnectionException $error) {
+            self::assertStringNotContainsString($key, $error->getMessage());
+            self::assertStringNotContainsString($key, (string) $error->getPrevious()?->getMessage());
+        }
+    }
+
+    public function testAShortApiKeyLeavesSuccessfulBodiesHeadersAndRetryTimingUntouched(): void
+    {
+        foreach (['1', 'a'] as $key) {
+            $clock = new VirtualClock(1_796_126_400.0);
+            $sent = 0;
+            $client = $this->client(static function () use (&$sent): Reply {
+                ++$sent;
+                if ($sent === 1) {
+                    return self::reply(429, [['Content-Type', 'application/json'], ['Retry-After', '1']], '{"status":"rate_limit_exceeded"}');
+                }
+
+                return self::reply(200, [
+                    ['Content-Type', 'application/json'],
+                    ['X-Request-Id', 'req-1a'],
+                    ['CF-Ray', 'ray-1a'],
+                    ['X-AlsoAsked-Credits', '1101'],
+                ], '{"id":"1a","name":"a1","email":"1@a.test","plan_type":"pro","credits":1101,"web_credits":7,"api_credits":3,"credits_reset_at":"2023-01-01T00:00:00Z","registered_at":"2022-01-01T00:00:00Z"}');
+            }, maxRetries: 1, clock: $clock, maxRetryWait: 10, apiKey: $key);
+
+            $account = $client->getAccount();
+
+            self::assertSame(2, $sent);
+            self::assertSame(1.0, $clock->monotonic());
+            self::assertSame('1a', $account->id);
+            self::assertSame('a1', $account->name);
+            self::assertSame(1101, $account->credits);
+            self::assertSame(7, $account->planCredits);
+            self::assertSame(3, $account->payAsYouGoCredits);
+            self::assertSame('req-1a', $account->meta->requestId);
+            self::assertSame('ray-1a', $account->meta->rayId);
+            self::assertSame(1101, $account->meta->credits);
+        }
+    }
+
+    public function testAnInFlightPerformSearchContinuesAfterClose(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = null;
+        $posts = 0;
+        $gets = 0;
+        $client = $this->client(static function (Request $request) use (&$client, &$posts, &$gets): Reply {
+            $json = [['Content-Type', 'application/json']];
+            if ($request->method === 'POST') {
+                if (++$posts === 1) {
+                    $client?->close();
+
+                    throw new TransportFailure('reset');
+                }
+
+                return self::reply(200, $json, '{"id":"s-1","status":"running","queries":[]}');
+            }
+            ++$gets;
+
+            return self::reply(200, $json, '{"id":"s-1","status":"success","queries":[]}');
+        }, maxRetries: 1, clock: $clock);
+
+        $search = $client->performSearch('one');
+
+        self::assertSame('s-1', $search->id);
+        self::assertSame(2, $posts);
+        self::assertSame(1, $gets);
+    }
+
+    public function testAnInFlightWaitContinuesAfterClose(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $client = null;
+        $gets = 0;
+        $client = $this->client(static function () use (&$client, &$gets): Reply {
+            ++$gets;
+            if ($gets === 1) {
+                $client?->close();
+
+                return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"running","queries":[]}');
+            }
+
+            return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"success","queries":[]}');
+        }, clock: $clock);
+
+        $search = $client->waitForSearch('s1');
+
+        self::assertTrue($search->isComplete());
+        self::assertSame(2, $gets);
+    }
+
+    public function testIterateSearchesRaisesOnTheNextPageAfterClose(): void
+    {
+        $client = null;
+        $pages = 0;
+        $client = $this->client(static function () use (&$client, &$pages): Reply {
+            ++$pages;
+            $client?->close();
+
+            return self::reply(200, [['Content-Type', 'application/json']], '{"results":[{"id":"a1"}],"total":2,"page":1}');
+        });
+
+        /** @var list<string> $seen */
+        $seen = [];
+
+        try {
+            foreach ($client->iterateSearches(count: 1) as $summary) {
+                $seen[] = $summary->id;
+            }
+            self::fail('The next page is a new call and must refuse a closed client');
+        } catch (ConfigurationException $error) {
+            self::assertStringContainsString('closed', $error->getMessage());
+        }
+        self::assertSame(['a1'], $seen);
+        self::assertSame(1, $pages);
+    }
+
+    public function testWaitTimeoutCutsTheFinalBodyRead(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $gets = 0;
+        $client = $this->client(static function () use (&$gets, $clock): Reply {
+            ++$gets;
+            if ($gets === 1) {
+                return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"running","queries":[]}');
+            }
+            $body = new class($clock) implements BodyStream {
+                public function __construct(private readonly VirtualClock $clock) {}
+
+                #[\Override]
+                public function read(): string
+                {
+                    $this->clock->sleep(10.0);
+
+                    return '{"id":"s1","status":"success","queries":[]}';
+                }
+
+                #[\Override]
+                public function close(): void {}
+            };
+
+            return new Reply(200, [['Content-Type', 'application/json']], $body);
+        }, clock: $clock);
+
+        try {
+            $client->waitForSearch('s1', waitTimeout: 6);
+            self::fail('The wait timeout bounds the final body read');
+        } catch (SearchWaitTimeoutException $error) {
+            self::assertSame('s1', $error->searchId);
+        }
+        self::assertSame(2, $gets);
     }
 
     public function testATypedBodyOnTheWrongStatusDoesNotProveThatNoSearchExists(): void
@@ -1122,7 +1573,7 @@ final class RetryPathsTest extends TestCase
      * @param \Closure(Request): Reply $script
      * @param null|\Closure(): float $draw
      */
-    private function client(\Closure $script, int $maxRetries = 2, ?VirtualClock $clock = null, ?\Closure $draw = null): AlsoAskedClient
+    private function client(\Closure $script, int $maxRetries = 2, ?VirtualClock $clock = null, ?\Closure $draw = null, float $maxRetryWait = 60.0, string $apiKey = 'aa-sandbox-conformance0000000000000000000000000000'): AlsoAskedClient
     {
         $transport = new class($script) implements Transport {
             /**
@@ -1136,7 +1587,8 @@ final class RetryPathsTest extends TestCase
                 return ($this->script)($request);
             }
         };
-        $config = new Config('aa-sandbox-conformance0000000000000000000000000000', Environment::Sandbox, 'http://127.0.0.1/v1.1', new Tuning(null, $maxRetries, 60, null));
+        $environment = \str_starts_with($apiKey, 'aa-sandbox-') ? Environment::Sandbox : null;
+        $config = new Config($apiKey, $environment, 'http://127.0.0.1/v1.1', new Tuning(null, $maxRetries, $maxRetryWait, null));
 
         return ClientFactory::create($config, $transport, new Seams($clock ?? new VirtualClock(1_796_126_400.0), $draw ?? static fn (): float => 0.0));
     }

@@ -176,6 +176,16 @@ final class Normaliser
         if ($expected === '$uuid4') {
             return \is_string($actual) && \preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $actual) === 1;
         }
+        if ($expected instanceof \stdClass) {
+            return \is_array($actual) && !\array_is_list($actual);
+        }
+        if ($expected instanceof BigNumber) {
+            $number = (float) $expected->text;
+
+            return \is_finite($number)
+                && (\is_int($actual) || \is_float($actual))
+                && (float) $actual === $number;
+        }
         if (\is_array($expected)) {
             if (!\is_array($actual)) {
                 return false;
@@ -229,6 +239,9 @@ final class Normaliser
             return [];
         }
         $out = [];
+        if ($expected instanceof \stdClass) {
+            return ["{$path} ".\json_encode($actual).' != {}'];
+        }
         if (\is_array($expected) && \is_array($actual) && !\array_is_list($expected)) {
             foreach ($expected as $key => $item) {
                 if (!\array_key_exists($key, $actual)) {

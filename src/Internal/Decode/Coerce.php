@@ -21,6 +21,13 @@ final class Coerce
 {
     private const EPOCH = '1970-01-01T00:00:00Z';
 
+    private const INT32_MIN = -2_147_483_648;
+    private const INT32_MAX = 2_147_483_647;
+
+    /** The largest magnitude an int64 can hold as a float: 2^63 exactly, which is exclusive for the upper bound. */
+    private const INT64_LOWER = -9.223372036854775808E+18;
+    private const INT64_UPPER = 9.223372036854775808E+18;
+
     private function __construct() {}
 
     /**
@@ -65,47 +72,65 @@ final class Coerce
     }
 
     /**
-     * A JSON number as an int.
+     * An integral JSON number as an int within the given range.
      *
-     * A float with a whole value (`110.0`, `1.1e2`) is that int, a fraction is cut, and a value outside the int range
-     * stops at its limit; a missing or non-numeric value is 0 as "Decoding" states.
+     * A float with a whole value (`110.0`, `1.1e2`) is that int; a fraction, an out-of-range number or a value that
+     * isn't a number is 0 as "Decoding" states.
      */
-    public static function int(mixed $value): int
+    public static function int(mixed $value, int $min = PHP_INT_MIN, int $max = PHP_INT_MAX): int
     {
-        return self::nullableInt($value) ?? 0;
+        return self::nullableInt($value, $min, $max) ?? 0;
     }
 
     /**
-     * The int of every item of a list, 0 for an item that isn't a number.
+     * The int of every item of a list, 0 for an item that isn't an integral number within the range.
      *
      * @return list<int>
      */
-    public static function ints(mixed $value): array
+    public static function ints(mixed $value, int $min = PHP_INT_MIN, int $max = PHP_INT_MAX): array
     {
         $ints = [];
         foreach (self::listOf($value) as $item) {
-            $ints[] = self::int($item);
+            $ints[] = self::int($item, $min, $max);
         }
 
         return $ints;
     }
 
     /**
-     * A JSON number as an int, as int() reads it, and a missing or non-numeric value as null.
+     * An int32 field's value.
      */
-    public static function nullableInt(mixed $value): ?int
+    public static function nullableInt32(mixed $value): ?int
+    {
+        return self::nullableInt($value, self::INT32_MIN, self::INT32_MAX);
+    }
+
+    /**
+     * An int32 list field's values.
+     *
+     * @return list<int>
+     */
+    public static function ints32(mixed $value): array
+    {
+        return self::ints($value, self::INT32_MIN, self::INT32_MAX);
+    }
+
+    /**
+     * An integral JSON number as an int within the range, as int() reads it, and anything else as null.
+     */
+    public static function nullableInt(mixed $value, int $min = PHP_INT_MIN, int $max = PHP_INT_MAX): ?int
     {
         if (\is_int($value)) {
-            return $value;
+            return self::inRange($value, $min, $max);
         }
-        if (!\is_float($value) || \is_nan($value)) {
+        if ($value instanceof JsonNumber) {
+            return $value->asInt($min, $max);
+        }
+        if (!\is_float($value) || !self::isIntegralFloat($value)) {
             return null;
         }
-        if ($value >= 9.223372036854775807E+18) {
-            return PHP_INT_MAX;
-        }
 
-        return $value <= -9.223372036854775808E+18 ? PHP_INT_MIN : (int) $value;
+        return self::inRange((int) $value, $min, $max);
     }
 
     /**
@@ -182,7 +207,7 @@ final class Coerce
     }
 
     /**
-     * The `latitude` and `longitude` of a search as coordinates, or null unless both are numbers.
+     * The `latitude` and `longitude` of a search as coordinates, or null unless both are finite numbers.
      *
      * @param array<array-key, mixed> $data
      */
@@ -190,11 +215,50 @@ final class Coerce
     {
         $latitude = $data['latitude'] ?? null;
         $longitude = $data['longitude'] ?? null;
-        if ((!\is_int($latitude) && !\is_float($latitude)) || (!\is_int($longitude) && !\is_float($longitude))) {
+        $latitude = self::numberAsFloat($latitude);
+        $longitude = self::numberAsFloat($longitude);
+        if ($latitude === null || $longitude === null) {
             return null;
         }
 
-        return new Coordinates((float) $latitude, (float) $longitude);
+        return new Coordinates($latitude, $longitude);
+    }
+
+    /**
+     * A JSON number as a finite float, or null for anything else.
+     */
+    private static function numberAsFloat(mixed $value): ?float
+    {
+        if (\is_int($value)) {
+            return (float) $value;
+        }
+        if (\is_float($value)) {
+            return \is_finite($value) ? $value : null;
+        }
+        if ($value instanceof JsonNumber) {
+            return $value->asFloat();
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a value is a finite float with a whole value inside the int64 range.
+     */
+    private static function isIntegralFloat(float $value): bool
+    {
+        return \is_finite($value)
+            && \floor($value) === $value
+            && $value >= self::INT64_LOWER
+            && $value < self::INT64_UPPER;
+    }
+
+    /**
+     * The value when it lies within the inclusive bounds, else null.
+     */
+    private static function inRange(int $value, int $min, int $max): ?int
+    {
+        return $value >= $min && $value <= $max ? $value : null;
     }
 
     /**

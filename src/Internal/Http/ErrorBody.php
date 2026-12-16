@@ -6,6 +6,7 @@ namespace AlsoAsked\Api\Internal\Http;
 
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
 use AlsoAsked\Api\Internal\Decode\Json;
+use AlsoAsked\Api\Internal\Decode\JsonNumber;
 
 /**
  * The body of an error response read as JSON: its fields when it is an object, and nothing when it is not.
@@ -85,6 +86,9 @@ final readonly class ErrorBody
     public function scalarText(string $name): ?string
     {
         $value = $this->value($name);
+        if ($value instanceof JsonNumber) {
+            return $value->text;
+        }
 
         return \is_scalar($value) ? (string) $value : null;
     }

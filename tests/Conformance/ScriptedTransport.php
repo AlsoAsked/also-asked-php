@@ -69,6 +69,7 @@ final class ScriptedTransport implements Transport
     #[\Override]
     public function send(Request $request): Reply
     {
+        $started = $this->clock->monotonic();
         $path = (string) \parse_url($request->url, PHP_URL_PATH);
         $path = \str_starts_with($path, $this->basePath) ? \substr($path, \strlen($this->basePath)) : $path;
         $path = $path === '' ? '/' : $path;
@@ -159,7 +160,7 @@ final class ScriptedTransport implements Transport
         }
         $exchange['failures'] = [...($exchange['failures'] ?? []), ...$problems];
 
-        return $this->reply($exchange, $expected, $position);
+        return $this->reply($exchange, $expected, $position, $request, $started);
     }
 
     /**
@@ -203,7 +204,7 @@ final class ScriptedTransport implements Transport
      * @param array<string, mixed> $exchange
      * @param array<string, mixed> $expected
      */
-    private function reply(array $exchange, array $expected, int $position): Reply
+    private function reply(array $exchange, array $expected, int $position, Request $request, float $started): Reply
     {
         $reply = $exchange['reply'];
         $fault = $reply['fault'] ?? null;
@@ -253,8 +254,11 @@ final class ScriptedTransport implements Transport
         $gap = (float) ($reply['bodyGap'] ?? 0);
         if ($gap > 0 && \strlen($body) > 1) {
             $half = \intdiv(\strlen($body), 2);
+            $remaining = $request->totalLimit === null
+                ? null
+                : \max(0.0, $request->totalLimit - ($this->clock->monotonic() - $started));
 
-            return new Reply($status, $headers, new ScriptedBody([\substr($body, 0, $half), \substr($body, $half)], null, $this->pause($gap)));
+            return new Reply($status, $headers, new ScriptedBody([\substr($body, 0, $half), \substr($body, $half)], null, $this->pause($gap, $remaining)));
         }
 
         return new Reply($status, $headers, new ScriptedBody([$body]));
@@ -262,15 +266,17 @@ final class ScriptedTransport implements Transport
 
     /**
      * The mid-body pause of `bodyGap` on the virtual clock, where a cancellation can fall: a pause past the body
-     * inactivity limit ends at the limit, and the read fails as timed out.
+     * inactivity limit ends at the limit, and the read fails as timed out; a call bound cuts the pause first.
      *
      * @return \Closure(): void
      */
-    private function pause(float $gap): \Closure
+    private function pause(float $gap, ?float $remaining): \Closure
     {
-        return function () use ($gap): void {
-            $this->clock->sleep(\min($gap, $this->inactivityLimit));
-            if ($gap > $this->inactivityLimit) {
+        return function () use ($gap, $remaining): void {
+            $wait = \min($gap, $this->inactivityLimit);
+            $cutByBound = $remaining !== null && $remaining < $wait;
+            $this->clock->sleep($cutByBound ? \max(0.0, $remaining) : $wait);
+            if ($gap > $this->inactivityLimit && !$cutByBound) {
                 throw new BodyFailure("No body bytes arrived for {$this->inactivityLimit} seconds", true);
             }
         };

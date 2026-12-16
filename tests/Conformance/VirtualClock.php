@@ -75,7 +75,7 @@ final class VirtualClock implements Clock
         if ($seconds > 0.0 && !$endsAtBound) {
             $seconds += $this->sleepOverrun;
         }
-        if ($this->cancelAt !== null && $this->mono < $this->cancelAt && $this->cancelAt <= $this->mono + $seconds) {
+        if ($this->cancelAt !== null && $this->mono <= $this->cancelAt && $this->cancelAt <= $this->mono + $seconds) {
             $elapsed = $this->cancelAt - $this->mono;
             $this->wall += $elapsed;
             $this->mono = $this->cancelAt;

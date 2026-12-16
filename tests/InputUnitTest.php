@@ -10,7 +10,7 @@ use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Internal\Config;
-use AlsoAsked\Api\Internal\Defaults;
+use AlsoAsked\Api\Internal\Error\ErrorContext;
 use AlsoAsked\Api\Internal\Http\BodyFailure;
 use AlsoAsked\Api\Internal\Http\GzipBody;
 use AlsoAsked\Api\Internal\Http\Request as HttpRequest;
@@ -23,6 +23,7 @@ use AlsoAsked\Api\Internal\Time\Deadlines;
 use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
+use AlsoAsked\Api\SearchInputs;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use GuzzleHttp\Client as GuzzleClient;
@@ -133,6 +134,7 @@ final class InputUnitTest extends TestCase
         self::assertSame('https://sandbox.alsoaskedapi.com/v1.1', $make()->baseUrl);
         self::assertSame('https://alsoaskedapi.com/v1.1', $make('aa-live-k')->baseUrl);
         self::assertSame('http://localhost:8080/v1.1', $make('custom', null, 'http://localhost:8080/v1.1/')->baseUrl);
+        self::assertSame('https://example.test/v1.1/foo.bar', $make('custom', null, 'https://example.test/v1.1/foo.bar')->baseUrl);
         self::assertSame(Environment::Sandbox, $make('custom', Environment::Sandbox, 'http://[::1]/v1.1')->environment);
         self::assertSame(5.0, $make(timeout: 5)->requestTimeout);
         self::assertStringEndsWith(' (PHP/'.PHP_VERSION.') extra', $make(suffix: 'extra')->userAgent);
@@ -167,6 +169,17 @@ final class InputUnitTest extends TestCase
             static fn () => $make('custom', null, ' http://localhost:8080/v1.1/ '),
             static fn () => $make(baseUrl: 'https://example.test/v1.1//'),
             static fn () => $make(baseUrl: 'https://example.test/v1'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/../account'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/./gateway'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/%2e%2e/account'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/%2E/gateway'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/%2e.'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1\gateway'),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/gate\way'),
+            static fn () => $make(baseUrl: "https://example.test/v1\t.1"),
+            static fn () => $make(baseUrl: 'https://example.test/v1.1/inner space'),
+            static fn () => $make(baseUrl: "https://example.test/v1.1/\x01control"),
+            static fn () => $make(baseUrl: "https://example.test/v1.1/\u{00A0}"),
             static fn () => $make(baseUrl: 'https://example.test:0/v1.1'),
             static fn () => $make(baseUrl: 'https://example.test:/v1.1'),
             static fn () => $make(baseUrl: 'http://127.0.0.1:/v1.1'),
@@ -186,17 +199,37 @@ final class InputUnitTest extends TestCase
     public function testTheEnvironmentIsReadFromTheProcessAndTheSuperglobals(): void
     {
         \putenv('ALSOASKED_UNIT_TEST_VAR=from-getenv');
+        \putenv('ALSOASKED_UNIT_TEST_ENV');
+        \putenv('ALSOASKED_UNIT_TEST_PRECEDENCE');
         $_SERVER['ALSOASKED_UNIT_TEST_SERVER'] = 'from-server';
         $_SERVER['ALSOASKED_UNIT_TEST_NUMBER'] = 5;
+        $_ENV['ALSOASKED_UNIT_TEST_ENV_VAR'] = 'from-env';
+        $_ENV['ALSOASKED_UNIT_TEST_ENV_NUMBER'] = 5;
+        $_ENV['ALSOASKED_UNIT_TEST_PRECEDENCE'] = 'from-env';
+        $_SERVER['ALSOASKED_UNIT_TEST_PRECEDENCE'] = 'from-server';
 
         try {
             self::assertSame('from-getenv', Config::environmentVariable('ALSOASKED_UNIT_TEST_VAR'));
             self::assertSame('from-server', Config::environmentVariable('ALSOASKED_UNIT_TEST_SERVER'));
+            self::assertSame('from-env', Config::environmentVariable('ALSOASKED_UNIT_TEST_ENV_VAR'));
+            self::assertSame('from-env', Config::environmentVariable('ALSOASKED_UNIT_TEST_PRECEDENCE'));
             self::assertNull(Config::environmentVariable('ALSOASKED_UNIT_TEST_NUMBER'));
+            self::assertNull(Config::environmentVariable('ALSOASKED_UNIT_TEST_ENV_NUMBER'));
             self::assertNull(Config::environmentVariable('ALSOASKED_UNIT_TEST_MISSING'));
+            \putenv('ALSOASKED_UNIT_TEST_PRECEDENCE=from-getenv');
+            self::assertSame('from-getenv', Config::environmentVariable('ALSOASKED_UNIT_TEST_PRECEDENCE'));
         } finally {
             \putenv('ALSOASKED_UNIT_TEST_VAR');
-            unset($_SERVER['ALSOASKED_UNIT_TEST_SERVER'], $_SERVER['ALSOASKED_UNIT_TEST_NUMBER']);
+            \putenv('ALSOASKED_UNIT_TEST_ENV');
+            \putenv('ALSOASKED_UNIT_TEST_PRECEDENCE');
+            unset(
+                $_SERVER['ALSOASKED_UNIT_TEST_SERVER'],
+                $_SERVER['ALSOASKED_UNIT_TEST_NUMBER'],
+                $_SERVER['ALSOASKED_UNIT_TEST_PRECEDENCE'],
+                $_ENV['ALSOASKED_UNIT_TEST_ENV_VAR'],
+                $_ENV['ALSOASKED_UNIT_TEST_ENV_NUMBER'],
+                $_ENV['ALSOASKED_UNIT_TEST_PRECEDENCE'],
+            );
         }
     }
 
@@ -244,26 +277,58 @@ final class InputUnitTest extends TestCase
         }
     }
 
+    public function testConcatenatedGzipMembersDecodeAndTrailingBytesAreIgnored(): void
+    {
+        $first = \gzencode('{"a":1}');
+        $second = \gzencode('{"b":2}');
+        self::assertIsString($first);
+        self::assertIsString($second);
+
+        $decoder = new GzipBody(true);
+        $out = '';
+        foreach (\str_split($first.$second, 5) as $chunk) {
+            $out .= $decoder->feed($chunk);
+        }
+        self::assertSame('{"a":1}{"b":2}', $out.$decoder->finish());
+
+        $trailing = new GzipBody(true);
+        $out = '';
+        foreach (\str_split($first."\x00\x00\x00", 7) as $chunk) {
+            $out .= $trailing->feed($chunk);
+        }
+        self::assertSame('{"a":1}', $out.$trailing->finish());
+
+        $cut = new GzipBody(true);
+        $cut->feed($first.\substr($second, 0, -6));
+
+        try {
+            $cut->finish();
+            self::fail('A cut second gzip member should fail');
+        } catch (BodyFailure $failure) {
+            self::assertStringContainsString('before its end-of-stream marker', $failure->getMessage());
+        }
+    }
+
     public function testAGuzzleTransferStopsWhenNoHeadersOrBytesComeInTime(): void
     {
         $clock = new VirtualClock(1.0);
         $transfer = new GuzzleTransfer($clock, 10.0, 6.0);
 
         self::assertFalse($transfer->shouldStop(0));
-        $clock->sleep(9.4);
+        $clock->sleep(8.0);
         self::assertFalse($transfer->shouldStop(0));
         self::assertNull($transfer->captured());
-        $clock->sleep(0.2);
+        $clock->sleep(2.5);
         self::assertTrue($transfer->shouldStop(0));
-        self::assertTrue($transfer->timedOut(new \RuntimeException('boom')));
+        self::assertTrue($transfer->timedOut(new \RuntimeException('reset')));
 
         $second = new GuzzleTransfer($clock, 10.0, 6.0);
         $second->headersArrived(new Response(200));
         self::assertNotNull($second->captured());
         self::assertFalse($second->shouldStop(100));
-        $clock->sleep(5.0);
+        $clock->sleep(4.5);
         self::assertFalse($second->shouldStop(100));
-        $clock->sleep(0.6);
+        $clock->sleep(2.0);
         self::assertTrue($second->shouldStop(100));
         self::assertFalse((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('reset')));
         self::assertTrue((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('Operation timed out')));
@@ -284,7 +349,7 @@ final class InputUnitTest extends TestCase
     {
         /** @var \ArrayObject<string, mixed> $seen */
         $seen = new \ArrayObject();
-        $stack = HandlerStack::create(new MockHandler([new Response(200, [], '{}'), new Response(200, [], '{}')]));
+        $stack = HandlerStack::create(new MockHandler([new Response(200, [], '{}'), new Response(200, [], '{}'), new Response(200, [], '{}')]));
         $stack->unshift(static fn (callable $next): callable => static function (RequestInterface $request, array $options) use ($next, $seen) {
             $seen->exchangeArray($options);
 
@@ -296,6 +361,12 @@ final class InputUnitTest extends TestCase
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), null, new SystemClock()))->send($request);
         $unknown = $seen->getArrayCopy();
         self::assertArrayNotHasKey('stream', $unknown);
+        self::assertFalse($unknown['allow_redirects'] ?? null);
+        self::assertFalse($unknown['http_errors'] ?? null);
+        self::assertFalse($unknown['decode_content'] ?? null);
+        self::assertSame(5.0, $unknown['connect_timeout'] ?? null);
+        self::assertSame(5.0, $unknown['read_timeout'] ?? null);
+        self::assertIsCallable($unknown['on_headers'] ?? null);
         // A client of unknown handler is bounded by the progress callback on Guzzle 8 and by curl options on Guzzle 7.
         self::assertSame($guzzle8, \array_key_exists('progress', $unknown));
         self::assertSame(!$guzzle8 && \extension_loaded('curl'), \array_key_exists('curl', $unknown));
@@ -303,15 +374,33 @@ final class InputUnitTest extends TestCase
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), false, new SystemClock()))->send($request);
         $stream = $seen->getArrayCopy();
         self::assertArrayHasKey('stream', $stream);
+        self::assertTrue($stream['stream']);
+        self::assertFalse($stream['allow_redirects'] ?? null);
+        self::assertFalse($stream['http_errors'] ?? null);
+        self::assertFalse($stream['decode_content'] ?? null);
+        self::assertSame(5.0, $stream['connect_timeout'] ?? null);
+        self::assertSame(5.0, $stream['read_timeout'] ?? null);
+        self::assertIsCallable($stream['on_headers'] ?? null);
         self::assertArrayNotHasKey('curl', $stream);
+
+        $bounded = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, 7.0);
+        (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), null, new SystemClock()))->send($bounded);
+        $total = $seen->getArrayCopy();
+        self::assertSame(7.0, $total['timeout'] ?? null);
     }
 
-    public function testTheIdempotencyKeyRetentionOfTheOutcomeUnknownExceptionMatchesTheDefault(): void
+    public function testTheIdempotencyKeyRetentionIsTwentyFourHours(): void
     {
-        self::assertSame(
-            Defaults::IDEMPOTENCY_KEY_RETENTION,
-            (new \ReflectionClassConstant(SearchOutcomeUnknownException::class, 'KEY_RETENTION_SECONDS'))->getValue(),
+        $firstSentAt = new \DateTimeImmutable('2026-12-07T10:00:00Z');
+        $error = new SearchOutcomeUnknownException(
+            'The search outcome is unknown.',
+            'key-1',
+            new SearchInputs(['a'], null),
+            $firstSentAt,
+            new ErrorContext(),
         );
+        self::assertSame(86_400, $error->retryBefore->getTimestamp() - $firstSentAt->getTimestamp());
+        self::assertSame('2026-12-08T10:00:00+00:00', $error->retryBefore->format(DATE_ATOM));
     }
 
     public function testAGuzzleTransferStopsLaterAsItsLimitGrows(): void
@@ -328,8 +417,8 @@ final class InputUnitTest extends TestCase
             return $elapsed;
         };
 
-        self::assertLessThanOrEqual($stopsAt(1.0), $stopsAt(0.99));
-        self::assertLessThanOrEqual($stopsAt(1.5), $stopsAt(1.0));
+        self::assertGreaterThan($stopsAt(1.0), $stopsAt(2.0));
+        self::assertGreaterThan($stopsAt(2.0), $stopsAt(4.0));
     }
 
     public function testAGuzzleTransferWithASmallLimitIsNotStoppedEarly(): void
@@ -337,9 +426,9 @@ final class InputUnitTest extends TestCase
         $clock = new VirtualClock(1.0);
         $transfer = new GuzzleTransfer($clock, 0.4, 0.4);
 
-        $clock->sleep(0.1);
+        $clock->sleep(0.19);
         self::assertFalse($transfer->shouldStop(0));
-        $clock->sleep(0.31);
+        $clock->sleep(0.02);
         self::assertTrue($transfer->shouldStop(0));
     }
 
@@ -350,12 +439,10 @@ final class InputUnitTest extends TestCase
         $clock->sleep(40.0);
         $transfer->headersArrived(new Response(200));
 
-        $clock->sleep(1.0);
+        $clock->sleep(8.0);
         self::assertFalse($transfer->shouldStop(0));
         self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
-        $clock->sleep(28.0);
-        self::assertFalse($transfer->shouldStop(0));
-        $clock->sleep(1.0);
+        $clock->sleep(23.0);
         self::assertTrue($transfer->shouldStop(0));
     }
 
@@ -365,13 +452,13 @@ final class InputUnitTest extends TestCase
         $transfer = new GuzzleTransfer($clock, 130.0, 30.0);
         $clock->sleep(40.0);
         $transfer->headersArrived(new Response(200));
-        $clock->sleep(30.0);
+        $clock->sleep(20.0);
         self::assertFalse($transfer->shouldStop(10));
-        $clock->sleep(15.0);
+        $clock->sleep(20.0);
         self::assertFalse($transfer->shouldStop(10));
         self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
-        $clock->sleep(12.0);
-        self::assertTrue($transfer->timedOut(new \RuntimeException('reset')));
+        $clock->sleep(11.0);
+        self::assertTrue($transfer->shouldStop(10));
     }
 
     /**

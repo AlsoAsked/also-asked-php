@@ -10,6 +10,7 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\RateLimitException;
+use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
 use GuzzleHttp\Handler\MockHandler;
@@ -41,12 +42,9 @@ final class AlsoAskedClientTest extends TestCase
         /** @var \ArrayObject<int, RequestInterface> $sent */
         $sent = new \ArrayObject();
 
-        /** @var \ArrayObject<string, mixed> $options */
-        $options = new \ArrayObject();
         $stack = HandlerStack::create(new MockHandler([new Response(503, ['Content-Type' => 'application/json'], '{"status":"internal_server"}')]));
-        $stack->unshift(static fn (callable $next): callable => static function (RequestInterface $request, array $given) use ($next, $sent, $options) {
+        $stack->unshift(static fn (callable $next): callable => static function (RequestInterface $request, array $given) use ($next, $sent) {
             $sent->append($request);
-            $options->exchangeArray($given);
 
             return $next($request, $given);
         });
@@ -69,18 +67,40 @@ final class AlsoAskedClientTest extends TestCase
 
         self::assertCount(1, $sent);
         $request = $sent->getArrayCopy()[0] ?? self::fail('No request was sent');
+        $config = ClientFactory::config($client);
+        self::assertSame(Environment::Sandbox, $client->environment());
+        self::assertSame(Environment::Sandbox, $config->environment);
+        self::assertSame('http://127.0.0.1:9/custom/v1.1', $config->baseUrl);
+        self::assertSame(7.0, $config->requestTimeout);
+        self::assertSame(0, $config->maxRetries);
+        self::assertSame(3.0, $config->maxRetryWait);
+        self::assertStringContainsString('my-app/1.0', $config->userAgent);
         self::assertSame('http://127.0.0.1:9/custom/v1.1/account', (string) $request->getUri());
         self::assertStringContainsString('my-app/1.0', $request->getHeaderLine('User-Agent'));
-        self::assertEqualsWithDelta(7.0, $options->getArrayCopy()['connect_timeout'] ?? null, 0.0001);
     }
 
     public function testTheMaxRetryWaitIsTheLongestRetryAfterThatIsSlept(): void
     {
+        $sent = 0;
         $stack = HandlerStack::create(new MockHandler([new Response(429, ['Retry-After' => '5', 'Content-Type' => 'application/json'], '{"status":"rate_limit_exceeded"}')]));
+        $stack->unshift(static function (callable $next) use (&$sent): callable {
+            return static function (RequestInterface $request, array $options) use ($next, &$sent) {
+                ++$sent;
+
+                return $next($request, $options);
+            };
+        });
         $client = new AlsoAskedClient(self::SANDBOX_KEY, maxRetries: 1, maxRetryWait: 3, httpClient: new \GuzzleHttp\Client(['handler' => $stack]));
 
-        $this->expectException(RateLimitException::class);
-        $client->getAccount();
+        try {
+            $client->getAccount();
+            self::fail('A Retry-After above maxRetryWait is not slept');
+        } catch (RateLimitException $error) {
+            self::assertSame(1, $error->attempts);
+            self::assertSame(5.0, $error->retryAfter);
+            self::assertTrue($error->retryable);
+        }
+        self::assertSame(1, $sent);
     }
 
     public function testAKeyFromTheOtherEnvironmentFailsLocallyWithoutShowingTheKey(): void
@@ -107,6 +127,10 @@ final class AlsoAskedClientTest extends TestCase
     {
         $client = new AlsoAskedClient(self::SANDBOX_KEY, httpClient: new \GuzzleHttp\Client());
 
+        self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $client->newIdempotencyKey());
+        self::assertNotSame($client->newIdempotencyKey(), $client->newIdempotencyKey());
+
+        $client->close();
         self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $client->newIdempotencyKey());
         self::assertNotSame($client->newIdempotencyKey(), $client->newIdempotencyKey());
     }
@@ -138,13 +162,25 @@ final class AlsoAskedClientTest extends TestCase
 
     public function testFromEnvReadsTheKeyAndTheBaseUrl(): void
     {
+        /** @var \ArrayObject<int, RequestInterface> $sent */
+        $sent = new \ArrayObject();
+        $stack = HandlerStack::create(new MockHandler([new Response(200, ['Content-Type' => 'application/json'], '{"id":"a-1"}')]));
+        $stack->unshift(static function (callable $next) use ($sent): callable {
+            return static function (RequestInterface $request, array $options) use ($next, $sent) {
+                $sent->append($request);
+
+                return $next($request, $options);
+            };
+        });
         \putenv('ALSOASKED_API_KEY='.self::SANDBOX_KEY);
         \putenv('ALSOASKED_BASE_URL=http://127.0.0.1:9/v1.1/');
 
         try {
-            $client = AlsoAskedClient::fromEnv(httpClient: new \GuzzleHttp\Client());
-            self::assertSame(['environment' => 'sandbox', 'baseUrl' => 'http://127.0.0.1:9/v1.1'], $client->__debugInfo());
+            $client = AlsoAskedClient::fromEnv(httpClient: new \GuzzleHttp\Client(['handler' => $stack]));
             self::assertSame(Environment::Sandbox, $client->environment());
+            $client->getAccount();
+            $request = $sent->getArrayCopy()[0] ?? self::fail('No request was sent');
+            self::assertSame('http://127.0.0.1:9/v1.1/account', (string) $request->getUri());
         } finally {
             \putenv('ALSOASKED_API_KEY');
             \putenv('ALSOASKED_BASE_URL');
@@ -196,7 +232,6 @@ final class AlsoAskedClientTest extends TestCase
             'startSearch' => static fn (): mixed => $client->startSearch([]),
             'waitForSearch' => static fn (): mixed => $client->waitForSearch('bad!'),
             'iterateSearches' => static fn (): mixed => \iterator_to_array($client->iterateSearches(), false),
-            'newIdempotencyKey' => static fn (): mixed => $client->newIdempotencyKey(),
         ];
 
         foreach ($calls as $name => $call) {

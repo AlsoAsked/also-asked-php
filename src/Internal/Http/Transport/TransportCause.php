@@ -30,19 +30,26 @@ final class TransportCause extends \RuntimeException
     public static function of(
         #[\SensitiveParameter]
         \Throwable $original,
+        #[\SensitiveParameter]
+        string $apiKey = '',
     ): self {
         while ($original instanceof BodyFailure && $original->getPrevious() !== null) {
             $original = $original->getPrevious();
         }
 
-        return self::fromDescription($original::class, $original->getMessage(), (int) $original->getCode());
+        return self::fromDescription($original::class, $original->getMessage(), (int) $original->getCode(), $apiKey);
     }
 
     /**
      * A cause from the class, message and code of a failure whose exception cannot be kept.
      */
-    public static function fromDescription(string $class, string $message, int $code): self
-    {
-        return new self($class.': '.$message, $code);
+    public static function fromDescription(
+        string $class,
+        string $message,
+        int $code,
+        #[\SensitiveParameter]
+        string $apiKey = '',
+    ): self {
+        return new self($class.': '.($apiKey === '' ? $message : \str_replace($apiKey, '[redacted]', $message)), $code);
     }
 }

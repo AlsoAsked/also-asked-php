@@ -37,8 +37,11 @@ final class Messages
     /**
      * The first characters of a body, cut at a code point and with invalid bytes replaced.
      */
-    public static function excerpt(string $body): string
+    public static function excerpt(string $body, #[\SensitiveParameter] string $apiKey = ''): string
     {
+        if ($apiKey !== '') {
+            $body = \str_replace($apiKey, '[redacted]', $body);
+        }
         // Four bytes per code point is the most there is, and a cut inside a character becomes U+FFFD.
         $head = \substr($body, 0, Defaults::BODY_EXCERPT_LENGTH * 4);
         $encoded = \json_encode($head, JSON_INVALID_UTF8_SUBSTITUTE);
@@ -179,17 +182,20 @@ final class Messages
     /**
      * The message of an error response, with the sentence about waiting and the request IDs.
      *
-     * @param class-string $class the exception class the response maps to
-     * @param null|string $typedMessage the `message` of a typed error body, which replaces the SDK's own wording
+     * @param Classification $classified the response's class and, when typed, its message
      */
     public static function forResponse(
-        string $class,
-        ?string $typedMessage,
+        Classification $classified,
         Response $response,
         ?float $retryAfter,
         RequestIdentity $identity,
+        #[\SensitiveParameter]
+        string $apiKey = '',
     ): string {
-        return ($typedMessage ?? self::untyped($response, $retryAfter))
+        $class = $classified->class;
+        $typedMessage = $classified->message;
+
+        return ($typedMessage ?? self::untyped($response, $retryAfter, $apiKey))
             .self::waitSentence($class, $typedMessage, $response, $retryAfter)
             .$identity->suffix();
     }
@@ -197,18 +203,25 @@ final class Messages
     /**
      * The message of an error response that has no typed body: Cloudflare's, an HTML page, an empty body.
      */
-    public static function untyped(Response $response, ?float $retryAfter): string
-    {
+    public static function untyped(
+        Response $response,
+        ?float $retryAfter,
+        #[\SensitiveParameter]
+        string $apiKey = '',
+    ): string {
         if ($response->unsupportedEncoding !== null) {
-            return "The response used the Content-Encoding '{$response->unsupportedEncoding}', "
+            $encoding = self::scrub($response->unsupportedEncoding, $apiKey);
+
+            return "The response used the Content-Encoding '{$encoding}', "
                 ."which this SDK can't decode.";
         }
         $body = $response->errorBody();
         if ($body->hasNumericStatus()) {
-            return self::cloudflare($response, $retryAfter);
+            return self::cloudflare($response, $retryAfter, $apiKey);
         }
+        $message = $body->string('message');
 
-        return $body->string('message') ?? self::bySituation($response);
+        return $message === null ? self::bySituation($response, $apiKey) : self::scrub($message, $apiKey);
     }
 
     /**
@@ -246,11 +259,15 @@ final class Messages
     /**
      * Cloudflare's own error body: its error code and Ray ID, and the wait of a 429.
      */
-    private static function cloudflare(Response $response, ?float $retryAfter): string
-    {
+    private static function cloudflare(
+        Response $response,
+        ?float $retryAfter,
+        #[\SensitiveParameter]
+        string $apiKey = '',
+    ): string {
         $body = $response->errorBody();
-        $code = $body->scalarText('error_code') ?? 'unknown';
-        $ray = $response->observedRayId() ?? 'unknown';
+        $code = self::scrub($body->scalarText('error_code') ?? 'unknown', $apiKey);
+        $ray = self::scrub($response->observedRayId() ?? 'unknown', $apiKey);
         $text = "Cloudflare returned error {$code} ({$response->status}). Ray ID {$ray}.";
         if ($response->status !== 429 || $retryAfter === null) {
             return $text;
@@ -262,10 +279,11 @@ final class Messages
     /**
      * The message for a response that names nothing: by its status and what its content type says.
      */
-    private static function bySituation(Response $response): string
+    private static function bySituation(Response $response, #[\SensitiveParameter] string $apiKey = ''): string
     {
         $status = $response->status;
-        $contentType = $response->contentType();
+        $rawContentType = $response->contentType();
+        $contentType = $rawContentType === null ? null : self::scrub($rawContentType, $apiKey);
         if ($status === 404 || $status === 405) {
             return "The AlsoAsked API didn't send this {$status} response. Check the base URL and the HTTP method.";
         }
@@ -278,5 +296,13 @@ final class Messages
         }
 
         return "The AlsoAsked API returned {$status} with a {$contentType} body.";
+    }
+
+    /**
+     * The text with every occurrence of the API key replaced.
+     */
+    private static function scrub(string $text, string $apiKey): string
+    {
+        return $apiKey === '' ? $text : \str_replace($apiKey, '[redacted]', $text);
     }
 }

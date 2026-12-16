@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
+use AlsoAsked\Api\AlsoAskedClient;
+use AlsoAsked\Api\Testing\WebhookSigner;
+use AlsoAsked\Api\Webhooks;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
@@ -32,5 +35,22 @@ final class SecretFormsTest extends TestCase
         \proc_close($process);
 
         self::assertSame("ok\n", $output);
+    }
+
+    public function testTheApiKeyAndSigningKeyParametersAreMarkedSensitive(): void
+    {
+        foreach ([
+            [AlsoAskedClient::class, '__construct', 'apiKey'],
+            [Webhooks::class, 'verify', 'signingKey'],
+            [WebhookSigner::class, 'sign', 'signingKey'],
+        ] as [$class, $method, $parameter]) {
+            $parameters = \array_filter(
+                (new \ReflectionMethod($class, $method))->getParameters(),
+                static fn (\ReflectionParameter $item): bool => $item->getName() === $parameter,
+            );
+            $found = \reset($parameters);
+            self::assertInstanceOf(\ReflectionParameter::class, $found, "{$class}::{$method} has no {$parameter}");
+            self::assertNotSame([], $found->getAttributes(\SensitiveParameter::class));
+        }
     }
 }

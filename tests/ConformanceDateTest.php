@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AlsoAsked\Api\Tests;
 
+use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Tests\Conformance\ScriptedTransport;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
@@ -46,6 +47,25 @@ final class ConformanceDateTest extends TestCase
         );
     }
 
+    public function testDateIsOmittedWhenTheReplyListsItAsOmitted(): void
+    {
+        $transport = $this->transport([$this->exchange('x1', '/search/one', null, ['omitHeaders' => ['Date']])]);
+        $reply = $transport->send($this->request('GET', '/search/one'));
+
+        self::assertSame([], self::dates($reply));
+        self::assertNull($reply->header('Date'));
+    }
+
+    public function testARepliesOwnDateIsKeptWithoutADuplicate(): void
+    {
+        $date = 'Tue, 01 Dec 2026 12:00:30 GMT';
+        $transport = $this->transport([$this->exchange('x1', '/search/one', null, ['headers' => [['Date', $date]]])]);
+        $reply = $transport->send($this->request('GET', '/search/one'));
+
+        self::assertSame([['Date', $date]], self::dates($reply));
+        self::assertSame($date, $reply->header('Date'));
+    }
+
     /**
      * @param list<array<string, mixed>> $exchanges
      */
@@ -60,10 +80,11 @@ final class ConformanceDateTest extends TestCase
 
     /**
      * @param null|array{0: float, 1: float} $window
+     * @param array<string, mixed> $reply
      *
      * @return array<string, mixed>
      */
-    private function exchange(string $id, string $path, ?array $window): array
+    private function exchange(string $id, string $path, ?array $window, array $reply = []): array
     {
         return [
             'id' => $id,
@@ -75,8 +96,16 @@ final class ConformanceDateTest extends TestCase
                 'body' => null,
                 'headers' => ['required' => [], 'forbidden' => [], 'exactlyOnce' => []],
             ],
-            'reply' => ['status' => 200, 'body' => ['json' => []]],
+            'reply' => ['status' => 200, 'body' => ['json' => []]] + $reply,
         ];
+    }
+
+    /**
+     * @return list<array{string, string}>
+     */
+    private static function dates(Reply $reply): array
+    {
+        return \array_values(\array_filter($reply->headers, static fn (array $header): bool => \strcasecmp($header[0], 'Date') === 0));
     }
 
     private function request(string $method, string $path): Request

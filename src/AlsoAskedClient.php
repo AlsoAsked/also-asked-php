@@ -429,23 +429,29 @@ final class AlsoAskedClient
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
     ): iterable {
-        return $this->engine()->history->walk($page ?? 1, $count ?? Defaults::ITERATE_SEARCHES_COUNT, $deadline);
+        return $this->engine()->history->walk(
+            $page ?? 1,
+            $count ?? Defaults::ITERATE_SEARCHES_COUNT,
+            $deadline,
+            $this->ensureOpen(...),
+        );
     }
 
     /**
      * Create an idempotency key (a UUID v4) to store before calling performSearch() or startSearch().
+     *
+     * The key is generated locally and sends nothing, so it is usable after close().
      *
      * ```php
      * $key = $client->newIdempotencyKey();
      * // Store $key with the job, then pass it as SearchOptions::$idempotencyKey.
      * ```
      *
-     * @throws ConfigurationException when the client is closed
      * @throws InvalidArgumentException
      */
     public function newIdempotencyKey(): string
     {
-        return Arguments::idempotencyKey($this->engine()->seams->newKey());
+        return Arguments::idempotencyKey($this->engine->seams->newKey());
     }
 
     /**
@@ -455,10 +461,20 @@ final class AlsoAskedClient
      */
     private function engine(): Engine
     {
+        $this->ensureOpen();
+
+        return $this->engine;
+    }
+
+    /**
+     * Refuse a call on a closed client.
+     *
+     * @throws ConfigurationException when the client is closed
+     */
+    private function ensureOpen(): void
+    {
         if ($this->closed) {
             throw new ConfigurationException('The client is closed. Create a new AlsoAskedClient to make more calls.');
         }
-
-        return $this->engine;
     }
 }

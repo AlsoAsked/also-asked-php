@@ -277,10 +277,11 @@ final class RetryUnitTest extends TestCase
         $before = $clock->monotonic();
 
         $clock->sleep(0.0);
-        $clock->sleep(0.01);
+        $clock->sleep(0.05);
 
         self::assertGreaterThan(1_700_000_000.0, $clock->now());
-        self::assertGreaterThanOrEqual($before + 0.009, $clock->monotonic());
+        self::assertGreaterThanOrEqual($before, $clock->monotonic());
+        self::assertGreaterThanOrEqual($before + 0.045, $clock->monotonic());
     }
 
     private function context(?string $key): SearchLedger

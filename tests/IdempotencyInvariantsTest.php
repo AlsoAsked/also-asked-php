@@ -150,6 +150,12 @@ final class IdempotencyInvariantsTest extends TestCase
         $ambiguous = \array_intersect($actions, self::AMBIGUOUS) !== [];
         $problems = [];
         $isUnknown = $error instanceof SearchOutcomeUnknownException;
+        if ($error === null && $last !== null && !\in_array($last, ['ok', 'garbage'], true)) {
+            $problems[] = "{$label}: the call returned normally after {$last}";
+        }
+        if ($error !== null && $last === 'ok') {
+            $problems[] = "{$label}: a complete 2xx was reported as an error";
+        }
         if ($error !== null && !\in_array($last, ['ok', 'garbage'], true) && $ambiguous) {
             $proved = \in_array($last, self::PROOFS, true);
             if (!$proved && !$isUnknown) {
@@ -162,8 +168,12 @@ final class IdempotencyInvariantsTest extends TestCase
         if ($isUnknown && !$ambiguous && $deadline === null) {
             $problems[] = "{$label}: outcome unknown with no ambiguous attempt";
         }
-        if ($error instanceof UnexpectedResponseException && $last === 'garbage' && $ambiguous && $error->idempotencyKey === null) {
-            $problems[] = "{$label}: an undecodable 2xx after ambiguity carries no key";
+        if ($last === 'garbage') {
+            if (!$error instanceof UnexpectedResponseException) {
+                $problems[] = "{$label}: an undecodable 2xx did not raise UnexpectedResponseException";
+            } elseif ($ambiguous && $error->idempotencyKey === null) {
+                $problems[] = "{$label}: an undecodable 2xx after ambiguity carries no key";
+            }
         }
 
         return $problems;

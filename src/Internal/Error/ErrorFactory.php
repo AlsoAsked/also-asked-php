@@ -32,7 +32,21 @@ use AlsoAsked\Api\Model\ResponseMeta;
  */
 final class ErrorFactory
 {
-    public function __construct(private readonly Clock $clock) {}
+    private readonly Redactor $redactor;
+
+    private readonly \SensitiveParameterValue $key;
+
+    /**
+     * Build errors for a client's API key.
+     */
+    public function __construct(
+        private readonly Clock $clock,
+        #[\SensitiveParameter]
+        string $apiKey = '',
+    ) {
+        $this->key = new \SensitiveParameterValue($apiKey);
+        $this->redactor = new Redactor($apiKey);
+    }
 
     /**
      * What an error response tells about its call, to keep for the wait timeout that may follow.
@@ -83,9 +97,18 @@ final class ErrorFactory
             return $this->redirect($response, $facts, $seen);
         }
         $retryAfter = $response->retryAfter($this->clock->now());
-        $classified = ErrorClassifier::classify($response->status, $response->errorBody(), $response->header('Allow'));
+        $classified = $this->redactor->classification(
+            ErrorClassifier::classify($response->status, $response->errorBody(), $response->header('Allow')),
+        );
+        $facts = $this->redactor->facts($facts);
         $identity = $facts->identity;
-        $message = Messages::forResponse($classified->class, $classified->message, $response, $retryAfter, $identity);
+        $message = Messages::forResponse(
+            $classified,
+            $response,
+            $retryAfter,
+            $identity,
+            $this->apiKey(),
+        );
         // A typed not_found means the search is gone, so waiting for it would only 404 again.
         if ($classified->class !== NotFoundException::class) {
             $message = $this->known($facts, $identity, $message);
@@ -95,7 +118,7 @@ final class ErrorFactory
             $classified,
             $message,
             $response,
-            $facts->context($seen->meta, $retryAfter),
+            $facts->context($this->redactor->meta($seen->meta), $retryAfter),
             $facts->resumePage,
         );
     }
@@ -112,19 +135,22 @@ final class ErrorFactory
         ?string $resendKey,
         \Throwable $cause,
     ): UnexpectedResponseException {
+        $facts = $this->redactor->facts($facts);
         $seen = $this->observe($response, $facts);
         $identity = $facts->identity;
+        $encoding = $this->redactor->nullable($response->unsupportedEncoding);
+        $cause = $this->redactor->cause($cause);
 
         return new UnexpectedResponseException(
             $this->known(
                 $facts,
                 $identity,
-                Messages::decodeFailure($response->status, $identity, $resendKey, $response->unsupportedEncoding),
+                Messages::decodeFailure($response->status, $identity, $resendKey, $encoding),
             ),
             $response->status,
-            $facts->context($seen->meta, null),
-            $response->contentType(),
-            Messages::excerpt($response->body),
+            $facts->context($this->redactor->meta($seen->meta), null),
+            $this->redactor->nullable($response->contentType()),
+            Messages::excerpt($response->body, $this->apiKey()),
             null,
             $cause,
         );
@@ -140,12 +166,14 @@ final class ErrorFactory
         ?float $retryAfter,
         ?\Throwable $cause,
     ): SearchOutcomeUnknownException {
+        $facts = $this->redactor->facts($facts);
+
         return new SearchOutcomeUnknownException(
             Messages::outcomeUnknown($unknown, $facts),
             $unknown->key,
             $unknown->inputs,
             $unknown->firstSentAt,
-            $facts->context($meta, $retryAfter),
+            $facts->context($this->redactor->meta($meta), $retryAfter),
             $cause,
         );
     }
@@ -155,6 +183,8 @@ final class ErrorFactory
      */
     public function waitTimeout(string $searchId, WaitFacts $facts): SearchWaitTimeoutException
     {
+        $facts = $this->redactor->waitFacts($facts);
+
         return new SearchWaitTimeoutException(
             Messages::waitTimeout($searchId, $facts->identity),
             $facts->context($searchId),
@@ -168,9 +198,11 @@ final class ErrorFactory
      */
     public function deletedOnStart(string $searchId, CallFacts $facts, ResponseMeta $meta): SearchDeletedException
     {
+        $facts = $this->redactor->facts($facts);
+
         return new SearchDeletedException(
             Messages::deletedOnStart($searchId, $facts->identity),
-            $facts->context($meta, null),
+            $facts->context($this->redactor->meta($meta), null),
             $facts->idempotencyKey,
         );
     }
@@ -180,9 +212,11 @@ final class ErrorFactory
      */
     public function deletedWhileWaiting(string $searchId, CallFacts $facts, ResponseMeta $meta): SearchDeletedException
     {
+        $facts = $this->redactor->facts($facts);
+
         return new SearchDeletedException(
             Messages::deletedWhileWaiting($searchId, $facts->identity),
-            $facts->context($meta, null),
+            $facts->context($this->redactor->meta($meta), null),
             $facts->idempotencyKey,
         );
     }
@@ -192,9 +226,11 @@ final class ErrorFactory
      */
     public function noResponse(CallFacts $facts, ?\Throwable $cause, ?ResponseMeta $meta): ApiConnectionException
     {
+        $facts = $this->redactor->facts($facts);
+
         return new ApiConnectionException(
             $this->known($facts, $facts->identity, Messages::noResponse($facts->identity)),
-            $facts->context($meta, null),
+            $facts->context($this->redactor->meta($meta), null),
             $cause,
         );
     }
@@ -204,9 +240,11 @@ final class ErrorFactory
      */
     public function timeout(CallFacts $facts, ?\Throwable $cause, ?ResponseMeta $meta): ApiTimeoutException
     {
+        $facts = $this->redactor->facts($facts);
+
         return new ApiTimeoutException(
             $this->known($facts, $facts->identity, Messages::timeout($facts->identity)),
-            $facts->context($meta, null),
+            $facts->context($this->redactor->meta($meta), null),
             $cause,
         );
     }
@@ -216,6 +254,8 @@ final class ErrorFactory
      */
     public function deadlineTimeout(CallFacts $facts): ApiTimeoutException
     {
+        $facts = $this->redactor->facts($facts);
+
         return new ApiTimeoutException(
             Messages::deadlineTimeout($facts->identity, $facts->attempts),
             $facts->context(null, null),
@@ -242,15 +282,16 @@ final class ErrorFactory
      */
     private function redirect(Response $response, CallFacts $facts, Observation $seen): UnexpectedResponseException
     {
-        $location = $response->header('Location');
+        $location = $this->redactor->nullable($response->header('Location'));
+        $facts = $this->redactor->facts($facts);
         $retryAfter = $response->retryAfter($this->clock->now());
 
         return new UnexpectedResponseException(
             $this->known($facts, $facts->identity, Messages::redirect($location, $facts->identity)),
             $response->status,
-            $facts->context($seen->meta, $retryAfter),
-            $response->contentType(),
-            Messages::excerpt($response->body),
+            $facts->context($this->redactor->meta($seen->meta), $retryAfter),
+            $this->redactor->nullable($response->contentType()),
+            Messages::excerpt($response->body, $this->apiKey()),
             $location,
         );
     }
@@ -265,7 +306,9 @@ final class ErrorFactory
         ErrorContext $context,
         ?int $resumePage,
     ): ApiException {
-        $type = $response->errorBody()->type();
+        $type = $this->redactor->nullable($response->errorBody()->type());
+        $contentType = $this->redactor->nullable($response->contentType());
+        $bodyExcerpt = Messages::excerpt($response->body, $this->apiKey());
 
         return match ($classified->class) {
             RateLimitException::class => new RateLimitException(
@@ -293,10 +336,20 @@ final class ErrorFactory
                 $type,
                 $classified->retryable,
                 $context,
-                $type === null ? $response->contentType() : null,
-                $type === null ? Messages::excerpt($response->body) : null,
+                $type === null ? $contentType : null,
+                $type === null ? $bodyExcerpt : null,
             ),
             default => new ($classified->class)($message, $response->status, $type, $classified->retryable, $context),
         };
+    }
+
+    /**
+     * The API key held by this error factory.
+     */
+    private function apiKey(): string
+    {
+        $key = $this->key->getValue();
+
+        return \is_string($key) ? $key : '';
     }
 }

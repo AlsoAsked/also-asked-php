@@ -67,28 +67,41 @@ final readonly class History
      * A number of seconds bounds each page request; a point in time bounds them all. A RateLimitException carries the
      * page to resume from. The deadline is checked now, not at the first step.
      *
+     * @param \Closure(): void $ensureOpen refuses a page when the client has been closed
+     *
      * @return \Generator<int, SearchSummary>
      *
      * @throws AlsoAskedException
      */
-    public function walk(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
-    {
+    public function walk(
+        int $page,
+        int $count,
+        \DateTimeInterface|float|int|null $deadline,
+        \Closure $ensureOpen,
+    ): \Generator {
         $this->deadlines->seconds($deadline);
 
-        return $this->pages($page, $count, $deadline);
+        return $this->pages($page, $count, $deadline, $ensureOpen);
     }
 
     /**
      * The searches of every page from `$page` on, each once, until a page comes back short.
      *
+     * @param \Closure(): void $ensureOpen refuses a page when the client has been closed
+     *
      * @return \Generator<int, SearchSummary>
      *
      * @throws AlsoAskedException
      */
-    private function pages(int $page, int $count, \DateTimeInterface|float|int|null $deadline): \Generator
-    {
+    private function pages(
+        int $page,
+        int $count,
+        \DateTimeInterface|float|int|null $deadline,
+        \Closure $ensureOpen,
+    ): \Generator {
         $seen = [];
         for ($current = $page;; ++$current) {
+            $ensureOpen();
             $result = $this->page($current, $count, $deadline, $current);
             foreach ($result->results as $item) {
                 if (!isset($seen[$item->id])) {

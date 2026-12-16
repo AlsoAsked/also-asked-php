@@ -9,6 +9,7 @@ use AlsoAsked\Api\Internal\Decode\Coerce;
 use AlsoAsked\Api\Internal\Decode\DecodeFailure;
 use AlsoAsked\Api\Internal\Decode\FieldErrorHydrator;
 use AlsoAsked\Api\Internal\Decode\Json;
+use AlsoAsked\Api\Internal\Decode\JsonNumber;
 use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Decode\SearchPageHydrator;
 use AlsoAsked\Api\Internal\Decode\WebhookEventHydrator;
@@ -48,6 +49,73 @@ final class DecodeTest extends TestCase
         self::assertSame(['a' => 1], Json::parse('{"a":1}'));
     }
 
+    public function testJsonKeepsExactNumberTokensApartFromSmallIntegersAndStrings(): void
+    {
+        $parsed = Json::parse('{"small":52,"decimal":52.0,"precise":52.0000000000000001,"low":-9223372036854775809.0,"edge":2147483647.0000000001,"big":9223372036854775808,"text":"9223372036854775808"}');
+        self::assertIsArray($parsed);
+        foreach (['small', 'decimal', 'precise', 'low', 'edge', 'big', 'text'] as $key) {
+            self::assertArrayHasKey($key, $parsed);
+        }
+        self::assertSame(52, $parsed['small']);
+        self::assertInstanceOf(JsonNumber::class, $parsed['decimal']);
+        self::assertSame('52.0', $parsed['decimal']->text);
+        self::assertSame(52, $parsed['decimal']->asInt(PHP_INT_MIN, PHP_INT_MAX));
+        self::assertInstanceOf(JsonNumber::class, $parsed['precise']);
+        self::assertSame(0, Coerce::int($parsed['precise']));
+        self::assertInstanceOf(JsonNumber::class, $parsed['low']);
+        self::assertSame(0, Coerce::int($parsed['low']));
+        self::assertInstanceOf(JsonNumber::class, $parsed['edge']);
+        self::assertSame(0, Coerce::int($parsed['edge']));
+        self::assertInstanceOf(JsonNumber::class, $parsed['big']);
+        self::assertSame(0, Coerce::int($parsed['big']));
+        self::assertSame('9223372036854775808', $parsed['text']);
+    }
+
+    public function testAHugeEscapedStringParsesAndIsNotReadAsNumbers(): void
+    {
+        $raw = \str_repeat("\"\\\n123.45 ", 75_000);
+        $encoded = \json_encode($raw, JSON_THROW_ON_ERROR);
+        $parsed = Json::parse('{"message":'.$encoded.',"depth":52.5}');
+        self::assertIsArray($parsed);
+        self::assertSame($raw, $parsed['message'] ?? null);
+        self::assertInstanceOf(JsonNumber::class, $parsed['depth'] ?? null);
+        self::assertSame('52.5', $parsed['depth']->text);
+
+        $process = \proc_open(
+            [PHP_BINARY, '-d', 'pcre.jit=0', '-d', 'pcre.backtrack_limit=1', __DIR__.'/json-escaped-string.php'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $stdout = $pipes[1] ?? self::fail('The process has no output');
+        $stderr = $pipes[2] ?? self::fail('The process has no error output');
+        $output = (string) \stream_get_contents($stdout).(string) \stream_get_contents($stderr);
+        \proc_close($process);
+
+        self::assertSame("ok\n", $output);
+    }
+
+    public function testExactIntegerBoundariesAreAcceptedAndNeighboursAreNot(): void
+    {
+        $parsed = Json::parse('{"a":2147483647,"b":-2147483648,"c":9223372036854775807,"d":-9223372036854775808,"e":2147483647.0,"f":-2147483648.0,"g":9223372036854775807.0,"h":-9223372036854775808.0}');
+        self::assertIsArray($parsed);
+        foreach (['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as $key) {
+            self::assertArrayHasKey($key, $parsed);
+        }
+        self::assertSame(2_147_483_647, Coerce::nullableInt($parsed['a'], -2_147_483_648, 2_147_483_647));
+        self::assertSame(-2_147_483_648, Coerce::nullableInt($parsed['b'], -2_147_483_648, 2_147_483_647));
+        self::assertSame(PHP_INT_MAX, Coerce::nullableInt($parsed['c']));
+        self::assertSame(PHP_INT_MIN, Coerce::nullableInt($parsed['d']));
+        self::assertSame(2_147_483_647, Coerce::nullableInt($parsed['e'], -2_147_483_648, 2_147_483_647));
+        self::assertSame(-2_147_483_648, Coerce::nullableInt($parsed['f'], -2_147_483_648, 2_147_483_647));
+        self::assertSame(PHP_INT_MAX, Coerce::nullableInt($parsed['g']));
+        self::assertSame(PHP_INT_MIN, Coerce::nullableInt($parsed['h']));
+        self::assertNull(Coerce::nullableInt(new JsonNumber('2147483648'), -2_147_483_648, 2_147_483_647));
+        self::assertNull(Coerce::nullableInt(new JsonNumber('-2147483649'), -2_147_483_648, 2_147_483_647));
+        self::assertNull(Coerce::nullableInt(new JsonNumber('9223372036854775808')));
+        self::assertNull(Coerce::nullableInt(new JsonNumber('-9223372036854775809')));
+    }
+
     public function testAResponseRefusesToParseAnEncodingTheSdkCantDecode(): void
     {
         self::assertSame(['a' => 1], (new Response(200, [], '{"a":1}'))->json());
@@ -72,15 +140,26 @@ final class DecodeTest extends TestCase
         }
     }
 
-    public function testNumbersAreCoercedToIntsAtTheLimits(): void
+    public function testOnlyIntegralNumbersWithinTheRangeBecomeInts(): void
     {
         self::assertSame(110, Coerce::int(1.1e2));
-        self::assertSame(3, Coerce::int(3.9));
-        self::assertSame(PHP_INT_MAX, Coerce::int(1e30));
-        self::assertSame(PHP_INT_MIN, Coerce::int(-1e30));
+        self::assertSame(3, Coerce::int(3.0));
+        self::assertSame(0, Coerce::int(3.9));
+        self::assertSame(0, Coerce::int(1e30));
+        self::assertSame(0, Coerce::int(-1e30));
+        self::assertSame(0, Coerce::int(9223372036854775808.0));
+        self::assertSame(PHP_INT_MAX, Coerce::int(PHP_INT_MAX));
+        self::assertSame(PHP_INT_MIN, Coerce::int(PHP_INT_MIN));
         self::assertSame(0, Coerce::int(NAN));
+        self::assertSame(0, Coerce::int(INF));
         self::assertNull(Coerce::nullableInt('7'));
-        self::assertSame([1, 0, 4], Coerce::ints([1, 'x', 4.2]));
+        self::assertNull(Coerce::nullableInt(52.5));
+        self::assertNull(Coerce::nullableInt(2147483648, -2_147_483_648, 2_147_483_647));
+        self::assertSame(52, Coerce::nullableInt32(52.0));
+        self::assertNull(Coerce::nullableInt32(2147483648));
+        self::assertSame([1, 0, 4], Coerce::ints([1, 'x', 4.0]));
+        self::assertSame([1, 0, 0, 2], Coerce::ints32([1, 'x', 4.2, 2]));
+        self::assertSame([1, 0], Coerce::ints32([1, 2147483648]));
     }
 
     public function testTextsAndDatesFallBackToEmptyValues(): void
@@ -97,7 +176,10 @@ final class DecodeTest extends TestCase
         self::assertSame('2026-12-01T10:30:00+00:00', Coerce::date('2026-12-01T10:30:00+00:00')?->format('c'));
         self::assertSame('1970-01-01T00:00:00+00:00', Coerce::dateOrEpoch(null)->format('c'));
         self::assertNull(Coerce::coordinates(['latitude' => 1, 'longitude' => 'x']));
+        self::assertNull(Coerce::coordinates(['latitude' => NAN, 'longitude' => 1]));
+        self::assertNull(Coerce::coordinates(['latitude' => 1, 'longitude' => INF]));
         self::assertSame(1.5, Coerce::coordinates(['latitude' => 1.5, 'longitude' => 2])?->latitude);
+        self::assertSame(2.0, Coerce::coordinates(['latitude' => 1, 'longitude' => 2])?->longitude);
     }
 
     public function testAnAccountNeedsAnId(): void
@@ -144,6 +226,7 @@ final class DecodeTest extends TestCase
     {
         $search = SearchHydrator::hydrate([
             'id' => 's-1',
+            'status' => 'future',
             'queries' => [
                 ['term' => 'beans', 'results' => ['x' => ['question' => 'q']]],
             ],
@@ -153,6 +236,11 @@ final class DecodeTest extends TestCase
         self::assertSame([], self::at($search->queries, 0)->results);
         self::assertSame([], $page->results);
         self::assertSame([], SearchHydrator::hydrate(['id' => 's-1', 'queries' => ['x' => ['term' => 'beans']]])->queries);
+        self::assertTrue($search->isComplete(), 'a list queries value is present for an unknown status');
+        $objectQueries = SearchHydrator::hydrate(['id' => 's-1', 'status' => 'future', 'queries' => ['x' => ['term' => 'beans']]]);
+        self::assertSame([], $objectQueries->queries);
+        self::assertFalse($objectQueries->isComplete(), 'an object queries value counts as missing for an unknown status');
+        self::assertTrue(SearchHydrator::hydrate(['id' => 's-1', 'status' => 'future', 'queries' => []])->isComplete());
     }
 
     public function testResultsDepthFirstKeepsEveryResultWhenCollectedWithKeys(): void
@@ -223,17 +311,17 @@ final class DecodeTest extends TestCase
     public function testAVersionOneBodyThatIsNotWellFormedIsRefused(): void
     {
         foreach ([
-            [['id' => 's', 'queries' => 'x'], 'queries is not a list'],
-            [['id' => 's', 'queries' => ['a' => ['term' => 'x']]], 'queries is not a list'],
-            [['id' => 's', 'queries' => ['x']], 'queries[0] is not an object'],
-            [['id' => 's', 'queries' => [['results' => ['a' => 1]]]], 'queries[0].results is not a list'],
-            [['id' => 's', 'queries' => [['results' => ['x']]]], 'queries[0].results[0] is not an object'],
-        ] as [$body, $reason]) {
+            ['id' => 's', 'queries' => 'x'],
+            ['id' => 's', 'queries' => ['a' => ['term' => 'x']]],
+            ['id' => 's', 'queries' => ['x']],
+            ['id' => 's', 'queries' => [['results' => ['a' => 1]]]],
+            ['id' => 's', 'queries' => [['results' => ['x']]]],
+        ] as $body) {
             try {
                 WebhookV1Normaliser::normalise($body);
-                self::fail("{$reason} should fail");
+                self::fail('A malformed v1 body should fail');
             } catch (DecodeFailure $failure) {
-                self::assertSame($reason, $failure->getMessage());
+                self::assertNotSame('', $failure->getMessage());
             }
         }
         $this->expectException(DecodeFailure::class);

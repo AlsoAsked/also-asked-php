@@ -289,7 +289,12 @@ final class Requester
         } catch (RequestBuildFailure $failure) {
             $buildFailure = $failure;
         } catch (TransportFailure $failure) {
-            return new Sent(null, $failure->timedOut, TransportCause::of($failure->getPrevious() ?? $failure), $sentAt);
+            return new Sent(
+                null,
+                $failure->timedOut,
+                TransportCause::of($failure->getPrevious() ?? $failure, $this->config->apiKey()),
+                $sentAt,
+            );
         }
         if ($buildFailure !== null) {
             throw new ConfigurationException(
@@ -298,6 +303,7 @@ final class Requester
                     $buildFailure->causeClass,
                     $buildFailure->causeMessage,
                     $buildFailure->causeCode,
+                    $this->config->apiKey(),
                 ),
             );
         }
@@ -305,7 +311,7 @@ final class Requester
         try {
             return new Sent($this->reader->read($reply, $this->attemptBounds($log)), false, null, $sentAt);
         } catch (BodyReadFailure $failure) {
-            $cause = TransportCause::of($failure->getPrevious() ?? $failure);
+            $cause = TransportCause::of($failure->getPrevious() ?? $failure, $this->config->apiKey());
 
             return new Sent($failure->response, $failure->timedOut, $cause, $sentAt);
         }

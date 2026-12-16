@@ -37,6 +37,12 @@ final class BaseUrl
                 'The base URL has leading or trailing whitespace, which the SDK never trims. Remove it.',
             );
         }
+        if (self::hasWhitespaceOrControl($baseUrl)) {
+            throw new ConfigurationException('The base URL must not contain whitespace or control characters.');
+        }
+        if (\str_contains($baseUrl, '\\')) {
+            throw new ConfigurationException('The base URL must not contain backslashes.');
+        }
         $candidate = \str_ends_with($baseUrl, '/') ? \substr($baseUrl, 0, -1) : $baseUrl;
         if (\preg_match('~^([A-Za-z][A-Za-z0-9+.\-]*)://([^/?#]*)(.*)$~sD', $candidate, $match) !== 1) {
             throw new ConfigurationException('The base URL must be an https URL, except to a loopback host.');
@@ -79,7 +85,16 @@ final class BaseUrl
     }
 
     /**
-     * Refuse a path that is empty, has an empty segment or ends in `v1`, the path of API v1.
+     * Whether the text holds a control character or whitespace, ASCII or Unicode.
+     */
+    private static function hasWhitespaceOrControl(string $text): bool
+    {
+        return \preg_match('/[\x00-\x1F\x7F\s]/', $text) === 1
+            || \preg_match('/[\p{Cc}\s]/u', $text) === 1;
+    }
+
+    /**
+     * Refuse a path that is empty, has an empty segment, a dot segment or ends in `v1`, the path of API v1.
      *
      * @throws ConfigurationException
      */
@@ -93,6 +108,12 @@ final class BaseUrl
         $segments = \explode('/', $path);
         if (\in_array('', \array_slice($segments, 1), true)) {
             throw new ConfigurationException('The base URL has an empty path segment (//). Remove the extra slash.');
+        }
+        foreach ($segments as $segment) {
+            $decoded = \rawurldecode($segment);
+            if ($decoded === '.' || $decoded === '..') {
+                throw new ConfigurationException('The base URL must not contain dot segments (`.` or `..`).');
+            }
         }
         if (\end($segments) === 'v1') {
             throw new ConfigurationException(
