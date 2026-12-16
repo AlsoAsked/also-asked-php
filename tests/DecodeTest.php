@@ -82,7 +82,7 @@ final class DecodeTest extends TestCase
         self::assertSame('52.5', $parsed['depth']->text);
 
         $process = \proc_open(
-            [PHP_BINARY, '-d', 'pcre.jit=0', '-d', 'pcre.backtrack_limit=1', __DIR__.'/json-escaped-string.php'],
+            [PHP_BINARY, '-d', 'pcre.jit=0', '-d', 'pcre.backtrack_limit=1', '-d', 'error_reporting='.(E_ALL & ~E_DEPRECATED), __DIR__.'/json-escaped-string.php'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
