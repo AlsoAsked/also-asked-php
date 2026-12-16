@@ -5,7 +5,7 @@ declare(strict_types=1);
 use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 
-// The SDK's rules without native_function_invocation (review), so the examples and the README snippets copied from
+// The SDK's rules without native_function_invocation, so the examples and the README snippets copied from
 // them call functions as an application does: response() and env(), not \response() and \env().
 $sdk = require __DIR__.'/../.php-cs-fixer.dist.php';
 if (!$sdk instanceof Config) {

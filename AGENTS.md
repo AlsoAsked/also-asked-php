@@ -53,4 +53,4 @@
   `ClientFactory` names `AlsoAskedClient`. `Defaults` has to stay in the root because the release tooling reads its
   version. `tools/src/Architecture/Layering.php` holds these rules.
 - `CHANGELOG.md` is for people skimming a release: one short line per change, saying what changed for the user,
-  with no edge cases, mechanism or test detail. That detail goes in `the changelog`, in the same commit.
+  with no edge cases, mechanism or test detail.
