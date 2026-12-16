@@ -84,8 +84,6 @@ final class TransportFactory
 
     /**
      * Guzzle's curl handler, or its stream handler where ext-curl is missing.
-     *
-     * @codeCoverageIgnore The stream handler is chosen only without ext-curl, which the test images always have.
      */
     private static function handler(): CurlHandler|StreamHandler
     {
@@ -96,8 +94,6 @@ final class TransportFactory
      * The default transport where Guzzle isn't installed: Symfony HttpClient, or else a configuration error.
      *
      * @throws ConfigurationException
-     *
-     * @codeCoverageIgnore Reached only without Guzzle, which every install of the test suite has.
      */
     private static function withoutGuzzle(Clock $clock): Transport
     {
@@ -125,8 +121,6 @@ final class TransportFactory
      * Nyholm's PSR-17 factory, or else a configuration error.
      *
      * @throws ConfigurationException
-     *
-     * @codeCoverageIgnore Reached only without guzzlehttp/psr7, which every install of the test suite has.
      */
     private static function otherFactory(): RequestFactoryInterface&StreamFactoryInterface
     {

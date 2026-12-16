@@ -10,10 +10,12 @@ use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\ServerException;
 use AlsoAsked\Api\Exception\UnknownEndpointException;
 use AlsoAsked\Api\Exception\ValidationException;
+use AlsoAsked\Api\Internal\Decode\DecodeFailure;
 use AlsoAsked\Api\Internal\Error\CallFacts;
 use AlsoAsked\Api\Internal\Error\Classification;
 use AlsoAsked\Api\Internal\Error\ErrorClassifier;
 use AlsoAsked\Api\Internal\Error\Messages;
+use AlsoAsked\Api\Internal\Error\Redactor;
 use AlsoAsked\Api\Internal\Error\RequestIdentity;
 use AlsoAsked\Api\Internal\Error\WaitFacts;
 use AlsoAsked\Api\Internal\Http\ErrorBody;
@@ -38,6 +40,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Messages::class)]
 #[CoversClass(MetaCopy::class)]
 #[CoversClass(RequestIdentity::class)]
+#[CoversClass(Redactor::class)]
 #[CoversClass(Response::class)]
 #[CoversClass(Status::class)]
 #[CoversClass(WaitFacts::class)]
@@ -286,5 +289,23 @@ final class ErrorClassificationTest extends TestCase
         self::assertSame(9_007_199_254_740_991, $credits('9007199254740991'));
         self::assertNull($credits('9007199254740992'));
         self::assertNull($credits('-1'));
+    }
+
+    public function testTheRedactorKeepsAbsentValuesAndWrapsADecodeFailure(): void
+    {
+        $redactor = new Redactor('aa-sandbox-secret');
+        $previous = new \RuntimeException('parser detail');
+
+        self::assertNull($redactor->nullable(null));
+        self::assertNull($redactor->meta(null));
+        self::assertNull($redactor->cause(null));
+        $unchanged = new \RuntimeException('nothing to hide');
+        self::assertSame($unchanged, $redactor->cause($unchanged));
+        $failure = $redactor->cause(new DecodeFailure('bad aa-sandbox-secret body', $previous));
+        self::assertInstanceOf(DecodeFailure::class, $failure);
+        self::assertStringContainsString('[redacted]', $failure->getMessage());
+        self::assertSame($previous, $failure->getPrevious());
+        $plain = new \RuntimeException('bad aa-sandbox-secret body');
+        self::assertSame($plain, $redactor->cause($plain));
     }
 }

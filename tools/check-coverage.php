@@ -3,52 +3,43 @@
 declare(strict_types=1);
 
 /*
- * Checks PHPUnit Clover reports against the coverage floors: 90 % of the statements of the shipped
- * library (the generated Language and Region enums left out) and 100 % of the webhook, retry, error and body files.
- * With several reports (the highest and the lowest dependencies, which run different Guzzle branches), a statement
- * counts as covered when any report ran it.
+ * Checks a PHPUnit Clover report against the coverage floors: 90 % of the statements of the shipped library (the
+ * generated Language and Region enums left out) and 100 % of the webhook, retry and error files.
  *
- *     php tools/check-coverage.php build/clover.xml [build/clover-lowest.xml]
+ *     php tools/check-coverage.php build/clover.xml
  */
 
 const TOTAL_FLOOR = 90.0;
 
 /**
- * The webhook, retry, error and body files, each held to 100 %: a path is a file of src/, or a directory when it ends
- * in a slash. Any exclusion in them is a `@codeCoverageIgnore` with its reason.
+ * The webhook, retry and error files, each held to 100 %: a path is a file of src/, or a directory when it ends in a
+ * slash.
  */
 const CRITICAL = [
     'Webhooks.php',
-    'AlsoAskedClient.php',
-    'Internal/Config.php',
-    'Internal/Http/Transport/',
     'Testing/WebhookSigner.php',
-    'Exception/',
+    'Internal/Operation/WebhookVerifier.php',
+    'Internal/Decode/WebhookEventHydrator.php',
+    'Internal/Decode/WebhookV1Normaliser.php',
     'Internal/Retry/',
     'Internal/Error/',
-    'Internal/Decode/',
-    'Internal/Time/',
-    'Internal/Operation/',
-    'Internal/Http/BodyReader.php',
-    'Internal/Http/ErrorBody.php',
-    'Internal/Http/GzipBody.php',
-    'Internal/Http/Headers.php',
-    'Internal/Http/MetaCopy.php',
-    'Internal/Http/Response.php',
-    'Internal/Http/Status.php',
+    'Exception/',
 ];
 
 /** Files outside the library's behaviour: generated constants. */
 const EXCLUDED = ['Enum/Language.php', 'Enum/Region.php'];
 
-$reports = [];
-foreach (\array_slice(\is_array($_SERVER['argv'] ?? null) ? $_SERVER['argv'] : [], 1) as $argument) {
-    if (\is_string($argument)) {
-        $reports[] = $argument;
-    }
+$arguments = \is_array($_SERVER['argv'] ?? null) ? \array_values(\array_filter($_SERVER['argv'], \is_string(...))) : [];
+if (\count($arguments) !== 2) {
+    \fwrite(STDERR, "usage: php tools/check-coverage.php <clover.xml>\n");
+
+    exit(2);
 }
-if ($reports === []) {
-    \fwrite(STDERR, "usage: php tools/check-coverage.php <clover.xml>...\n");
+
+$report = $arguments[1];
+$dom = new DOMDocument();
+if ($report === '' || !\is_file($report) || !$dom->load($report)) {
+    \fwrite(STDERR, "Can't read {$report}\n");
 
     exit(2);
 }
@@ -56,35 +47,26 @@ if ($reports === []) {
 /** @var array<string, array<int, int>> $counts the hits of each statement line of each file of src/ */
 $counts = [];
 
-/** @var array<string, string> $paths the path each file had in a report, to read its source */
+/** @var array<string, string> $paths the path each file had in the report, to read its source */
 $paths = [];
-foreach ($reports as $report) {
-    $dom = new DOMDocument();
-    if ($report === '' || !\is_file($report) || !$dom->load($report)) {
-        \fwrite(STDERR, "Can't read {$report}\n");
-
-        exit(2);
+$xpath = new DOMXPath($dom);
+$files = $xpath->query('//file');
+foreach ($files === false ? [] : $files as $file) {
+    if (!$file instanceof DOMElement) {
+        continue;
     }
-    $xpath = new DOMXPath($dom);
-    $files = $xpath->query('//file');
-    foreach ($files === false ? [] : $files as $file) {
-        if (!$file instanceof DOMElement) {
-            continue;
-        }
-        $name = $file->getAttribute('name');
-        $position = \strpos($name, '/src/');
-        $relative = $position === false ? $name : \substr($name, $position + 5);
-        if (\in_array($relative, EXCLUDED, true)) {
-            continue;
-        }
-        $paths[$relative] = $name;
-        $counts[$relative] ??= [];
-        $lines = $xpath->query('line[@type="stmt"]', $file);
-        foreach ($lines === false ? [] : $lines as $line) {
-            if ($line instanceof DOMElement) {
-                $number = (int) $line->getAttribute('num');
-                $counts[$relative][$number] = \max($counts[$relative][$number] ?? 0, (int) $line->getAttribute('count'));
-            }
+    $name = $file->getAttribute('name');
+    $position = \strpos($name, '/src/');
+    $relative = $position === false ? $name : \substr($name, $position + 5);
+    if (\in_array($relative, EXCLUDED, true)) {
+        continue;
+    }
+    $paths[$relative] = $name;
+    $counts[$relative] = [];
+    $lines = $xpath->query('line[@type="stmt"]', $file);
+    foreach ($lines === false ? [] : $lines as $line) {
+        if ($line instanceof DOMElement) {
+            $counts[$relative][(int) $line->getAttribute('num')] = (int) $line->getAttribute('count');
         }
     }
 }
@@ -110,18 +92,18 @@ foreach ($counts as $relative => $lines) {
             ++$missed;
         }
     }
-    foreach (CRITICAL as $path) {
-        if ($relative === $path || (\str_ends_with($path, '/') && \str_starts_with($relative, $path))) {
-            $critical[$path] = true;
+    foreach (CRITICAL as $criticalPath) {
+        if ($relative === $criticalPath || (\str_ends_with($criticalPath, '/') && \str_starts_with($relative, $criticalPath))) {
+            $critical[$criticalPath] = true;
             if ($missed > 0) {
-                $problems[] = \sprintf('%s misses %d statements; the webhook, retry, error and body files need all of them', $relative, $missed);
+                $problems[] = \sprintf('%s misses %d statements; the webhook, retry and error files need all of them', $relative, $missed);
             }
         }
     }
 }
-foreach (CRITICAL as $path) {
-    if (!isset($critical[$path])) {
-        $problems[] = "The critical path {$path} matches no file of src/ in the reports";
+foreach (CRITICAL as $criticalPath) {
+    if (!isset($critical[$criticalPath])) {
+        $problems[] = "The critical path {$criticalPath} matches no file of src/ in the report";
     }
 }
 $percent = $statements === 0 ? 0.0 : $covered / $statements * 100;

@@ -219,10 +219,8 @@ final class GzipBody
     {
         $context = \function_exists('inflate_init') ? \inflate_init(ZLIB_ENCODING_GZIP) : false;
         if ($context === false) {
-            // @codeCoverageIgnoreStart
             // Only a PHP built without ext-zlib gets here, and every CI image has it.
             throw new BodyFailure('This PHP has no zlib support to decode a gzip body');
-            // @codeCoverageIgnoreEnd
         }
 
         return $context;
