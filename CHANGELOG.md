@@ -8,6 +8,8 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Changed
 
+- Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working
+  client. The package no longer conflicts with older Guzzle or Symfony HttpClient versions.
 - An exception from `performSearch()` after the search was created is no longer retryable. Its message says to call
   `waitForSearch()` instead, so you don't pay for a second search.
 - After `close()`, every call except `newIdempotencyKey()` raises `ConfigurationException`. Calls already in progress

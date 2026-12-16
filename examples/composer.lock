@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ed83cdee4ec3a4c5d377922e33420727",
+    "content-hash": "598571be4984f068954c167cd2b3814c",
     "packages": [
         {
             "name": "alsoasked/also-asked-php",
@@ -12,25 +12,24 @@
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "21ca405486fd14f70d8aa08f2606b548eb8fd8e8"
+                "reference": "2eb40b317ec90a1fd0113266245db366e55dac8d"
             },
             "require": {
                 "ext-hash": "*",
                 "ext-json": "*",
+                "guzzlehttp/guzzle": "^7.8 || ^8.0",
                 "php": "^8.3",
                 "psr/http-client": "^1.0.3",
                 "psr/http-factory": "^1.1",
                 "psr/http-message": "^1.1 || ^2.0"
             },
             "require-dev": {
-                "guzzlehttp/guzzle": "^7.10 || ^8.0",
-                "nyholm/psr7": "^1.8",
+                "nyholm/psr7": "^1.8.3",
                 "phpunit/phpunit": "^12.5 || ^13.5",
                 "symfony/http-client": "^7.4 || ^8.0"
             },
             "suggest": {
                 "ext-zlib": "Lets the SDK ask for gzip-compressed responses",
-                "guzzlehttp/guzzle": "The HTTP client the SDK builds when none is injected (with guzzlehttp/psr7)",
                 "nyholm/psr7": "PSR-7 and PSR-17 factories for symfony/http-client",
                 "symfony/http-client": "An HTTP client the SDK can build or take (with nyholm/psr7)"
             },

@@ -21,8 +21,18 @@ cat > composer.json << 'JSON'
     "repositories": [
         {"type": "path", "url": "../dist", "options": {"symlink": false, "versions": {"alsoasked/also-asked-php": "2.0.0"}}}
     ],
-    "require": {"alsoasked/also-asked-php": "2.0.0", "guzzlehttp/guzzle": "^7.17.4 || ^8.0"},
-    "config": {"allow-plugins": {}, "policy": {"cooldown": {"period": "3 days"}}}
+    "require": {"alsoasked/also-asked-php": "2.0.0"},
+    "config": {
+        "allow-plugins": {},
+        "policy": {
+            "cooldown": {
+                "period": "3 days",
+                "ignore": {
+                    "guzzlehttp/guzzle": "Security fixes need to be applied immediately"
+                }
+            }
+        }
+    }
 }
 JSON
 composer install --no-interaction --no-progress --quiet
