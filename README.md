@@ -11,7 +11,7 @@ the People Also Ask questions for each one, as a tree of typed objects.
 ## Install
 
 ```sh
-composer require alsoasked/also-asked-php guzzlehttp/guzzle
+composer require alsoasked/also-asked-php
 ```
 
 Requires PHP 8.3 or later. Guzzle comes with the SDK; pass your own Guzzle, Symfony or PSR-18 client as `httpClient`
@@ -280,9 +280,12 @@ echo "Credits: {$client->getAccount()->credits}\n";
 | `httpClient` | Guzzle | Your own Guzzle, Symfony or PSR-18 client. Turn redirects off in it, or a redirect would send your API key to another host. |
 | `baseUrl` | from the key | Another server, such as a mock. `fromEnv()` also reads `ALSOASKED_BASE_URL`. |
 | `userAgentSuffix` | none | Text added to the `User-Agent` header. |
+| `logger` | none | A callable that receives one human-readable string per request attempt, retry or response. Its messages never include the API key. |
 
 Every method that calls the API also takes `deadline:`, a number of seconds or a point in time that bounds the whole
-call, retries included. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default.
+call, retries included. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default. Every
+operation also takes `requestTimeout:`, `maxRetries:` and `maxRetryWait:` to override those client options for that
+call, its retries and its polls.
 
 ### Network
 

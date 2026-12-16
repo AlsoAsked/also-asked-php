@@ -30,20 +30,19 @@ final class Runner
 
     /** The arguments each concept accepts (CONTRACT.md, "Construction, arguments and forms"). */
     private const STEP_ARGUMENTS = [
-        'op.getAccount' => ['deadline'],
-        'op.listSearches' => ['page', 'count', 'deadline'],
-        'op.getSearch' => ['searchId', 'deadline'],
-        'op.deleteSearch' => ['searchId', 'deadline'],
-        'op.performSearch' => ['terms', 'language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey', 'waitTimeout', 'deadline'],
-        'op.startSearch' => ['terms', 'language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey', 'deadline'],
-        'helper.waitForSearch' => ['searchId', 'waitTimeout', 'deadline'],
-        'helper.iterateSearches' => ['page', 'count', 'deadline'],
+        'op.getAccount' => ['deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'op.listSearches' => ['page', 'count', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'op.getSearch' => ['searchId', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'op.deleteSearch' => ['searchId', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'op.performSearch' => ['terms', 'language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey', 'waitTimeout', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'op.startSearch' => ['terms', 'language', 'region', 'depth', 'fresh', 'notifyWebhooks', 'coordinates', 'idempotencyKey', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'helper.waitForSearch' => ['searchId', 'waitTimeout', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
+        'helper.iterateSearches' => ['page', 'count', 'deadline', 'requestTimeout', 'maxRetries', 'maxRetryWait'],
         'helper.newIdempotencyKey' => [],
         'helper.sampleWebhookBody' => [],
         'helper.verifyWebhook' => ['vector'],
         'helper.verifyWebhook.request' => ['vector'],
         'helper.signWebhookForTesting' => ['vector'],
-        'method.close' => [],
     ];
 
     private function __construct() {}
@@ -280,7 +279,6 @@ final class Runner
                 $failures[] = 'unchecked '.\json_encode(\array_values($unchecked));
             }
         }
-        $client->close();
         $result = $note === null ? Support::result($failures, $pass) : [...Support::result($failures, $pass), 'note' => $note];
         if ($scripted !== null && $failures === []) {
             $result['trace'] = self::trace($scripted->log, $startedAt, $elapsed, $steps);
@@ -631,20 +629,23 @@ final class Runner
             );
         }
 
+        $requestTimeout = $args['requestTimeout'] ?? null;
+        $maxRetries = $args['maxRetries'] ?? null;
+        $maxRetryWait = $args['maxRetryWait'] ?? null;
+
         return match ($call) {
-            'op.getAccount' => $client->getAccount(deadline: $args['deadline'] ?? null),
-            'op.getSearch' => $client->getSearch($args['searchId'], deadline: $args['deadline'] ?? null),
-            'op.deleteSearch' => $client->deleteSearch($args['searchId'], deadline: $args['deadline'] ?? null),
-            'op.listSearches' => $client->listSearches($args['page'] ?? null, $args['count'] ?? null, $args['deadline'] ?? null),
-            'op.performSearch' => $client->performSearch($args['terms'], $options, $args['waitTimeout'] ?? null, $args['deadline'] ?? null),
-            'op.startSearch' => $client->startSearch($args['terms'], $options, $args['deadline'] ?? null),
-            'helper.waitForSearch' => $client->waitForSearch($args['searchId'], $args['waitTimeout'] ?? null, $args['deadline'] ?? null),
-            'helper.iterateSearches' => \iterator_to_array($client->iterateSearches($args['page'] ?? null, $args['count'] ?? null, $args['deadline'] ?? null), false),
+            'op.getAccount' => $client->getAccount(deadline: $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'op.getSearch' => $client->getSearch($args['searchId'], deadline: $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'op.deleteSearch' => $client->deleteSearch($args['searchId'], deadline: $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'op.listSearches' => $client->listSearches($args['page'] ?? null, $args['count'] ?? null, $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'op.performSearch' => $client->performSearch($args['terms'], $options, $args['waitTimeout'] ?? null, $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'op.startSearch' => $client->startSearch($args['terms'], $options, $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'helper.waitForSearch' => $client->waitForSearch($args['searchId'], $args['waitTimeout'] ?? null, $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait),
+            'helper.iterateSearches' => \iterator_to_array($client->iterateSearches($args['page'] ?? null, $args['count'] ?? null, $args['deadline'] ?? null, requestTimeout: $requestTimeout, maxRetries: $maxRetries, maxRetryWait: $maxRetryWait), false),
             'helper.newIdempotencyKey' => $client->newIdempotencyKey(),
             'helper.verifyWebhook' => self::verifyVector(Support::vector($args['vector'])),
             'helper.signWebhookForTesting' => self::signVector(Support::vector($args['vector'])),
             'helper.sampleWebhookBody' => ['sha256' => \hash('sha256', WebhookSigner::sampleBody())],
-            'method.close' => $client->close(),
             default => throw new \LogicException("unknown call {$call}"),
         };
     }

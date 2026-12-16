@@ -7,7 +7,6 @@ namespace AlsoAsked\Api\Internal\Operation;
 use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Retry\GetCall;
-use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadlines;
@@ -41,6 +40,7 @@ final readonly class History
         ?int $page,
         ?int $count,
         \DateTimeInterface|float|int|null $deadline,
+        CallOptions $options,
         ?int $resumePage = null,
     ): SearchPage {
         $query = [];
@@ -53,7 +53,7 @@ final readonly class History
         $call = new GetCall(
             '/search',
             '/search'.($query === [] ? '' : '?'.\implode('&', $query)),
-            Limits::from($this->config),
+            $options->limits($this->config),
             CallBounds::of($this->deadlines->bound($deadline)),
             $resumePage,
         );
@@ -67,8 +67,6 @@ final readonly class History
      * A number of seconds bounds each page request; a point in time bounds them all. A RateLimitException carries the
      * page to resume from. The deadline is checked now, not at the first step.
      *
-     * @param \Closure(): void $ensureOpen refuses a page when the client has been closed
-     *
      * @return \Generator<int, SearchSummary>
      *
      * @throws AlsoAskedException
@@ -77,17 +75,15 @@ final readonly class History
         int $page,
         int $count,
         \DateTimeInterface|float|int|null $deadline,
-        \Closure $ensureOpen,
+        CallOptions $options,
     ): \Generator {
         $this->deadlines->seconds($deadline);
 
-        return $this->pages($page, $count, $deadline, $ensureOpen);
+        return $this->pages($page, $count, $deadline, $options);
     }
 
     /**
      * The searches of every page from `$page` on, each once, until a page comes back short.
-     *
-     * @param \Closure(): void $ensureOpen refuses a page when the client has been closed
      *
      * @return \Generator<int, SearchSummary>
      *
@@ -97,12 +93,11 @@ final readonly class History
         int $page,
         int $count,
         \DateTimeInterface|float|int|null $deadline,
-        \Closure $ensureOpen,
+        CallOptions $options,
     ): \Generator {
         $seen = [];
         for ($current = $page;; ++$current) {
-            $ensureOpen();
-            $result = $this->page($current, $count, $deadline, $current);
+            $result = $this->page($current, $count, $deadline, $options, $current);
             foreach ($result->results as $item) {
                 if (!isset($seen[$item->id])) {
                     $seen[$item->id] = true;

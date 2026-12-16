@@ -6,14 +6,19 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- A `logger` option on the client and `fromEnv()` receives human-readable diagnostics for request attempts, retries
+  and responses; it never includes the API key or the webhook signing key.
+- Every operation takes per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that call, its
+  retries and its polls.
+
 ### Changed
 
 - Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working
   client. The package no longer conflicts with older Guzzle or Symfony HttpClient versions.
 - An exception from `performSearch()` after the search was created is no longer retryable. Its message says to call
   `waitForSearch()` instead, so you don't pay for a second search.
-- After `close()`, every call except `newIdempotencyKey()` raises `ConfigurationException`. Calls already in progress
-  finish first.
 - Base URLs are checked more strictly: surrounding whitespace, a `/v1` path, an empty port, `.` or `..` segments and
   plain `http` to a remote host are refused.
 - An API key or `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`.

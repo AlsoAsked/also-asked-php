@@ -9,7 +9,6 @@ use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ApiException;
 use AlsoAsked\Api\Exception\ApiTimeoutException;
-use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\MethodNotAllowedException;
 use AlsoAsked\Api\Exception\NotFoundException;
@@ -1141,83 +1140,6 @@ final class RetryPathsTest extends TestCase
         }
     }
 
-    public function testAnInFlightPerformSearchContinuesAfterClose(): void
-    {
-        $clock = new VirtualClock(1_796_126_400.0);
-        $client = null;
-        $posts = 0;
-        $gets = 0;
-        $client = $this->client(static function (Request $request) use (&$client, &$posts, &$gets): Reply {
-            $json = [['Content-Type', 'application/json']];
-            if ($request->method === 'POST') {
-                if (++$posts === 1) {
-                    $client?->close();
-
-                    throw new TransportFailure('reset');
-                }
-
-                return self::reply(200, $json, '{"id":"s-1","status":"running","queries":[]}');
-            }
-            ++$gets;
-
-            return self::reply(200, $json, '{"id":"s-1","status":"success","queries":[]}');
-        }, maxRetries: 1, clock: $clock);
-
-        $search = $client->performSearch('one');
-
-        self::assertSame('s-1', $search->id);
-        self::assertSame(2, $posts);
-        self::assertSame(1, $gets);
-    }
-
-    public function testAnInFlightWaitContinuesAfterClose(): void
-    {
-        $clock = new VirtualClock(1_796_126_400.0);
-        $client = null;
-        $gets = 0;
-        $client = $this->client(static function () use (&$client, &$gets): Reply {
-            ++$gets;
-            if ($gets === 1) {
-                $client?->close();
-
-                return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"running","queries":[]}');
-            }
-
-            return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s1","status":"success","queries":[]}');
-        }, clock: $clock);
-
-        $search = $client->waitForSearch('s1');
-
-        self::assertTrue($search->isComplete());
-        self::assertSame(2, $gets);
-    }
-
-    public function testIterateSearchesRaisesOnTheNextPageAfterClose(): void
-    {
-        $client = null;
-        $pages = 0;
-        $client = $this->client(static function () use (&$client, &$pages): Reply {
-            ++$pages;
-            $client?->close();
-
-            return self::reply(200, [['Content-Type', 'application/json']], '{"results":[{"id":"a1"}],"total":2,"page":1}');
-        });
-
-        /** @var list<string> $seen */
-        $seen = [];
-
-        try {
-            foreach ($client->iterateSearches(count: 1) as $summary) {
-                $seen[] = $summary->id;
-            }
-            self::fail('The next page is a new call and must refuse a closed client');
-        } catch (ConfigurationException $error) {
-            self::assertStringContainsString('closed', $error->getMessage());
-        }
-        self::assertSame(['a1'], $seen);
-        self::assertSame(1, $pages);
-    }
-
     public function testWaitTimeoutCutsTheFinalBodyRead(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
@@ -1567,6 +1489,42 @@ final class RetryPathsTest extends TestCase
             self::assertSame(1, $sent);
             self::assertSame('unknown', $error->bodyExcerpt);
         }
+    }
+
+    public function testAPerCallRequestTimeoutAppliesToTheAttempt(): void
+    {
+        $seen = null;
+        $client = $this->client(static function (Request $request) use (&$seen): Reply {
+            $seen = $request;
+
+            return self::reply(200, [['Content-Type', 'application/json']], '{"id":"account-1"}');
+        });
+
+        $client->getAccount(requestTimeout: 0.25);
+
+        self::assertNotNull($seen);
+        self::assertSame(0.25, $seen->timeToHeaders);
+    }
+
+    public function testPerCallOptionsApplyToThePollsOfASearch(): void
+    {
+        $requests = [];
+        $client = $this->client(static function (Request $request) use (&$requests): Reply {
+            $requests[] = $request->method;
+            if ($request->method === 'POST') {
+                return self::reply(200, [['Content-Type', 'application/json']], '{"id":"s-1","status":"running","queries":[]}');
+            }
+
+            return self::reply(503, [['Content-Type', 'application/json']], '{"status":"internal_server"}');
+        }, maxRetries: 2);
+
+        try {
+            $client->performSearch('one', maxRetries: 0);
+            self::fail('The poll must fail without its per-call retry');
+        } catch (ApiException $error) {
+            self::assertSame(503, $error->statusCode);
+        }
+        self::assertSame(['POST', 'GET'], $requests);
     }
 
     /**

@@ -16,11 +16,14 @@ final readonly class Tuning
      * @param int $maxRetries retries after no response, a 5xx or a 429
      * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a retry, in seconds
      * @param null|string $userAgentSuffix text added to the User-Agent, or null for none
+     * @param null|\Closure(string): void $logger receives one human-readable diagnostic per request attempt, retry or
+     *                                            response, or null for none
      */
     public function __construct(
         public float|int|null $requestTimeout,
         public int $maxRetries,
         public float|int $maxRetryWait,
         public ?string $userAgentSuffix,
+        public ?\Closure $logger = null,
     ) {}
 }

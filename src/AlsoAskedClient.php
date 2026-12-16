@@ -15,6 +15,7 @@ use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
 use AlsoAsked\Api\Internal\Engine;
 use AlsoAsked\Api\Internal\Operation\Arguments;
+use AlsoAsked\Api\Internal\Operation\CallOptions;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Account;
@@ -29,13 +30,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * A client for the AlsoAsked API v1.1.
  *
  * The API key's prefix picks the environment: `aa-live-` the live API, `aa-sandbox-` the sandbox. A client is
- * immutable until close() and safe to share. Durations are in seconds.
+ * immutable and safe to share. Durations are in seconds.
  */
 final class AlsoAskedClient
 {
     private Engine $engine;
-
-    private bool $closed = false;
 
     /**
      * Create a client for an API key.
@@ -68,6 +67,8 @@ final class AlsoAskedClient
      *                                                             client that follows redirects sends the `X-Api-Key`
      *                                                             header to the new host: turn redirects off in it
      * @param null|string $userAgentSuffix appended to the User-Agent after a space
+     * @param null|callable(string): void $logger receives one human-readable diagnostic per request attempt, retry or
+     *                                            response; its messages never include the API key
      *
      * @throws ConfigurationException when the key, the environment or the base URL is invalid
      */
@@ -81,13 +82,20 @@ final class AlsoAskedClient
         float|int $maxRetryWait = Defaults::MAX_RETRY_WAIT,
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
+        ?callable $logger = null,
     ) {
         $this->engine = ClientFactory::production(
             new Config(
                 $apiKey,
                 $environment,
                 $baseUrl,
-                new Tuning($requestTimeout, $maxRetries, $maxRetryWait, $userAgentSuffix),
+                new Tuning(
+                    $requestTimeout,
+                    $maxRetries,
+                    $maxRetryWait,
+                    $userAgentSuffix,
+                    $logger === null ? null : \Closure::fromCallable($logger),
+                ),
             ),
             $httpClient,
         );
@@ -143,6 +151,8 @@ final class AlsoAskedClient
      *
      * @param null|float|int $requestTimeout seconds
      * @param float|int $maxRetryWait seconds
+     * @param null|callable(string): void $logger receives one human-readable diagnostic per request attempt, retry or
+     *                                            response; its messages never include the API key
      *
      * @throws ConfigurationException when `ALSOASKED_API_KEY` is unset or invalid
      */
@@ -154,6 +164,7 @@ final class AlsoAskedClient
         float|int $maxRetryWait = Defaults::MAX_RETRY_WAIT,
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
+        ?callable $logger = null,
     ): self {
         $apiKey = Config::environmentVariable('ALSOASKED_API_KEY');
         if ($apiKey === null || $apiKey === '') {
@@ -173,6 +184,7 @@ final class AlsoAskedClient
             $maxRetryWait,
             $httpClient,
             $userAgentSuffix,
+            $logger,
         );
     }
 
@@ -191,21 +203,6 @@ final class AlsoAskedClient
     }
 
     /**
-     * Close the client: every later call on it throws ConfigurationException and sends nothing.
-     *
-     * Optional: the SDK holds no connection of its own, so the HTTP client it built is freed with the client, and an
-     * injected client is never touched.
-     *
-     * ```php
-     * $client->close();
-     * ```
-     */
-    public function close(): void
-    {
-        $this->closed = true;
-    }
-
-    /**
      * Get the account the API key belongs to, with its credits. Blocks up to about 2.5 minutes under the defaults.
      *
      * ```php
@@ -215,12 +212,22 @@ final class AlsoAskedClient
      *
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time, bounding the whole call
      *                                                    with its retries and sleeps
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws AlsoAskedException
      */
-    public function getAccount(\DateTimeInterface|float|int|null $deadline = null): Account
-    {
-        return $this->engine()->resources->account($deadline);
+    public function getAccount(
+        \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
+    ): Account {
+        $options = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+
+        return $this->engine->resources->account($deadline, $options);
     }
 
     /**
@@ -238,15 +245,24 @@ final class AlsoAskedClient
      * @param null|int $page the page number; the API's default is 1
      * @param null|int $count searches per page, 1 to 100; the API's default is 10
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws AlsoAskedException
      */
     public function listSearches(
         ?int $page = null,
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
     ): SearchPage {
-        return $this->engine()->history->page($page, $count, $deadline);
+        $options = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+
+        return $this->engine->history->page($page, $count, $deadline, $options);
     }
 
     /**
@@ -260,12 +276,23 @@ final class AlsoAskedClient
      * @param string $searchId the search ID, ASCII letters and digits
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time; without one, reading a
      *                                                    large body is bounded only per gap
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws AlsoAskedException
      */
-    public function getSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): Search
-    {
-        return $this->engine()->resources->search(Arguments::searchId($searchId), $deadline);
+    public function getSearch(
+        string $searchId,
+        \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
+    ): Search {
+        $options = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+
+        return $this->engine->resources->search(Arguments::searchId($searchId), $deadline, $options);
     }
 
     /**
@@ -280,12 +307,23 @@ final class AlsoAskedClient
      *
      * @param string $searchId the search ID, ASCII letters and digits
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws AlsoAskedException
      */
-    public function deleteSearch(string $searchId, \DateTimeInterface|float|int|null $deadline = null): ResponseMeta
-    {
-        return $this->engine()->resources->delete(Arguments::searchId($searchId), $deadline);
+    public function deleteSearch(
+        string $searchId,
+        \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
+    ): ResponseMeta {
+        $options = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+
+        return $this->engine->resources->delete(Arguments::searchId($searchId), $deadline, $options);
     }
 
     /**
@@ -322,7 +360,11 @@ final class AlsoAskedClient
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|float|int $waitTimeout seconds for the whole call, polls included; default 1200
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws SearchOutcomeUnknownException when the search may exist; resend with its key
      * @throws AlsoAskedException
      */
@@ -331,10 +373,14 @@ final class AlsoAskedClient
         ?SearchOptions $options = null,
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
     ): Search {
-        $request = SearchRequest::create($terms, $options, $this->engine()->seams);
+        $callOptions = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+        $request = SearchRequest::create($terms, $options, $this->engine->seams);
 
-        return $this->engine()->lifecycle->perform($request, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
+        return $this->engine->lifecycle->perform($request, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline, $callOptions);
     }
 
     /**
@@ -364,7 +410,11 @@ final class AlsoAskedClient
      *                                   merges those that become equal
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws SearchOutcomeUnknownException when the search may exist; resend with its key
      * @throws AlsoAskedException
      */
@@ -372,10 +422,14 @@ final class AlsoAskedClient
         array|string $terms,
         ?SearchOptions $options = null,
         \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
     ): Search {
-        $request = SearchRequest::create($terms, $options, $this->engine()->seams);
+        $callOptions = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+        $request = SearchRequest::create($terms, $options, $this->engine->seams);
 
-        return $this->engine()->lifecycle->start($request, $deadline);
+        return $this->engine->lifecycle->start($request, $deadline, $callOptions);
     }
 
     /**
@@ -389,18 +443,25 @@ final class AlsoAskedClient
      * @param string $searchId the search ID, ASCII letters and digits
      * @param null|float|int $waitTimeout seconds for the whole call; default 1200
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
+     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|int $maxRetries retries for this call, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
+     * @throws InvalidArgumentException
      * @throws AlsoAskedException
      */
     public function waitForSearch(
         string $searchId,
         float|int|null $waitTimeout = null,
         \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
     ): Search {
-        $engine = $this->engine();
+        $options = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
         $id = Arguments::searchId($searchId);
 
-        return $engine->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline);
+        return $this->engine->lifecycle->waitFor($id, $waitTimeout ?? Defaults::WAIT_TIMEOUT, $deadline, $options);
     }
 
     /**
@@ -419,28 +480,38 @@ final class AlsoAskedClient
      * @param null|int $count searches per request, 1 to 100; default 100
      * @param null|\DateTimeInterface|float|int $deadline seconds from now bounding each page request, or a point in
      *                                                    time bounding the whole walk
+     * @param null|float|int $requestTimeout seconds per attempt for each page request, or null for the client's option
+     * @param null|int $maxRetries retries for each page request, or null for the client's option
+     * @param null|float|int $maxRetryWait the longest 429 Retry-After each page request sleeps, or null for the client's
+     *                                     option
      *
      * @return iterable<int, SearchSummary>
      *
+     * @throws InvalidArgumentException
      * @throws AlsoAskedException
      */
     public function iterateSearches(
         ?int $page = null,
         ?int $count = null,
         \DateTimeInterface|float|int|null $deadline = null,
+        float|int|null $requestTimeout = null,
+        ?int $maxRetries = null,
+        float|int|null $maxRetryWait = null,
     ): iterable {
-        return $this->engine()->history->walk(
+        $options = CallOptions::create($requestTimeout, $maxRetries, $maxRetryWait);
+
+        return $this->engine->history->walk(
             $page ?? 1,
             $count ?? Defaults::ITERATE_SEARCHES_COUNT,
             $deadline,
-            $this->ensureOpen(...),
+            $options,
         );
     }
 
     /**
      * Create an idempotency key (a UUID v4) to store before calling performSearch() or startSearch().
      *
-     * The key is generated locally and sends nothing, so it is usable after close().
+     * The key is generated locally and sends nothing.
      *
      * ```php
      * $key = $client->newIdempotencyKey();
@@ -452,29 +523,5 @@ final class AlsoAskedClient
     public function newIdempotencyKey(): string
     {
         return Arguments::idempotencyKey($this->engine->seams->newKey());
-    }
-
-    /**
-     * The parts the calls delegate to, while the client is open.
-     *
-     * @throws ConfigurationException when the client is closed
-     */
-    private function engine(): Engine
-    {
-        $this->ensureOpen();
-
-        return $this->engine;
-    }
-
-    /**
-     * Refuse a call on a closed client.
-     *
-     * @throws ConfigurationException when the client is closed
-     */
-    private function ensureOpen(): void
-    {
-        if ($this->closed) {
-            throw new ConfigurationException('The client is closed. Create a new AlsoAskedClient to make more calls.');
-        }
     }
 }

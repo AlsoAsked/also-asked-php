@@ -59,14 +59,29 @@ final class Requester
         while (true) {
             $this->raiseIfBounded($log);
             $log->beginAttempt();
+            $this->config->log(\sprintf('Request attempt %d: %s %s', $log->attempts(), $call->method(), $call->path()));
             $timeout = $this->timeLimit($log);
             $sent = $this->attempt($log, $timeout);
             $log->recordSent($sent);
             if ($sent->response === null) {
+                $this->config->log(\sprintf(
+                    'Attempt %d: %s %s got no response%s',
+                    $log->attempts(),
+                    $call->method(),
+                    $call->path(),
+                    $sent->timedOut ? ' (timeout)' : '',
+                ));
                 $this->retryConnection($log, $sent);
 
                 continue;
             }
+            $this->config->log(\sprintf(
+                'Response to attempt %d: %s %s returned HTTP %d',
+                $log->attempts(),
+                $call->method(),
+                $call->path(),
+                $sent->response->status,
+            ));
             $done = $this->handleResponse($log, $sent, $sent->response, $timeout);
             if ($done !== null) {
                 return $done;
@@ -176,6 +191,14 @@ final class Requester
             $log->markAsync();
         }
         $this->spend($log, $action, $response);
+        $call = $log->call();
+        $this->config->log(\sprintf(
+            'Retrying %s %s after HTTP %d in %.3F seconds',
+            $call->method(),
+            $call->path(),
+            $response->status,
+            $action->delay,
+        ));
         $this->pause($log, $action, $response);
     }
 
@@ -240,7 +263,14 @@ final class Requester
             throw $this->connectionError($log, $sent);
         }
         $retry = $log->countRetry();
-        [$sleep, $cut] = $call->bounds()->boundedDelay(Policy::backoff($retry, $this->seams->draw()));
+        $delay = Policy::backoff($retry, $this->seams->draw());
+        $this->config->log(\sprintf(
+            'Retrying %s %s after a failed attempt in %.3F seconds',
+            $call->method(),
+            $call->path(),
+            $delay,
+        ));
+        [$sleep, $cut] = $call->bounds()->boundedDelay($delay);
         $this->seams->clock->sleep($sleep);
         if ($cut) {
             throw $this->deadlineExpired($log, $sent->response);

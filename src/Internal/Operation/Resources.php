@@ -8,7 +8,6 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Retry\DeleteCall;
 use AlsoAsked\Api\Internal\Retry\GetCall;
-use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadlines;
@@ -35,12 +34,12 @@ final readonly class Resources
      *
      * @throws AlsoAskedException
      */
-    public function account(\DateTimeInterface|float|int|null $deadline): Account
+    public function account(\DateTimeInterface|float|int|null $deadline, CallOptions $options): Account
     {
         $call = new GetCall(
             '/account',
             '/account',
-            Limits::from($this->config),
+            $options->limits($this->config),
             CallBounds::of($this->deadlines->bound($deadline)),
         );
 
@@ -52,12 +51,12 @@ final readonly class Resources
      *
      * @throws AlsoAskedException
      */
-    public function search(string $searchId, \DateTimeInterface|float|int|null $deadline): Search
+    public function search(string $searchId, \DateTimeInterface|float|int|null $deadline, CallOptions $options): Search
     {
         $call = new GetCall(
             "/search/{$searchId}",
             "/search/{$searchId}",
-            Limits::from($this->config),
+            $options->limits($this->config),
             CallBounds::of($this->deadlines->bound($deadline)),
         );
 
@@ -69,11 +68,11 @@ final readonly class Resources
      *
      * @throws AlsoAskedException
      */
-    public function delete(string $searchId, \DateTimeInterface|float|int|null $deadline): ResponseMeta
+    public function delete(string $searchId, \DateTimeInterface|float|int|null $deadline, CallOptions $options): ResponseMeta
     {
         $call = new DeleteCall(
             $searchId,
-            Limits::from($this->config),
+            $options->limits($this->config),
             CallBounds::of($this->deadlines->bound($deadline)),
         );
 

@@ -35,6 +35,13 @@ final readonly class Config
     private \SensitiveParameterValue $key;
 
     /**
+     * The optional diagnostic hook; its messages never carry the API key.
+     *
+     * @var null|\Closure(string): void
+     */
+    private ?\Closure $logger;
+
+    /**
      * Check the options of a client and keep them.
      *
      * @param null|Environment $environment an assertion of the environment the key is for, or null to take it from the
@@ -59,6 +66,7 @@ final readonly class Config
         $this->maxRetries = $tuning->maxRetries;
         $this->requestTimeout = $tuning->requestTimeout === null ? null : (float) $tuning->requestTimeout;
         $this->maxRetryWait = (float) $tuning->maxRetryWait;
+        $this->logger = $tuning->logger;
         $suffix = $tuning->userAgentSuffix;
         $this->userAgent = 'also-asked-php/'.Defaults::VERSION.' (PHP/'.PHP_VERSION.')'
             .($suffix !== null && $suffix !== '' ? ' '.$suffix : '');
@@ -86,6 +94,21 @@ final readonly class Config
         $key = $this->key->getValue();
 
         return \is_string($key) ? $key : '';
+    }
+
+    /**
+     * Send one human-readable diagnostic to the configured logger, with any API key redacted.
+     */
+    public function log(string $message): void
+    {
+        if ($this->logger === null) {
+            return;
+        }
+        $apiKey = $this->apiKey();
+        if ($apiKey !== '') {
+            $message = \str_replace($apiKey, '[redacted]', $message);
+        }
+        ($this->logger)($message);
     }
 
     /**

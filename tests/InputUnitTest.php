@@ -17,6 +17,7 @@ use AlsoAsked\Api\Internal\Http\Request as HttpRequest;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransfer;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
 use AlsoAsked\Api\Internal\Operation\Arguments;
+use AlsoAsked\Api\Internal\Operation\CallOptions;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\Deadlines;
@@ -40,6 +41,7 @@ use Psr\Http\Message\RequestInterface;
  * @internal
  */
 #[CoversClass(Arguments::class)]
+#[CoversClass(CallOptions::class)]
 #[CoversClass(Config::class)]
 #[CoversClass(Deadlines::class)]
 #[CoversClass(GuzzleTransfer::class)]
@@ -459,6 +461,44 @@ final class InputUnitTest extends TestCase
         self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
         $clock->sleep(11.0);
         self::assertTrue($transfer->shouldStop(10));
+    }
+
+    public function testPerCallOptionsAreChecked(): void
+    {
+        $options = CallOptions::create(2.5, 0, 0.0);
+        self::assertSame(2.5, $options->limits(new Config('aa-sandbox-k', null, null, new Tuning(null, 2, 60, null)))->requestTimeout);
+        self::assertSame(0, $options->limits(new Config('aa-sandbox-k', null, null, new Tuning(null, 2, 60, null)))->maxRetries);
+
+        $cases = [
+            'requestTimeout-zero' => [static fn () => CallOptions::create(0, null, null), 'requestTimeout'],
+            'requestTimeout-negative' => [static fn () => CallOptions::create(-1, null, null), 'requestTimeout'],
+            'requestTimeout-nan' => [static fn () => CallOptions::create(NAN, null, null), 'requestTimeout'],
+            'requestTimeout-infinity' => [static fn () => CallOptions::create(INF, null, null), 'requestTimeout'],
+            'maxRetries-negative' => [static fn () => CallOptions::create(null, -1, null), 'maxRetries'],
+            'maxRetryWait-negative' => [static fn () => CallOptions::create(null, null, -0.5), 'maxRetryWait'],
+            'maxRetryWait-nan' => [static fn () => CallOptions::create(null, null, NAN), 'maxRetryWait'],
+            'maxRetryWait-infinity' => [static fn () => CallOptions::create(null, null, INF), 'maxRetryWait'],
+        ];
+
+        foreach ($cases as $name => [$make, $argument]) {
+            try {
+                $make();
+                self::fail("{$name} must be refused");
+            } catch (InvalidArgumentException $error) {
+                self::assertSame($argument, $error->argument);
+            }
+        }
+    }
+
+    public function testTheLogOptionRedactsTheApiKey(): void
+    {
+        $messages = [];
+        $config = new Config('aa-sandbox-k', null, null, new Tuning(null, 2, 60, null, static function (string $message) use (&$messages): void {
+            $messages[] = $message;
+        }));
+        $config->log('request failed with aa-sandbox-k in the body');
+
+        self::assertSame(['request failed with [redacted] in the body'], $messages);
     }
 
     /**

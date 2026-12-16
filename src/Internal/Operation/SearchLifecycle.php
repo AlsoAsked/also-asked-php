@@ -11,7 +11,6 @@ use AlsoAsked\Api\Internal\Error\ErrorFactory;
 use AlsoAsked\Api\Internal\Error\WaitFacts;
 use AlsoAsked\Api\Internal\Http\MetaCopy;
 use AlsoAsked\Api\Internal\Retry\Completed;
-use AlsoAsked\Api\Internal\Retry\Limits;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Retry\SearchPoll;
 use AlsoAsked\Api\Internal\Retry\SearchPost;
@@ -47,13 +46,14 @@ final readonly class SearchLifecycle
         SearchRequest $request,
         float|int $waitTimeout,
         \DateTimeInterface|float|int|null $deadline,
+        CallOptions $options,
     ): Search {
         $waitSeconds = $this->deadlines->waitSeconds($waitTimeout);
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), $request->termCount() > 1);
         $bound = $this->deadlines->bound($deadline);
         $waitBound = new Deadline($this->deadlines->clock(), $waitSeconds);
         $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
-        $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, null);
+        $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, $options, null);
         $search = $this->reader->started($done, $request->key, $state);
         if ($search->isDeleted()) {
             throw $this->errors->deletedOnStart($search->id, $done->facts($request->key, $search->id), $done->meta);
@@ -63,7 +63,7 @@ final readonly class SearchLifecycle
             return $search;
         }
 
-        return $this->poll($search->id, $state, CallBounds::of($bound, $waitBound), null, $this->gapsAfterPost());
+        return $this->poll($search->id, $state, CallBounds::of($bound, $waitBound), null, $options, $this->gapsAfterPost());
     }
 
     /**
@@ -74,7 +74,7 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    public function start(SearchRequest $request, \DateTimeInterface|float|int|null $deadline): Search
+    public function start(SearchRequest $request, \DateTimeInterface|float|int|null $deadline, CallOptions $options): Search
     {
         $state = SearchState::posting($request->key, $request->inputs(), $this->now(), true);
         $done = $this->post(
@@ -82,6 +82,7 @@ final readonly class SearchLifecycle
             $state,
             CallBounds::of($this->deadlines->bound($deadline)),
             Defaults::REQUEST_TIMEOUT_OTHER,
+            $options,
             new Deadline($this->deadlines->clock(), Defaults::START_SEARCH_CONFLICT_BUDGET),
         );
 
@@ -102,13 +103,14 @@ final readonly class SearchLifecycle
         string $searchId,
         float|int $waitTimeout,
         \DateTimeInterface|float|int|null $deadline,
+        CallOptions $options,
     ): Search {
         $waitSeconds = $this->deadlines->waitSeconds($waitTimeout);
         $state = SearchState::waiting($this->now());
         $bound = $this->deadlines->bound($deadline);
         $bounds = CallBounds::of($bound, new Deadline($this->deadlines->clock(), $waitSeconds));
 
-        return $this->poll($searchId, $state, $bounds, CallBounds::of($bound), $this->gapsFromNow());
+        return $this->poll($searchId, $state, $bounds, CallBounds::of($bound), $options, $this->gapsFromNow());
     }
 
     /**
@@ -131,10 +133,11 @@ final readonly class SearchLifecycle
         SearchState $state,
         CallBounds $bounds,
         float $timeout,
+        CallOptions $options,
         ?Deadline $conflictBound,
     ): Completed {
         $call = new SearchPost(
-            Limits::from($this->config, $timeout),
+            $options->limits($this->config, $timeout),
             $bounds,
             $request->body(),
             $state,
@@ -160,6 +163,7 @@ final readonly class SearchLifecycle
         SearchState $state,
         CallBounds $bounds,
         ?CallBounds $first,
+        CallOptions $options,
         \Generator $gaps,
     ): Search {
         while (true) {
@@ -179,7 +183,7 @@ final readonly class SearchLifecycle
                     ),
                 );
             }
-            $search = $this->pollOnce($searchId, $state, $bounds, $first);
+            $search = $this->pollOnce($searchId, $state, $bounds, $first, $options);
             if ($search !== null) {
                 return $search;
             }
@@ -194,12 +198,17 @@ final readonly class SearchLifecycle
      *
      * @throws AlsoAskedException
      */
-    private function pollOnce(string $searchId, SearchState $state, CallBounds $bounds, ?CallBounds $first): ?Search
-    {
+    private function pollOnce(
+        string $searchId,
+        SearchState $state,
+        CallBounds $bounds,
+        ?CallBounds $first,
+        CallOptions $options,
+    ): ?Search {
         $remaining = ($first ?? $bounds)->remaining();
         $call = new SearchPoll(
             $searchId,
-            Limits::from($this->config)->cappedAt($remaining !== null && $remaining <= 0.0 ? null : $remaining),
+            $options->limits($this->config)->cappedAt($remaining !== null && $remaining <= 0.0 ? null : $remaining),
             $bounds,
             $state,
             $first,
