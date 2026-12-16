@@ -146,4 +146,43 @@ final class WebhooksTest extends TestCase
             self::assertStringContainsString('this looks like an API key', $error->getMessage());
         }
     }
+
+    public function testTheWebhookChecksRunInTheContractOrder(): void
+    {
+        $body = WebhookSigner::sampleBody();
+        $signed = WebhookSigner::sign($body, self::KEY, 1_800_000_000 - 301);
+        $staleAndWrong = ['X-AlsoAsked-Timestamp' => $signed['x-alsoasked-timestamp'], 'X-AlsoAsked-Signature' => \str_repeat('0', 96)];
+
+        try {
+            Webhooks::verify($body, $staleAndWrong, self::KEY);
+            self::fail('A stale request is outside the tolerance before its signature is checked');
+        } catch (WebhookVerificationException $error) {
+            self::assertSame(WebhookVerificationReason::TimestampOutsideTolerance, $error->reason);
+        }
+
+        $malformedSignature = ['X-AlsoAsked-Timestamp' => $signed['x-alsoasked-timestamp'], 'X-AlsoAsked-Signature' => 'not-a-signature'];
+
+        try {
+            Webhooks::verify($body, $malformedSignature, self::KEY);
+            self::fail('The signature format is checked before the tolerance');
+        } catch (WebhookVerificationException $error) {
+            self::assertSame(WebhookVerificationReason::InvalidSignatureFormat, $error->reason);
+        }
+
+        $malformedTimestamp = ['X-AlsoAsked-Timestamp' => 'not-a-timestamp', 'X-AlsoAsked-Signature' => 'not-a-signature'];
+
+        try {
+            Webhooks::verify($body, $malformedTimestamp, self::KEY);
+            self::fail('The timestamp format is checked before the signature format');
+        } catch (WebhookVerificationException $error) {
+            self::assertSame(WebhookVerificationReason::InvalidTimestamp, $error->reason);
+        }
+
+        try {
+            Webhooks::verify($body, ['X-AlsoAsked-Timestamp' => 'not-a-timestamp'], self::KEY);
+            self::fail('Both headers must be present before either format is checked');
+        } catch (WebhookVerificationException $error) {
+            self::assertSame(WebhookVerificationReason::MissingHeader, $error->reason);
+        }
+    }
 }

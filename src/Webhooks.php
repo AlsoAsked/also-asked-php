@@ -19,7 +19,7 @@ final class Webhooks
     private function __construct() {}
 
     /**
-     * Verify a webhook request's signature and timestamp, then parse its body into a WebhookEvent.
+     * Verify a webhook request's headers, timestamp and signature, then parse its body into a WebhookEvent.
      *
      * Pass the raw body exactly as received: in Laravel and Symfony `$request->getContent()` and
      * `$request->headers->all()`, with PSR-7 `(string) $request->getBody()` and `$request->getHeaders()`, and in plain

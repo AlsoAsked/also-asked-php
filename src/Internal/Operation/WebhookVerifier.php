@@ -15,7 +15,7 @@ use AlsoAsked\Api\Internal\Http\Headers;
 use AlsoAsked\Api\Model\WebhookEvent;
 
 /**
- * Verifies a webhook's signature and timestamp against a clock, then parses the body.
+ * Verifies a webhook's headers, timestamp and signature against a clock, then parses the body.
  *
  * @internal
  */
@@ -52,7 +52,8 @@ final class WebhookVerifier
     }
 
     /**
-     * Check a webhook request, in the order of the contract's "Webhook verification reasons", and parse its body.
+     * Check a webhook request's headers, timestamp, tolerance and signature, in the contract's order, and parse its
+     * body.
      *
      * @param array<array-key, mixed> $headers the request headers, with any name casing
      * @param float $now the clock's Unix seconds
@@ -75,14 +76,13 @@ final class WebhookVerifier
             );
         }
         [$timestamp, $signature] = self::signatureHeaders($headers);
-        self::checkSignature($rawBody, $signingKey, $timestamp, $signature);
         if (\abs($now - (float) $timestamp) > Defaults::WEBHOOK_TOLERANCE) {
             throw new WebhookVerificationException(
-                'The webhook is authentic but its timestamp is more than '.Defaults::WEBHOOK_TOLERANCE
-                .' seconds old or ahead.',
+                'The webhook timestamp is more than '.Defaults::WEBHOOK_TOLERANCE.' seconds old or ahead.',
                 WebhookVerificationReason::TimestampOutsideTolerance,
             );
         }
+        self::checkSignature($rawBody, $signingKey, $timestamp, $signature);
 
         try {
             return WebhookEventHydrator::hydrate($rawBody);

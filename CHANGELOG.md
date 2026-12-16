@@ -50,6 +50,8 @@ All notable changes to this package are documented in this file. The format is b
 - Late sleeps during `409` conflicts and `429`s raise the right exception and never send an extra `POST`.
 - `Webhooks::verify()` is stricter about signing keys, headers and malformed bodies, and keeps every query of a v1
   body.
+- `Webhooks::verify()` checks the timestamp tolerance before the signature, so an expired request is reported as
+  outside the tolerance even when its signature doesn't match.
 - Unusable headers, timestamps and `Retry-After` values are treated as missing instead of misread.
 - The Guzzle transport no longer mistakes a slow response for an inactive body.
 - `MethodNotAllowedException::$statusCode` carries the real status instead of always `405`.

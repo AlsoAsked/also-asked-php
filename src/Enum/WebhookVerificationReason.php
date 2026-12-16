@@ -21,6 +21,6 @@ enum WebhookVerificationReason: string
     /** The signature doesn't match the body; most often the body was parsed and re-serialised before verifying. */
     case SignatureMismatch = 'signature_mismatch';
 
-    /** The signature is valid but the timestamp is more than 300 seconds from now. */
+    /** The timestamp is more than 300 seconds from now. */
     case TimestampOutsideTolerance = 'timestamp_outside_tolerance';
 }
