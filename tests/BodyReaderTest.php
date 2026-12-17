@@ -46,7 +46,7 @@ final class BodyReaderTest extends TestCase
             public function close(): void {}
         };
 
-        $failure = $this->failureOf(new BodyReader($clock, 30.0), new Reply(200, [], $body), []);
+        $failure = $this->failureOf(new BodyReader($clock, 30.0, $clock), new Reply(200, [], $body), []);
 
         self::assertTrue($failure->timedOut);
         self::assertStringContainsString('No body bytes arrived for 30', $failure->getPrevious()?->getMessage() ?? '');
@@ -70,7 +70,7 @@ final class BodyReaderTest extends TestCase
             public function close(): void {}
         };
 
-        $failure = $this->failureOf(new BodyReader($clock, 30.0), new Reply(200, [], $body), []);
+        $failure = $this->failureOf(new BodyReader($clock, 30.0, $clock), new Reply(200, [], $body), []);
 
         self::assertTrue($failure->timedOut);
         self::assertStringContainsString('No body bytes arrived for 30', $failure->getPrevious()?->getMessage() ?? '');
@@ -79,7 +79,7 @@ final class BodyReaderTest extends TestCase
     public function testABodyStillCarryingAContentEncodingIsReported(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
-        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [['Content-Encoding', 'br']], new ScriptedBody(['garbage'])), CallBounds::of());
+        $response = (new BodyReader($clock, 30.0, $clock))->read(new Reply(200, [['Content-Encoding', 'br']], new ScriptedBody(['garbage'])), CallBounds::of());
 
         self::assertSame('garbage', $response->body);
         self::assertSame('br', $response->unsupportedEncoding);
@@ -88,7 +88,7 @@ final class BodyReaderTest extends TestCase
     public function testAnEmptyBodyStaysEmptyWhateverItsEncoding(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
-        $response = (new BodyReader($clock, 30.0))->read(new Reply(204, [['Content-Encoding', 'gzip']], new ScriptedBody([])), CallBounds::of());
+        $response = (new BodyReader($clock, 30.0, $clock))->read(new Reply(204, [['Content-Encoding', 'gzip']], new ScriptedBody([])), CallBounds::of());
 
         self::assertSame('', $response->body);
         self::assertNull($response->unsupportedEncoding);
@@ -99,7 +99,7 @@ final class BodyReaderTest extends TestCase
         $clock = new VirtualClock(1_796_126_400.0);
         $reply = new Reply(200, [['Content-Length', '10']], new ScriptedBody(['short']));
 
-        $failure = $this->failureOf(new BodyReader($clock, 30.0), $reply, []);
+        $failure = $this->failureOf(new BodyReader($clock, 30.0, $clock), $reply, []);
 
         self::assertStringContainsString('ended after 5 of 10 bytes', $failure->getMessage());
     }
@@ -109,7 +109,7 @@ final class BodyReaderTest extends TestCase
         $clock = new VirtualClock(1_796_126_400.0);
         $reply = new Reply(200, [], new ScriptedBody(['x']));
 
-        $failure = $this->failureOf(new BodyReader($clock, 30.0), $reply, [new Deadline($clock, 0.0)]);
+        $failure = $this->failureOf(new BodyReader($clock, 30.0, $clock), $reply, [new Deadline($clock, 0.0)]);
 
         self::assertTrue($failure->timedOut);
     }
@@ -138,7 +138,7 @@ final class BodyReaderTest extends TestCase
             }
         };
 
-        $response = (new BodyReader($clock, 30.0))->read(new Reply(200, [], $body), CallBounds::of());
+        $response = (new BodyReader($clock, 30.0, $clock))->read(new Reply(200, [], $body), CallBounds::of());
 
         self::assertSame('ok', $response->body);
     }
@@ -156,7 +156,7 @@ final class BodyReaderTest extends TestCase
         $clock = new VirtualClock(1_796_126_400.0);
         $reply = new Reply(200, [['x-encoded-content-encoding', 'gzip']], new ScriptedBody(['{"id":"a"']));
 
-        $failure = $this->failureOf(new BodyReader($clock, 30.0), $reply, []);
+        $failure = $this->failureOf(new BodyReader($clock, 30.0, $clock), $reply, []);
 
         self::assertFalse($failure->timedOut);
         self::assertStringContainsString('did not decode completely', $failure->getMessage());

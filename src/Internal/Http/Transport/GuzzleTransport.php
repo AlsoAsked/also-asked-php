@@ -37,6 +37,10 @@ final class GuzzleTransport implements Transport
         $lastAt = 0.0;
         $limit = $request->bodyInactivityLimit;
         $clock = new SystemClock();
+        $started = $clock->monotonic();
+        $major = \defined(ClientInterface::class.'::MAJOR_VERSION')
+            ? (int) \constant(ClientInterface::class.'::MAJOR_VERSION')
+            : 7;
         $options = [
             'allow_redirects' => false,
             'http_errors' => false,
@@ -77,23 +81,33 @@ final class GuzzleTransport implements Transport
             },
         ];
 
+        if ($major < 8 && \defined('CURLOPT_LOW_SPEED_LIMIT') && \defined('CURLOPT_LOW_SPEED_TIME')) {
+            $options['curl'] = [
+                \constant('CURLOPT_LOW_SPEED_LIMIT') => 1,
+                \constant('CURLOPT_LOW_SPEED_TIME') => \max(1, (int) \ceil(\min($request->timeToHeaders, $limit))),
+            ];
+        }
+
         try {
             $response = $this->client->send(
                 new GuzzleRequest($request->method, $request->url, $request->headers, $request->body),
                 $options,
             );
         } catch (\Exception|GuzzleException $failure) {
+            $ambiguousTimeout = \str_contains($failure->getMessage(), 'Failed to open stream: HTTP request failed!')
+                && $clock->monotonic() - $started >= $request->timeToHeaders * 0.75;
+            $isTimeout = $timedOut || Wire::looksLikeTimeout($failure) || $ambiguousTimeout;
             if ($captured !== null) {
                 return new Reply(
                     $captured->getStatusCode(),
                     self::headers($captured),
-                    new BrokenBody($failure, $timedOut || Wire::looksLikeTimeout($failure)),
+                    new BrokenBody($failure, $isTimeout),
                 );
             }
 
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                $timedOut || Wire::looksLikeTimeout($failure),
+                $isTimeout,
                 $failure,
             );
         }

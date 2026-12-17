@@ -6,6 +6,7 @@ namespace AlsoAsked\Api\Internal\Http;
 
 use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 
 /**
  * Reads a reply's body under the inactivity limit and the call's bounds.
@@ -17,10 +18,19 @@ use AlsoAsked\Api\Internal\Time\Clock;
  */
 final class BodyReader
 {
+    private readonly Clock $timer;
+
     /**
      * @param float $inactivityLimit seconds a read may wait for bytes
+     * @param null|Clock $timer the monotonic clock for read gaps; the wall clock seam by default
      */
-    public function __construct(private readonly Clock $clock, private readonly float $inactivityLimit) {}
+    public function __construct(
+        private readonly Clock $clock,
+        private readonly float $inactivityLimit,
+        ?Clock $timer = null,
+    ) {
+        $this->timer = $timer ?? new SystemClock();
+    }
 
     /**
      * Read a reply's whole body, or fail with the response so far when the transfer breaks.
@@ -80,9 +90,9 @@ final class BodyReader
             if ($bounds->expired()) {
                 throw new BodyFailure("The body read passed the call's overall bound", true);
             }
-            $started = $this->clock->monotonic();
+            $started = $this->timer->monotonic();
             $chunk = $reply->body->read();
-            $waited = $this->clock->monotonic() - $started;
+            $waited = $this->timer->monotonic() - $started;
             if ($waited > $this->inactivityLimit) {
                 throw new BodyFailure('No body bytes arrived for '.$this->inactivityLimit.' seconds', true);
             }

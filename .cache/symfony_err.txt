@@ -1,2 +1,0 @@
-Symfony\Component\HttpClient\Exception\TransportException: fopen(http://127.0.0.1:37853/s/407cf44d0f6c96dd/v1.1/account): Failed to open stream: HTTP request failed! code=0
-Symfony\Component\HttpClient\Exception\TransportException: fopen(http://127.0.0.1:37853/s/407cf44d0f6c96dd/v1.1/account): Failed to open stream: HTTP request failed! code=0
