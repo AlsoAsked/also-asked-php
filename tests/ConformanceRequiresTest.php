@@ -56,7 +56,7 @@ final class ConformanceRequiresTest extends TestCase
             : 7;
         self::assertSame(
             $guzzleMajor < 8
-                ? "Guzzle 7's stream handler reports a header timeout and a connection reset as the same ConnectException, so the timeout class has no native type"
+                ? "guzzle-stream: Guzzle 7's stream handler reports a header timeout and a connection reset as the same ConnectException, so the timeout class has no native type"
                 : null,
             $reason->invoke(null, 'guzzle-stream', 'wire/slow-headers', null),
         );
