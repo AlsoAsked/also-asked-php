@@ -124,15 +124,17 @@ final class AttemptLog
     }
 
     /**
-     * The numbers the next retry, the next conflict wait and the next 429 wait would have.
+     * The 1-based numbers the next retry, the next conflict wait and the next 429 wait would have.
      *
      * A poll's 429 spends no retry, so its number is the run of 429s the poll has had, this response included.
+     *
+     * @return array{retry: int, conflict: int, rateLimit: int}
      */
-    public function tries(): Tries
+    public function tries(): array
     {
         $rateLimit = $this->call->waitsOutRateLimit() ? $this->rateLimitStreak : $this->retries + 1;
 
-        return new Tries($this->retries + 1, $this->conflicts + 1, \max(1, $rateLimit));
+        return ['retry' => $this->retries + 1, 'conflict' => $this->conflicts + 1, 'rateLimit' => \max(1, $rateLimit)];
     }
 
     /**

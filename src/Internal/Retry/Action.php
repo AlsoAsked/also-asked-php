@@ -23,15 +23,11 @@ final readonly class Action
     /**
      * @param float $delay seconds to wait before the next attempt
      * @param bool $ambiguous whether the attempt may have created a search, so that the next one is asynchronous
-     * @param bool $conflict whether the wait is for another request that holds the idempotency key
-     * @param bool $rateLimited whether the response was a 429
      */
     private function __construct(
         public string $kind,
         public float $delay = 0.0,
         public bool $ambiguous = false,
-        public bool $conflict = false,
-        public bool $rateLimited = false,
     ) {}
 
     /**
@@ -64,21 +60,5 @@ final readonly class Action
     public static function retryMaybeCreated(float $delay): self
     {
         return new self(self::RETRY, $delay, ambiguous: true);
-    }
-
-    /**
-     * Send again after a delay, because another request holds the idempotency key.
-     */
-    public static function retryConflict(float $delay): self
-    {
-        return new self(self::RETRY, $delay, ambiguous: true, conflict: true);
-    }
-
-    /**
-     * Send again after a delay, because the API limited the rate.
-     */
-    public static function retryRateLimited(float $delay): self
-    {
-        return new self(self::RETRY, $delay, rateLimited: true);
     }
 }

@@ -30,13 +30,18 @@ final class Policy
     /**
      * Classify one response of a call.
      *
+     * @param int $retry the 1-based number of the next retry
+     * @param int $conflict the 1-based number of the next conflict wait
+     * @param int $rateLimit the 1-based number of the next 429 wait
      * @param null|float $retryAfter seconds from the response's `Retry-After`, or null
      * @param \Closure():float $draw a jitter in [0, 1), asked once for each delay that has one
      */
     public static function classify(
         Response $response,
         Call $call,
-        Tries $tries,
+        int $retry,
+        int $conflict,
+        int $rateLimit,
         ?float $retryAfter,
         \Closure $draw,
     ): Action {
@@ -45,13 +50,13 @@ final class Policy
             return Action::done();
         }
         if (self::isConflict($response, $call)) {
-            return self::conflict($tries, $retryAfter, $draw);
+            return self::conflict($conflict, $retryAfter, $draw);
         }
         if ($status === 429) {
-            return self::rateLimited($call, $tries, $retryAfter, $draw);
+            return self::rateLimited($call, $rateLimit, $retryAfter, $draw);
         }
         if (Status::isTransientServerError($status)) {
-            $delay = self::backoff($tries->retry, $draw());
+            $delay = self::backoff($retry, $draw());
             $created = $call->createsSearch() && $response->errorBody()->type() !== 'internal_server';
 
             return $created ? Action::retryMaybeCreated($delay) : Action::retry($delay);
@@ -77,11 +82,11 @@ final class Policy
      *
      * @param \Closure():float $draw
      */
-    private static function conflict(Tries $tries, ?float $retryAfter, \Closure $draw): Action
+    private static function conflict(int $conflict, ?float $retryAfter, \Closure $draw): Action
     {
-        $raw = \max($retryAfter ?? 0.0, Defaults::CONFLICT_MINIMUM_WAIT) * 2 ** ($tries->conflict - 1);
+        $raw = \max($retryAfter ?? 0.0, Defaults::CONFLICT_MINIMUM_WAIT) * 2 ** ($conflict - 1);
 
-        return Action::retryConflict(\min($raw, Defaults::CONFLICT_INTERVAL_CAP) + $draw());
+        return Action::retryMaybeCreated(\min($raw, Defaults::CONFLICT_INTERVAL_CAP) + $draw());
     }
 
     /**
@@ -92,13 +97,13 @@ final class Policy
      *
      * @param \Closure():float $draw
      */
-    private static function rateLimited(Call $call, Tries $tries, ?float $retryAfter, \Closure $draw): Action
+    private static function rateLimited(Call $call, int $rateLimit, ?float $retryAfter, \Closure $draw): Action
     {
         if (!$call->waitsOutRateLimit() && $retryAfter !== null && $retryAfter > $call->limits()->maxRetryWait) {
             return Action::raise();
         }
-        $delay = $retryAfter !== null ? $retryAfter + $draw() : self::backoff($tries->rateLimit, $draw());
+        $delay = $retryAfter !== null ? $retryAfter + $draw() : self::backoff($rateLimit, $draw());
 
-        return Action::retryRateLimited($delay);
+        return Action::retry($delay);
     }
 }

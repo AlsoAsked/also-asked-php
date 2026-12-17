@@ -17,7 +17,6 @@ use AlsoAsked\Api\Internal\Retry\SearchLedger;
 use AlsoAsked\Api\Internal\Retry\SearchPoll;
 use AlsoAsked\Api\Internal\Retry\SearchPost;
 use AlsoAsked\Api\Internal\Retry\Sent;
-use AlsoAsked\Api\Internal\Retry\Tries;
 use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Internal\Time\Moment;
@@ -110,7 +109,7 @@ final class RetryUnitTest extends TestCase
         $post = new SearchPost($limits, $bounds, ['terms' => ['a']], $this->context('k'), null);
         $poll = new SearchPoll('s-1', $limits, $bounds, $this->context('k'));
         $draw = static fn (): float => 0.5;
-        $classify = static fn (Call $call, int $status, string $body = '', ?float $retryAfter = null): Action => Policy::classify(new Response($status, [], $body), $call, new Tries(2, 3, 2), $retryAfter, $draw);
+        $classify = static fn (Call $call, int $status, string $body = '', ?float $retryAfter = null): Action => Policy::classify(new Response($status, [], $body), $call, 2, 3, 2, $retryAfter, $draw);
 
         self::assertSame(Action::DONE, $classify($get, 204)->kind);
         self::assertSame(Action::RAISE, $classify($get, 302)->kind);
@@ -126,14 +125,12 @@ final class RetryUnitTest extends TestCase
         self::assertFalse($classify($get, 502)->ambiguous);
 
         $conflict = $classify($post, 409, '{"status":"idempotency_key_in_progress"}', 1.0);
-        self::assertTrue($conflict->conflict);
         self::assertTrue($conflict->ambiguous);
         self::assertSame(4.5, $conflict->delay);
         self::assertSame(Action::RAISE, $classify($post, 409, '<html>409</html>', 1.0)->kind);
         self::assertSame(Action::RAISE, $classify($post, 409, '{"message":"conflict"}')->kind);
         self::assertSame(Action::RAISE, $classify($get, 409)->kind);
 
-        self::assertTrue($classify($get, 429, '', 3.0)->rateLimited);
         self::assertSame(3.5, $classify($get, 429, '', 3.0)->delay);
         self::assertSame(1.5, $classify($get, 429)->delay);
         self::assertSame(Action::RAISE, $classify($get, 429, '', 11.0)->kind);
@@ -160,14 +157,14 @@ final class RetryUnitTest extends TestCase
         self::assertNotNull($log->lastResponseMeta(), 'a lost attempt keeps the last response');
         self::assertNull($log->lastResponseMeta()->rayId, 'the last response had no CF-Ray; an earlier one did');
         self::assertNull($log->lastResponseRetryAfter());
-        self::assertSame([1, 1], [$log->tries()->retry, $log->tries()->conflict]);
+        self::assertSame([1, 1], [$log->tries()['retry'], $log->tries()['conflict']]);
         $log->markAmbiguous();
         $log->markAsync();
         $log->retryableFailure();
         $log->countConflict();
         self::assertSame(1, $log->countRetry());
         self::assertSame(1, $log->retries());
-        self::assertSame([2, 2], [$log->tries()->retry, $log->tries()->conflict]);
+        self::assertSame([2, 2], [$log->tries()['retry'], $log->tries()['conflict']]);
         self::assertTrue($log->hadRetryableFailure());
         self::assertTrue($log->ambiguous());
         self::assertTrue($post->search()->ambiguous());

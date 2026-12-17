@@ -145,10 +145,14 @@ final class Requester
      */
     private function classify(AttemptLog $log, Response $response): Action
     {
+        $tries = $log->tries();
+
         return Policy::classify(
             $response,
             $log->call(),
-            $log->tries(),
+            $tries['retry'],
+            $tries['conflict'],
+            $tries['rateLimit'],
             $response->retryAfter($this->seams->clock->now()),
             fn (): float => $this->seams->draw(),
         );
@@ -163,14 +167,14 @@ final class Requester
      */
     private function retry(AttemptLog $log, Action $action, Response $response): void
     {
-        if (!$action->rateLimited) {
+        if ($response->status !== 429) {
             $log->retryableFailure();
         }
         if ($action->ambiguous) {
             $log->markAmbiguous();
             $log->markAsync();
         }
-        $this->spend($log, $action, $response);
+        $this->spend($log, $response);
         $call = $log->call();
         $this->config->log(\sprintf(
             'Retrying %s %s after HTTP %d in %.3F seconds',
@@ -187,15 +191,15 @@ final class Requester
      *
      * @throws AlsoAskedException
      */
-    private function spend(AttemptLog $log, Action $action, Response $response): void
+    private function spend(AttemptLog $log, Response $response): void
     {
         $call = $log->call();
-        if ($action->conflict) {
+        if (Policy::isConflict($response, $call)) {
             $log->countConflict();
 
             return;
         }
-        if ($call->waitsOutRateLimit() && $action->rateLimited) {
+        if ($call->waitsOutRateLimit() && $response->status === 429) {
             return;
         }
         if ($log->countRetry() > $call->limits()->maxRetries) {
@@ -214,7 +218,7 @@ final class Requester
     private function pause(AttemptLog $log, Action $action, Response $response): void
     {
         $call = $log->call();
-        $bounds = $action->conflict ? $call->bounds()->with($call->conflictBound()) : $call->bounds();
+        $bounds = Policy::isConflict($response, $call) ? $call->bounds()->with($call->conflictBound()) : $call->bounds();
         [$sleep, $cut] = $bounds->boundedDelay($action->delay);
         $this->seams->clock->sleep($sleep);
         if (!$cut) {
