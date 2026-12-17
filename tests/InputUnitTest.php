@@ -24,6 +24,7 @@ use AlsoAsked\Api\SearchInputs;
 use AlsoAsked\Api\SearchOptions;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
@@ -245,8 +246,15 @@ final class InputUnitTest extends TestCase
         self::assertSame(5.0, $options['timeout'] ?? null);
         self::assertSame(5.0, $options['read_timeout'] ?? null);
         self::assertIsCallable($options['on_headers'] ?? null);
-        self::assertIsCallable($options['progress'] ?? null);
-        self::assertArrayNotHasKey('curl', $options);
+        $major = \defined(ClientInterface::class.'::MAJOR_VERSION')
+            ? (int) \constant(ClientInterface::class.'::MAJOR_VERSION')
+            : 7;
+        if ($major >= 8) {
+            self::assertIsCallable($options['progress'] ?? null);
+            self::assertArrayNotHasKey('curl', $options);
+        } else {
+            self::assertIsArray($options['curl'] ?? null);
+        }
 
         $bounded = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, 7.0);
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack])))->send($bounded);

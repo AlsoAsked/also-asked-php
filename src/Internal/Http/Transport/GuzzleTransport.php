@@ -52,40 +52,49 @@ final class GuzzleTransport implements Transport
             'on_headers' => static function (ResponseInterface $response) use (&$captured): void {
                 $captured = $response;
             },
-            // The curl handler doesn't implement Guzzle's read_timeout, so bound each gap after the headers ourselves.
-            'progress' => static function (int $downloadSize, int $downloaded, int $uploadSize, int $uploaded) use (
-                &$captured,
-                &$timedOut,
-                &$lastDownload,
-                &$lastAt,
-                $limit,
-                $clock,
-            ): int {
-                if ($captured === null) {
-                    return 0;
-                }
-                $now = $clock->monotonic();
-                if ($lastDownload !== $downloaded) {
-                    $lastDownload = $downloaded;
-                    $lastAt = $now;
-
-                    return 0;
-                }
-                if ($lastAt > 0.0 && $now - $lastAt > $limit) {
-                    $timedOut = true;
-
-                    return 1;
-                }
+        ];
+        // The curl handler doesn't implement Guzzle's read_timeout, so bound each gap after the headers ourselves.
+        $bound = static function (mixed $downloadSize, mixed $downloaded, mixed $uploadSize, mixed $uploaded) use (
+            &$captured,
+            &$timedOut,
+            &$lastDownload,
+            &$lastAt,
+            $limit,
+            $clock,
+        ): int {
+            if ($captured === null) {
+                return 0;
+            }
+            $now = $clock->monotonic();
+            $downloadedBytes = \is_int($downloaded) ? $downloaded : 0;
+            if ($lastDownload !== $downloadedBytes) {
+                $lastDownload = $downloadedBytes;
+                $lastAt = $now;
 
                 return 0;
-            },
-        ];
+            }
+            if ($lastAt > 0.0 && $now - $lastAt > $limit) {
+                $timedOut = true;
+
+                return 1;
+            }
+
+            return 0;
+        };
+        if ($major >= 8) {
+            $options['progress'] = $bound;
+        }
 
         if ($major < 8 && \defined('CURLOPT_LOW_SPEED_LIMIT') && \defined('CURLOPT_LOW_SPEED_TIME')) {
             $options['curl'] = [
                 \constant('CURLOPT_LOW_SPEED_LIMIT') => 1,
                 \constant('CURLOPT_LOW_SPEED_TIME') => \max(1, (int) \ceil(\min($request->timeToHeaders, $limit))),
             ];
+            if (\defined('CURLOPT_NOPROGRESS') && \defined('CURLOPT_PROGRESSFUNCTION')) {
+                $curlBound = static fn (mixed $resource, mixed $downloadSize, mixed $downloaded, mixed $uploadSize, mixed $uploaded): int => $bound($downloadSize, $downloaded, $uploadSize, $uploaded);
+                $options['curl'][\constant('CURLOPT_NOPROGRESS')] = false;
+                $options['curl'][\constant('CURLOPT_PROGRESSFUNCTION')] = $curlBound;
+            }
         }
 
         try {
@@ -94,8 +103,11 @@ final class GuzzleTransport implements Transport
                 $options,
             );
         } catch (\Exception|GuzzleException $failure) {
-            $ambiguousTimeout = \str_contains($failure->getMessage(), 'Failed to open stream: HTTP request failed!')
-                && $clock->monotonic() - $started >= $request->timeToHeaders * 0.75;
+            $elapsed = $clock->monotonic() - $started;
+            $message = $failure->getMessage();
+            $ambiguousTimeout = $elapsed >= $request->timeToHeaders * 0.75
+                && (\str_contains($message, 'Failed to open stream: HTTP request failed!')
+                    || \str_contains($message, 'Connection refused for URI'));
             $isTimeout = $timedOut || Wire::looksLikeTimeout($failure) || $ambiguousTimeout;
             if ($captured !== null) {
                 return new Reply(
