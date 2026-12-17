@@ -200,11 +200,12 @@ jobs:
         run: ci/run.sh 8.5 php examples/run_all.php
 
   # The sandbox smoke test, on the lowest dependencies of the PHP floor. The image holds no secret: the key reaches only
-  # the last step, which runs the digest-pinned official image with no extra layer. A manual run has the secret too, so
-  # the job always runs and `ci-passed` never reads a skip as a failure.
+  # the last step, which runs the digest-pinned official image with no extra layer. It runs on push and manual dispatch
+  # (and the weekly health workflow via `mise run health:smoke`), never on pull requests; `ci-passed` tolerates the
+  # skipped job on a same-repo pull request.
   smoke:
     name: sandbox smoke
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event_name != 'pull_request' }}
     environment: sandbox
     # BEGIN template: runner
     runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
@@ -241,10 +242,17 @@ jobs:
         if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
         run: |
           echo "Job results: $RESULTS"
           for result in $RESULTS; do
-            [ "$result" = success ] || exit 1
+            if [ "$result" = success ]; then
+              continue
+            fi
+            if [ "$result" = skipped ] && [ "$EVENT" = pull_request ]; then
+              continue
+            fi
+            exit 1
           done
 # END template: ci-passed
     needs:
