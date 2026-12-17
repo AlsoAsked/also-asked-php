@@ -36,7 +36,7 @@ final readonly class AlsoAskedWebhookController
         } catch (AlsoAsked\WebhookVerificationException) {
             return new Response(status: Response::HTTP_UNAUTHORIZED);
         } catch (AlsoAsked\WebhookMalformedBodyException $e) {
-            // Authentic but unusable: a retry would send the same body, so answer 2xx.
+            // Verified but unusable: a retry would send the same body, so answer 2xx.
             $this->logger->warning('AlsoAsked webhook body could not be read', ['error' => $e->getMessage()]);
 
             return new Response(status: Response::HTTP_NO_CONTENT);

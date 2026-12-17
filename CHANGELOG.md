@@ -8,28 +8,34 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Added
 
-- A `logger` option on the client and `fromEnv()` receives human-readable diagnostics for request attempts, retries
-  and responses; it never includes the API key or the webhook signing key.
 - Every operation takes per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that call, its
   retries and its polls.
+- Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working client.
 
 ### Changed
 
+- **Breaking:** the `logger` option on the client and `fromEnv()` takes a PSR-3 `LoggerInterface` or a callable. It
+  logs one diagnostic per request attempt, retry or response at debug level, without keys, bodies or full headers,
+  and catches and drops logger exceptions.
+- **Breaking:** `requestTimeout` is a total per-attempt timeout covering connect, headers and body, and defaults to
+  130 seconds for every operation; it replaces the 30-second default for non-synchronous requests. The body
+  inactivity limit applies only after the response headers arrive.
+- **Breaking:** `performSearch()` sends its first search POST with `async: true` through a PSR-18 client, whose
+  timeout the SDK can't see.
+- **Breaking:** webhook bodies created through API v1 are refused with `WebhookMalformedBodyException`;
+  `WebhookFormat::V1` is removed and `WebhookEvent::$eventId` is always a string.
+- **Breaking:** webhook out-of-window messages and enum docs no longer call the request authentic, because the
+  timestamp tolerance is checked before the signature.
+- **Breaking:** the default webhook body cap is 32 MiB (33554432 bytes), not 1 GiB.
+- **Breaking:** `Retry-After` seconds parse with PHP's integer parser; overflow and malformed values are unparsable.
+- **Breaking:** base URLs parse with PHP's standard URL parser; https, or http to a loopback host, is required, and
+  userinfo, a query, a fragment, an empty path and a `/v1` last segment are refused.
 - JSON numbers and timestamps now use PHP's standard JSON decoder and date parser, so large or unusual values decode
   as missing and large JSON responses parse much faster.
 - Guzzle or Symfony now negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
-- The conformance runner records raw SDK observations and lets the contract's central observation checker judge them.
-- Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working
-  client. The package no longer conflicts with older Guzzle or Symfony HttpClient versions.
 - An exception from `performSearch()` after the search was created is no longer retryable. Its message says to call
   `waitForSearch()` instead, so you don't pay for a second search.
-- `requestTimeout` maps to Guzzle's and Symfony's native per-attempt timeout, and the body inactivity limit maps to
-  their read or idle timeout; the README states what each covers.
-- `Retry-After` and `Date` accept IMF-fixdate, RFC 850 and asctime, and rate-limit and credits headers parse as PHP
-  integers without the 2^53-1 and year-9999 caps.
-- Base URLs parse with PHP's standard URL parser: https, or http to a loopback host, is required, and userinfo, a
-  query, a fragment, an empty path and a `/v1` last segment are refused, while other forms follow the parser.
-- Webhook bodies without `event_id` are rejected as created through API v1, and `WebhookFormat` is v1.1 only.
+- `Retry-After` and `Date` accept IMF-fixdate, RFC 850 and asctime; unusable headers are treated as missing.
 - A deadline or bound raises `SearchWaitTimeoutException` while waiting on a known search,
   `SearchOutcomeUnknownException` after an ambiguous POST and `ApiTimeoutException` otherwise; jitter draw order is no
   longer pinned.
@@ -43,6 +49,7 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Removed
 
+- **Breaking:** `AlsoAskedClient::close()`; the client owns no connection.
 - `Search::isDeleted()` and `SearchSummary::isDeleted()`; use the `deleted` field, which the API still returns.
 
 ### Security
@@ -63,8 +70,8 @@ All notable changes to this package are documented in this file. The format is b
 - Exceptions after a lost response keep the Ray ID, credits, rate limit and `Retry-After` of the last response.
 - Ray IDs from Cloudflare error bodies are recorded when the `CF-Ray` header is missing.
 - Late sleeps during `409` conflicts and `429`s raise the right exception and never send an extra `POST`.
-- `Webhooks::verify()` rejects authentic webhook bodies created through API v1 with
-  `WebhookMalformedBodyException` naming API v1.
+- `Webhooks::verify()` rejects webhook bodies created through API v1 with `WebhookMalformedBodyException` naming API
+  v1.
 - `Webhooks::verify()` checks the timestamp tolerance before the signature, so an expired request is reported as
   outside the tolerance even when its signature doesn't match.
 - Unusable headers, timestamps and `Retry-After` values are treated as missing instead of misread.
@@ -72,6 +79,8 @@ All notable changes to this package are documented in this file. The format is b
 - `MethodNotAllowedException::$statusCode` carries the real status instead of always `405`.
 - A PSR-17 factory failure is a `ConfigurationException` instead of a raw exception that was retried.
 - Large JSON bodies with many escaped strings parse reliably.
+- A body that still carries a content encoding the SDK can't decode is an `UnexpectedResponseException` naming the
+  encoding, and an empty compressed body stays empty.
 
 ## [2.0.1] - 2026-12-12
 
@@ -136,7 +145,7 @@ Version 2.0.0 replaces the generated version 1 client with a hand-written SDK fo
 
 - Initial release.
 
-[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v2.0.1...HEAD
 [1.1.0]: https://github.com/AlsoAsked/also-asked-php/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/AlsoAsked/also-asked-php/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AlsoAsked/also-asked-php/releases/tag/v1.0.0

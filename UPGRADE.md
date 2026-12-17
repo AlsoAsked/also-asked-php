@@ -1,9 +1,48 @@
-# Upgrading from version 1 to version 2
+# Upgrade guide
+
+## Upgrading from version 2 to version 3
+
+Version 3 keeps the hand-written client and API v1.1, and changes the option types, timeouts and webhook formats
+below.
+
+### Code changes
+
+- **`close()` is gone.** `AlsoAskedClient` owns no connection, so remove any `$client->close()` call.
+- **Logger:** the `logger` option accepts a PSR-3 `Psr\Log\LoggerInterface` or a callable. It receives one diagnostic
+  per request attempt, retry or response at debug level, never with keys, bodies or full headers. Logger exceptions
+  are caught and dropped. A callable still works; other values raise a `TypeError`.
+- **Timeouts:** `requestTimeout` is a total per-attempt timeout including the response body and defaults to 130
+  seconds for every operation; it replaces the 30-second default for non-synchronous requests. The 30-second body
+  inactivity limit applies only after the response headers arrive, to gaps between body bytes. A PSR-18 client owns
+  its timeout and the SDK can't see it, so `performSearch()` sends its first `POST /search` with `async: true`
+  through a PSR-18 client.
+- **Webhooks:** a body created through API v1 is refused with `WebhookMalformedBodyException`.
+  `WebhookFormat::V1` is removed and `WebhookFormat` is v1.1 only; `WebhookEvent::$eventId` is always a string.
+  Timestamp out-of-window messages and docs no longer call the request authentic, because tolerance is checked
+  before the signature.
+- **Decoding:** JSON numbers and timestamps use PHP's standard decoder and date parser. Out-of-range numbers and
+  unusable timestamps decode as missing, and `Retry-After` seconds that overflow PHP's integer range are
+  unparsable. The HTTP stack negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
+- **Base URLs:** a base URL must be https, or http to a loopback host, with a path and no userinfo, query, fragment
+  or `/v1` last segment. One trailing slash is removed.
+- **Retries and waits:** per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides are available on every
+  operation. An error from `performSearch()` after the search was created is no longer retryable and says to call
+  `waitForSearch()` instead. `startSearch()` is not cut off by `waitTimeout`, and `waitForSearch()` with a
+  `waitTimeout` of 0 still reads the search once.
+- **Models:** `Search::isDeleted()` and `SearchSummary::isDeleted()` are removed; use their `deleted` field.
+
+### Requirements
+
+PHP 8.3 or later. Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK; pass your own Guzzle, Symfony
+HttpClient or PSR-18 client as `httpClient` if you prefer another stack. `psr/log` is required for the logger
+option.
+
+## Upgrading from version 1 to version 2
 
 Version 2 is a new, hand-written SDK. It replaces the generated version 1 client and targets API v1.1. Version 1 stays
 on the [`1.x` branch](https://github.com/AlsoAsked/also-asked-php/tree/1.x) and gets no more fixes.
 
-## API version change
+### API version change
 
 Version 1 of this package called API v1. Version 2 calls API v1.1, which differs in these ways:
 
@@ -15,7 +54,7 @@ Version 1 of this package called API v1. Version 2 calls API v1.1, which differs
 - A webhook event has an event ID, a type and an environment. A body created through API v1 has no event ID and is
   refused with `WebhookMalformedBodyException`.
 
-## Code changes
+### Code changes
 
 | Version 1 | Version 2 |
 |---|---|
@@ -41,7 +80,6 @@ try {
 }
 ```
 
-## Requirements
+### Requirements
 
-PHP 8.3 or later, and an HTTP client: Guzzle or `symfony/http-client`. A Symfony client you wrap as `Psr18Client` also
-needs `nyholm/psr7` or `guzzlehttp/psr7`. Version 1's README said PHP 7.4, which version 2 no longer supports.
+PHP 8.3 or later, as above. Version 1's README said PHP 7.4, which version 2 and later no longer support.
