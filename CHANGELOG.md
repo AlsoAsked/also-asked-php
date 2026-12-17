@@ -6,6 +6,8 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-17
+
 ### Added
 
 - Every operation takes per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that call, its
@@ -20,8 +22,8 @@ All notable changes to this package are documented in this file. The format is b
 - **Breaking:** `requestTimeout` is a total per-attempt timeout covering connect, headers and body, and defaults to
   130 seconds for every operation; it replaces the 30-second default for non-synchronous requests. The body
   inactivity limit applies only after the response headers arrive.
-- **Breaking:** `performSearch()` sends its first search POST with `async: true` through a PSR-18 client, whose
-  timeout the SDK can't see.
+- **Breaking:** `performSearch()` sends its first search POST with `async: true` through a PSR-18 client other than
+  Guzzle or Symfony, whose timeout the SDK can't see.
 - **Breaking:** webhook bodies created through API v1 are refused with `WebhookMalformedBodyException`;
   `WebhookFormat::V1` is removed and `WebhookEvent::$eventId` is always a string.
 - **Breaking:** webhook out-of-window messages and enum docs no longer call the request authentic, because the

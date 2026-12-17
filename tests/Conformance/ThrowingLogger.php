@@ -11,6 +11,8 @@ use Psr\Log\AbstractLogger;
  */
 final class ThrowingLogger extends AbstractLogger
 {
+    public bool $called = false;
+
     /**
      * @param mixed $level
      * @param array<array-key, mixed> $context
@@ -18,6 +20,8 @@ final class ThrowingLogger extends AbstractLogger
     #[\Override]
     public function log($level, string|\Stringable $message, array $context = []): void
     {
+        $this->called = true;
+
         throw new \RuntimeException('The configured logger throws.');
     }
 }

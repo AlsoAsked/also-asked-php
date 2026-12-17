@@ -57,8 +57,8 @@ final class AlsoAskedClient
      * @param int $maxRetries retries after no response, a 5xx or a 429; 0 turns them off
      * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a retry, in seconds; a longer one
      *                                raises at once, and 0 raises on any Retry-After.
-     *                                Under the defaults a call blocks up to about 2.5 minutes (4.2 for a one-term
-     *                                performSearch() POST); each method's doc gives its own. Each earlier attempt costs
+     *                                Under the defaults a call blocks up to about 6.8 minutes (7.0 for startSearch);
+     *                                each method's doc gives its own. Each earlier attempt costs
      *                                up to the larger of its requestTimeout plus the backoff cap and this wait plus 1
      *                                second, so 0 doesn't shorten those times: a 429 with no Retry-After backs off
      * @param null|ClientInterface|HttpClientInterface $httpClient the transport: a PSR-18 client, or a Symfony
@@ -211,7 +211,7 @@ final class AlsoAskedClient
     }
 
     /**
-     * Get the account the API key belongs to, with its credits. Blocks up to about 2.5 minutes under the defaults.
+     * Get the account the API key belongs to, with its credits. Blocks up to about 6.8 minutes under the defaults.
      *
      * ```php
      * $account = $client->getAccount();
@@ -242,7 +242,7 @@ final class AlsoAskedClient
     /**
      * Get one page of the search history, newest first.
      *
-     * Use iterateSearches() for all of it. Blocks up to about 2.5 minutes under the defaults.
+     * Use iterateSearches() for all of it. Blocks up to about 6.8 minutes under the defaults.
      *
      * ```php
      * $page = $client->listSearches(page: 1, count: 20);
@@ -276,7 +276,7 @@ final class AlsoAskedClient
     }
 
     /**
-     * Get a search with its results, in whatever state it is. Blocks up to about 2.5 minutes under the defaults.
+     * Get a search with its results, in whatever state it is. Blocks up to about 6.8 minutes under the defaults.
      *
      * ```php
      * $search = $client->getSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
@@ -309,7 +309,7 @@ final class AlsoAskedClient
     /**
      * Delete a search from the search history.
      *
-     * Returns the response metadata. Blocks up to about 2.5 minutes under the defaults.
+     * Returns the response metadata. Blocks up to about 6.8 minutes under the defaults.
      *
      * ```php
      * $meta = $client->deleteSearch('9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba');
@@ -346,7 +346,7 @@ final class AlsoAskedClient
      *
      * On the sandbox every term costs sandbox credits whatever fresh is, and terms that are equal after the API's
      * trimming count once. Unlike the API's operation, this waits: typically 15 to 30 seconds, and up to waitTimeout
-     * (20 minutes). In a web request, use startSearch() and a webhook instead. The POST blocks up to about 4.2 minutes
+     * (20 minutes). In a web request, use startSearch() and a webhook instead. The POST blocks up to about 6.8 minutes
      * for one term under the defaults, and the whole call never longer than waitTimeout.
      *
      * If it throws SearchOutcomeUnknownException, the search may have been created and charged: call performSearch()
@@ -403,7 +403,7 @@ final class AlsoAskedClient
      * every term.
      *
      * On the sandbox every term costs sandbox credits whatever fresh is, and terms that are equal after the API's
-     * trimming count once. Get the outcome from a webhook event or waitForSearch(). Blocks up to about 2.8 minutes
+     * trimming count once. Get the outcome from a webhook event or waitForSearch(). Blocks up to about 7.0 minutes
      * under the defaults.
      *
      * If it throws SearchOutcomeUnknownException, the search may have been created and charged: call performSearch()
@@ -483,7 +483,7 @@ final class AlsoAskedClient
      * Iterate over the whole search history, newest first, deleted searches included.
      *
      * A RateLimitException carries the page to resume from. To pace a long walk, use listSearches() and its
-     * meta->rateLimit. Each page request blocks up to about 2.5 minutes under the defaults.
+     * meta->rateLimit. Each page request blocks up to about 6.8 minutes under the defaults.
      *
      * ```php
      * foreach ($client->iterateSearches(count: 100) as $summary) {

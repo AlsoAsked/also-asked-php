@@ -18,9 +18,8 @@ Tell us what you found, how to reproduce it, and which version or commit it affe
 
 ## Supported versions
 
-Only the latest major version gets fixes. Version 2 targets the AlsoAsked API v1.1; the changelog check on 2026-12-07
-was of the API changes since v1.1 for the endpoints, fields and webhooks this SDK major uses. Version 1 targets API v1
-and is no longer maintained.
+Only the latest major version gets fixes. Version 3 targets the AlsoAsked API v1.1. Version 2 also targeted API v1.1
+and is no longer maintained; Version 1 targeted API v1 and is also no longer maintained.
 
 Semantic versioning applies from 2.0.0: any intentional change of behaviour is a new major. Dropping a PHP version
 that has reached its end of life is a minor release; PHP 8.3 is dropped after 2027-12-31.
