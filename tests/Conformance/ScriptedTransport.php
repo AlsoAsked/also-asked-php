@@ -57,6 +57,12 @@ final class ScriptedTransport implements Transport
     }
 
     #[\Override]
+    public function hasKnownTimeout(): bool
+    {
+        return true;
+    }
+
+    #[\Override]
     public function send(Request $request): Reply
     {
         $started = $this->clock->monotonic();
@@ -72,7 +78,7 @@ final class ScriptedTransport implements Transport
             'headers' => self::headerPairs($request->headers),
             'body' => self::body($request->body),
             'bodyPresent' => $request->body !== null && $request->body !== '',
-            'timeToHeaders' => $request->timeToHeaders,
+            'timeToHeaders' => $request->requestTimeout,
             'at' => $started,
             'laneStartedAt' => null,
         ];
@@ -210,9 +216,7 @@ final class ScriptedTransport implements Transport
         $gap = (float) ($reply['bodyGap'] ?? 0);
         if ($gap > 0 && \strlen($body) > 1) {
             $half = \intdiv(\strlen($body), 2);
-            $remaining = $request->totalLimit === null
-                ? null
-                : \max(0.0, $request->totalLimit - ($this->clock->monotonic() - $started));
+            $remaining = \max(0.0, $request->requestTimeout - ($this->clock->monotonic() - $started));
 
             return new Reply($status, $headers, new ScriptedBody([\substr($body, 0, $half), \substr($body, $half)], null, $this->pause($gap, $remaining)));
         }
@@ -226,12 +230,12 @@ final class ScriptedTransport implements Transport
      *
      * @return \Closure(): void
      */
-    private function pause(float $gap, ?float $remaining): \Closure
+    private function pause(float $gap, float $remaining): \Closure
     {
         return function () use ($gap, $remaining): void {
             $wait = \min($gap, $this->inactivityLimit);
-            $cutByBound = $remaining !== null && $remaining < $wait;
-            $this->clock->sleep($cutByBound ? \max(0.0, $remaining) : $wait);
+            $cutByBound = $remaining < $wait;
+            $this->clock->sleep($cutByBound ? $remaining : $wait);
             if ($gap > $this->inactivityLimit && !$cutByBound) {
                 throw new BodyFailure("No body bytes arrived for {$this->inactivityLimit} seconds", true);
             }

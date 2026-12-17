@@ -48,6 +48,7 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(Deadlines::class)]
 #[CoversClass(ErrorFactory::class)]
+#[CoversClass(MethodNotAllowedException::class)]
 #[CoversClass(Messages::class)]
 #[CoversClass(Policy::class)]
 #[CoversClass(Requester::class)]
@@ -1457,7 +1458,7 @@ final class RetryPathsTest extends TestCase
         $client->getAccount(requestTimeout: 0.25);
 
         self::assertNotNull($seen);
-        self::assertSame(0.25, $seen->timeToHeaders);
+        self::assertSame(0.25, $seen->requestTimeout);
     }
 
     public function testPerCallOptionsApplyToThePollsOfASearch(): void
@@ -1492,6 +1493,12 @@ final class RetryPathsTest extends TestCase
              * @param \Closure(Request): Reply $script
              */
             public function __construct(private readonly \Closure $script) {}
+
+            #[\Override]
+            public function hasKnownTimeout(): bool
+            {
+                return true;
+            }
 
             #[\Override]
             public function send(Request $request): Reply

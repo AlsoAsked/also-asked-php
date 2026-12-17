@@ -20,6 +20,7 @@ use AlsoAsked\Api\Internal\Http\Transport\TransportCause;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\CallBounds;
+use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Model\ResponseMeta;
 
 /**
@@ -84,6 +85,14 @@ final class Requester
                 return $done;
             }
         }
+    }
+
+    /**
+     * Whether the transport's timeout is known to the SDK and set per request.
+     */
+    public function hasKnownTimeout(): bool
+    {
+        return $this->transport->hasKnownTimeout();
     }
 
     /**
@@ -263,7 +272,7 @@ final class Requester
     }
 
     /**
-     * The seconds one attempt may take: the request timeout, cut at the time the call has left.
+     * The total seconds one attempt may take: the request timeout, cut at the time the call has left.
      */
     private function timeLimit(AttemptLog $log): float
     {
@@ -292,7 +301,9 @@ final class Requester
     private function attempt(AttemptLog $log, float $timeout): Sent
     {
         $call = $log->call();
-        $request = $this->request($log, $call->payload($timeout, $log));
+        $payload = $call->payload($timeout, $log);
+        $request = $this->request($log, $payload);
+        $attemptDeadline = new Deadline($this->seams->clock, $payload['timeout']);
         $sentAt = $this->seams->clock->now();
 
         $buildFailure = null;
@@ -322,7 +333,12 @@ final class Requester
         }
 
         try {
-            return new Sent($this->reader->read($reply, $this->attemptBounds($log)), false, null, $sentAt);
+            return new Sent(
+                $this->reader->read($reply, $this->attemptBounds($log), $attemptDeadline),
+                false,
+                null,
+                $sentAt,
+            );
         } catch (BodyReadFailure $failure) {
             $cause = TransportCause::of($failure->getPrevious() ?? $failure, $this->config->apiKey());
 
@@ -330,9 +346,6 @@ final class Requester
         }
     }
 
-    /**
-     * The HTTP request of one attempt of a call.
-     */
     /**
      * The HTTP request of one attempt of a call.
      *
@@ -354,7 +367,6 @@ final class Requester
             $payload['json'],
             $payload['timeout'],
             $this->seams->bodyInactivityLimit,
-            $this->attemptBounds($log)->remaining(),
         );
     }
 

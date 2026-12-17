@@ -49,11 +49,15 @@ final readonly class SearchLifecycle
         CallOptions $options,
     ): Search {
         $waitSeconds = $this->deadlines->waitSeconds($waitTimeout);
-        $state = SearchState::posting($request->key, $request->inputs(), $this->now(), $request->termCount() > 1);
+        $state = SearchState::posting(
+            $request->key,
+            $request->inputs(),
+            $this->now(),
+            $request->termCount() > 1 || !$this->requester->hasKnownTimeout(),
+        );
         $bound = $this->deadlines->bound($deadline);
         $waitBound = new Deadline($this->deadlines->clock(), $waitSeconds);
-        $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
-        $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, $options, null);
+        $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $options, null);
         $search = $this->reader->started($done, $request->key, $state);
         if ($search->deleted) {
             throw $this->errors->deletedOnStart($search->id, $done->facts($request->key, $search->id), $done->meta);
@@ -81,7 +85,6 @@ final readonly class SearchLifecycle
             $request,
             $state,
             CallBounds::of($this->deadlines->bound($deadline)),
-            Defaults::REQUEST_TIMEOUT_OTHER,
             $options,
             new Deadline($this->deadlines->clock(), Defaults::START_SEARCH_CONFLICT_BUDGET),
         );
@@ -92,8 +95,8 @@ final readonly class SearchLifecycle
     /**
      * Wait for an existing search, polling it at once.
      *
-     * The wait timeout doesn't cap the first GET: its time to headers is the request timeout cut at the deadline, and
-     * it reads the whole body, so a wait timeout of 0 still reads the search once.
+     * The wait timeout doesn't cap the first GET: its total attempt timeout is the request timeout cut at the deadline,
+     * and it reads the whole body, so a wait timeout of 0 still reads the search once.
      *
      * @param float|int $waitTimeout seconds for the whole call
      *
@@ -124,20 +127,17 @@ final readonly class SearchLifecycle
     /**
      * Send the `POST /search` of a request and keep what it left in the state.
      *
-     * @param float $timeout the request timeout when the client sets none
-     *
      * @throws AlsoAskedException
      */
     private function post(
         SearchRequest $request,
         SearchState $state,
         CallBounds $bounds,
-        float $timeout,
         CallOptions $options,
         ?Deadline $conflictBound,
     ): Completed {
         $call = new SearchPost(
-            $options->limits($this->config, $timeout),
+            $options->limits($this->config),
             $bounds,
             $request->body(),
             $state,

@@ -70,6 +70,6 @@ $check('another environment is acknowledged and not queued', $status === 204 && 
 
 $malformed = '{"event_id":';
 $status = $deliver($malformed, WebhookSigner::sign($malformed, $signingKey));
-$check('a malformed authentic body is a 204 and logged', $status === 204 && $recorder->logs !== []);
+$check('a malformed verified body is a 204 and logged', $status === 204 && $recorder->logs !== []);
 
 exit($failures === 0 ? 0 : 1);

@@ -18,18 +18,27 @@ use AlsoAsked\Api\Internal\Http\Transport\SymfonyBody;
 use AlsoAsked\Api\Internal\Http\Transport\SymfonyTransport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
+use AlsoAsked\Api\Internal\Http\Transport\Wire;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
+use GuzzleHttp\ClientInterface as GuzzleClientInterface;
+use GuzzleHttp\Exception\NetworkTimeoutException;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\HttpClient\Exception\TimeoutException as SymfonyTimeoutException;
+use Symfony\Component\HttpClient\Exception\TransportException as SymfonyTransportException;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpClient\Response\ResponseStream;
 use Symfony\Contracts\HttpClient\ChunkInterface;
@@ -67,15 +76,21 @@ final class TransportTest extends TestCase
             }
         };
 
-        self::assertInstanceOf(PsrTransport::class, TransportFactory::create($client));
+        $transport = TransportFactory::create($client);
+        self::assertInstanceOf(PsrTransport::class, $transport);
+        self::assertFalse($transport->hasKnownTimeout());
     }
 
     public function testASymfonyClientGetsASymfonyTransportAndNoClientGetsGuzzle(): void
     {
         /** @var \ArrayObject<int, array{method: string, url: string, options: array<array-key, mixed>}> $seen */
         $seen = new \ArrayObject();
-        self::assertInstanceOf(SymfonyTransport::class, TransportFactory::create($this->symfonyClient($seen)));
-        self::assertInstanceOf(GuzzleTransport::class, TransportFactory::create(null));
+        $symfony = TransportFactory::create($this->symfonyClient($seen));
+        self::assertInstanceOf(SymfonyTransport::class, $symfony);
+        self::assertTrue($symfony->hasKnownTimeout());
+        $guzzle = TransportFactory::create(null);
+        self::assertInstanceOf(GuzzleTransport::class, $guzzle);
+        self::assertTrue($guzzle->hasKnownTimeout());
     }
 
     public function testAFailureOfAPsrClientIsATransportFailure(): void
@@ -88,7 +103,7 @@ final class TransportTest extends TestCase
             }
         };
         $transport = new PsrTransport($client, new HttpFactory(), new HttpFactory());
-        $request = new Request('POST', 'http://127.0.0.1/v1.1/search', ['X-Test' => '1'], '{}', 5.0, 5.0, null);
+        $request = new Request('POST', 'http://127.0.0.1/v1.1/search', ['X-Test' => '1'], '{}', 5.0, 5.0);
 
         try {
             $transport->send($request);
@@ -189,10 +204,10 @@ final class TransportTest extends TestCase
     public function testASymfonyBodyTransportExceptionIsMappedAndClassified(): void
     {
         foreach ([
-            ['Operation timed out', true],
-            ['connection reset', false],
-        ] as [$message, $timedOut]) {
-            $failure = new class($message) extends \RuntimeException implements TransportExceptionInterface {};
+            [new SymfonyTimeoutException('Operation timed out'), true],
+            [new class('connection reset') extends \RuntimeException implements TransportExceptionInterface {}, false],
+        ] as [$failure, $timedOut]) {
+            $message = $failure->getMessage();
             $body = $this->symfonyBody(static fn (SymfonyResponse $response): \Generator => self::chunks($response, self::chunk('', failure: $failure)));
 
             try {
@@ -212,7 +227,7 @@ final class TransportTest extends TestCase
         $seen = new \ArrayObject();
         $transport = new SymfonyTransport($this->symfonyClient($seen));
 
-        $reply = $transport->send(new Request('POST', 'http://127.0.0.1/v1.1/search', ['X-Api-Key' => 'key'], '{}', 5.0, 6.0, 10.0));
+        $reply = $transport->send(new Request('POST', 'http://127.0.0.1/v1.1/search', ['X-Api-Key' => 'key'], '{}', 5.0, 6.0));
         $first = $seen->getArrayCopy()[0] ?? self::fail('The request was not sent');
         $options = $first['options'];
         self::assertSame('POST', $first['method']);
@@ -225,7 +240,7 @@ final class TransportTest extends TestCase
         self::assertSame('{}', $options['body'] ?? null);
         self::assertSame(200, $reply->status);
 
-        $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 3.5, 30.0, null));
+        $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 3.5, 30.0));
         $second = $seen->getArrayCopy()[1] ?? self::fail('The second request was not sent');
         self::assertSame(3.5, $second['options']['timeout'] ?? null);
         self::assertArrayNotHasKey('max_duration', $second['options']);
@@ -262,12 +277,201 @@ final class TransportTest extends TestCase
         $transport = new SymfonyTransport($client);
 
         try {
-            $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 30.0, null));
+            $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 30.0));
             self::fail('A client that throws gives no response');
         } catch (TransportFailure $failure) {
             self::assertStringContainsString('connection refused', $failure->getMessage());
             self::assertFalse($failure->timedOut);
         }
+    }
+
+    public function testASymfonyTransportHeaderTimeoutUsesItsNativeTimeoutChunk(): void
+    {
+        $timeout = self::chunk('', timeout: true);
+        $client = new class($timeout) implements HttpClientInterface {
+            public function __construct(private readonly ChunkInterface $timeout) {}
+
+            /**
+             * @param array<array-key, mixed> $options
+             */
+            #[\Override]
+            public function request(string $method, string $url, array $options = []): SymfonyResponse
+            {
+                return new MockResponse('');
+            }
+
+            #[\Override]
+            public function stream(iterable|SymfonyResponse $responses, ?float $timeout = null): ResponseStreamInterface
+            {
+                $response = $responses instanceof SymfonyResponse ? $responses : throw new \LogicException('One response expected.');
+
+                return new ResponseStream((function () use ($response): \Generator {
+                    yield $response => $this->timeout;
+                })());
+            }
+
+            /**
+             * @param array<array-key, mixed> $options
+             */
+            #[\Override]
+            public function withOptions(array $options): static
+            {
+                return $this;
+            }
+        };
+        $transport = new SymfonyTransport($client);
+
+        try {
+            $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 30.0));
+            self::fail('A timeout chunk gives no response');
+        } catch (TransportFailure $failure) {
+            self::assertTrue($failure->timedOut);
+            self::assertStringContainsString('timed out waiting for the response headers', $failure->getMessage());
+        }
+    }
+
+    public function testGuzzle7ArmsTheBodyInactivityLimitOnlyAfterTheHeaders(): void
+    {
+        if (!\defined('CURLOPT_PROGRESSFUNCTION') || !\defined('CURLOPT_LOW_SPEED_LIMIT') || !\defined('CURLOPT_LOW_SPEED_TIME')) {
+            self::markTestSkipped('ext-curl is needed for the Guzzle 7 curl options');
+        }
+        $clock = new VirtualClock(1_000.0);
+        $client = new class($clock) implements GuzzleClientInterface {
+            /** @var array<array-key, mixed> */
+            public array $options = [];
+
+            /** @var list<int> */
+            public array $beforeHeaders = [];
+
+            public int $atLimit = -1;
+
+            public int $belowLimit = -1;
+
+            public function __construct(private readonly VirtualClock $clock) {}
+
+            /**
+             * @param array<array-key, mixed> $options
+             */
+            #[\Override]
+            public function send(RequestInterface $request, array $options = []): ResponseInterface
+            {
+                $this->options = $options;
+                $curl = $options['curl'] ?? null;
+                if (!\is_array($curl)) {
+                    throw new \LogicException('The Guzzle 7 transport sets curl options.');
+                }
+                $progress = $curl[\constant('CURLOPT_PROGRESSFUNCTION')] ?? null;
+                if (!\is_callable($progress)) {
+                    throw new \LogicException('The curl progress callback is set.');
+                }
+                $before = $progress(null, 0, 0, 0, 0);
+                $this->beforeHeaders[] = \is_int($before) ? $before : throw new \LogicException('The progress callback returns an int.');
+                $this->clock->sleep(0.8);
+                $before = $progress(null, 0, 0, 0, 0);
+                $this->beforeHeaders[] = \is_int($before) ? $before : throw new \LogicException('The progress callback returns an int.');
+                $onHeaders = $options['on_headers'] ?? null;
+                if (!\is_callable($onHeaders)) {
+                    throw new \LogicException('The headers callback is set.');
+                }
+                $onHeaders(new Response(200, [], 'ok'), $request);
+                $this->clock->sleep(0.2);
+                $below = $progress(null, 0, 0, 0, 0);
+                $this->belowLimit = \is_int($below) ? $below : throw new \LogicException('The progress callback returns an int.');
+                $this->clock->sleep(0.05);
+                $at = $progress(null, 0, 0, 0, 0);
+                $this->atLimit = \is_int($at) ? $at : throw new \LogicException('The progress callback returns an int.');
+
+                return new Response(200, [], 'ok');
+            }
+
+            /**
+             * @param array<array-key, mixed> $options
+             */
+            #[\Override]
+            public function sendAsync(RequestInterface $request, array $options = []): PromiseInterface
+            {
+                throw new \LogicException('No async request.');
+            }
+
+            /**
+             * @param array<array-key, mixed> $options
+             */
+            #[\Override]
+            public function request(string $method, mixed $uri, array $options = []): ResponseInterface
+            {
+                throw new \LogicException('No convenience request.');
+            }
+
+            /**
+             * @param array<array-key, mixed> $options
+             */
+            #[\Override]
+            public function requestAsync(string $method, mixed $uri, array $options = []): PromiseInterface
+            {
+                throw new \LogicException('No async convenience request.');
+            }
+
+            /**
+             * Guzzle 7's ClientInterface still declares getConfig(); Guzzle 8 removed it from the interface.
+             */
+            public function getConfig(?string $option = null): mixed
+            {
+                return $option === null ? [] : null;
+            }
+        };
+        $transport = new GuzzleTransport($client, 7, $clock);
+
+        $reply = $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 0.25));
+
+        self::assertSame(200, $reply->status);
+        self::assertSame([0, 0], $client->beforeHeaders);
+        self::assertSame(0, $client->belowLimit);
+        self::assertSame(1, $client->atLimit);
+        self::assertArrayNotHasKey('progress', $client->options);
+        $curl = $client->options['curl'] ?? [];
+        self::assertIsArray($curl);
+        self::assertArrayNotHasKey((int) \constant('CURLOPT_LOW_SPEED_LIMIT'), $curl);
+        self::assertArrayNotHasKey((int) \constant('CURLOPT_LOW_SPEED_TIME'), $curl);
+        self::assertSame(5.0, $client->options['timeout'] ?? null);
+        self::assertSame(5.0, $client->options['connect_timeout'] ?? null);
+        self::assertSame(0.25, $client->options['read_timeout'] ?? null);
+    }
+
+    public function testTimeoutClassificationUsesNativeTypesAndCodes(): void
+    {
+        $request = new GuzzleRequest('GET', 'http://127.0.0.1/v1.1/account');
+        $guzzle7Timeout = new class('cURL error 28') extends \RuntimeException {
+            /**
+             * @return array{errno: int}
+             */
+            public function getHandlerContext(): array
+            {
+                return ['errno' => 28];
+            }
+        };
+        $guzzle7Reset = new class('Operation timed out') extends \RuntimeException {
+            /**
+             * @return array{errno: int}
+             */
+            public function getHandlerContext(): array
+            {
+                return ['errno' => 7];
+            }
+        };
+
+        self::assertTrue(Wire::isTimeout($guzzle7Timeout));
+        self::assertFalse(Wire::isTimeout($guzzle7Reset), 'Message text alone is not a timeout');
+        self::assertTrue(Wire::isTimeout(new SymfonyTimeoutException('Operation timed out')));
+        self::assertFalse(Wire::isTimeout(new SymfonyTransportException('Idle timeout reached')));
+        if (\class_exists(TimeoutException::class)) {
+            self::assertTrue(Wire::isTimeout(new TimeoutException('Operation timed out')));
+        }
+        if (\class_exists(NetworkTimeoutException::class)) {
+            self::assertTrue(Wire::isTimeout(new NetworkTimeoutException('x', $request)));
+        }
+        self::assertTrue(Wire::isTimeout(new \RuntimeException('reset', 28)));
+        self::assertFalse(Wire::isTimeout(new \RuntimeException('Operation timed out', 7)));
+        self::assertTrue(Wire::isTimeout(new \RuntimeException('outer', 0, new SymfonyTimeoutException('inner'))));
     }
 
     public function testAPsrBodyReadsToEofAndCloses(): void
@@ -298,15 +502,16 @@ final class TransportTest extends TestCase
     public function testAPsrBodyReadFailureIsMappedAndClassified(): void
     {
         foreach ([
-            ['Operation timed out', true],
-            ['connection reset', false],
-        ] as [$message, $timedOut]) {
+            [new \RuntimeException('Operation timed out', 28), true],
+            [new \RuntimeException('connection reset', 7), false],
+        ] as [$failure, $timedOut]) {
+            $message = $failure->getMessage();
             $stream = new FnStream([
                 'eof' => static fn (): bool => false,
-                'read' => static function (int $length) use ($message): string {
+                'read' => static function (int $length) use ($failure): string {
                     self::assertGreaterThan(0, $length);
 
-                    throw new \RuntimeException($message);
+                    throw $failure;
                 },
                 'close' => static function (): void {},
             ]);
@@ -318,7 +523,7 @@ final class TransportTest extends TestCase
             } catch (BodyFailure $caught) {
                 self::assertSame($timedOut, $caught->timedOut);
                 self::assertStringContainsString("The response body broke: {$message}", $caught->getMessage());
-                self::assertStringContainsString('RuntimeException', (string) $caught->getPrevious());
+                self::assertStringContainsString($failure::class, (string) $caught->getPrevious());
             }
         }
     }
@@ -379,11 +584,13 @@ final class TransportTest extends TestCase
      */
     private function symfonyClient(\ArrayObject $seen): HttpClientInterface
     {
-        return new class($seen) implements HttpClientInterface {
+        $first = self::chunk('', first: true);
+
+        return new class($seen, $first) implements HttpClientInterface {
             /**
              * @param \ArrayObject<int, array{method: string, url: string, options: array<array-key, mixed>}> $seen
              */
-            public function __construct(private readonly \ArrayObject $seen) {}
+            public function __construct(private readonly \ArrayObject $seen, private readonly ChunkInterface $first) {}
 
             /**
              * @param array<array-key, mixed> $options
@@ -399,7 +606,11 @@ final class TransportTest extends TestCase
             #[\Override]
             public function stream(iterable|SymfonyResponse $responses, ?float $timeout = null): ResponseStreamInterface
             {
-                throw new \LogicException('No stream is read here.');
+                $response = $responses instanceof SymfonyResponse ? $responses : throw new \LogicException('One response expected.');
+
+                return new ResponseStream((function () use ($response): \Generator {
+                    yield $response => $this->first;
+                })());
             }
 
             /**
@@ -423,14 +634,15 @@ final class TransportTest extends TestCase
         }
     }
 
-    private static function chunk(string $content, bool $last = false, bool $timeout = false, ?\Throwable $failure = null): ChunkInterface
+    private static function chunk(string $content, bool $last = false, bool $timeout = false, ?\Throwable $failure = null, bool $first = false): ChunkInterface
     {
-        return new class($content, $last, $timeout, $failure) implements ChunkInterface {
+        return new class($content, $last, $timeout, $failure, $first) implements ChunkInterface {
             public function __construct(
                 private readonly string $content,
                 private readonly bool $last,
                 private readonly bool $timeout,
                 private readonly ?\Throwable $failure,
+                private readonly bool $first,
             ) {}
 
             #[\Override]
@@ -442,7 +654,7 @@ final class TransportTest extends TestCase
             #[\Override]
             public function isFirst(): bool
             {
-                return false;
+                return $this->first;
             }
 
             #[\Override]

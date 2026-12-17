@@ -31,7 +31,7 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
         // Not from AlsoAsked, or too old.
         return response()->noContent(401);
     } catch (AlsoAsked\WebhookMalformedBodyException $e) {
-        // Authentic but unusable: a retry would send the same body, so answer 2xx.
+        // Verified but unusable: a retry would send the same body, so answer 2xx.
         Log::warning('AlsoAsked webhook body could not be read', ['error' => $e->getMessage()]);
 
         return response()->noContent();

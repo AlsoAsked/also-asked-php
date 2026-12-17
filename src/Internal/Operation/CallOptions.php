@@ -58,11 +58,10 @@ final readonly class CallOptions
     /**
      * The limits of one request of the call, with the client's options as the defaults.
      */
-    public function limits(Config $config, float $defaultTimeout = Defaults::REQUEST_TIMEOUT_OTHER): Limits
+    public function limits(Config $config): Limits
     {
         return new Limits(
-            $this->requestTimeout ?? $config->requestTimeout ?? $defaultTimeout,
-            $this->requestTimeout === null && $config->requestTimeout === null,
+            $this->requestTimeout ?? $config->requestTimeout ?? Defaults::REQUEST_TIMEOUT,
             $this->maxRetries ?? $config->maxRetries,
             $this->maxRetryWait ?? $config->maxRetryWait,
         );

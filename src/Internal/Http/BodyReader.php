@@ -6,10 +6,11 @@ namespace AlsoAsked\Api\Internal\Http;
 
 use AlsoAsked\Api\Internal\Time\CallBounds;
 use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Internal\Time\SystemClock;
 
 /**
- * Reads a reply's body under the inactivity limit and the call's bounds.
+ * Reads a reply's body under the inactivity limit, the attempt timeout and the call's bounds.
  *
  * The HTTP stack negotiates and decodes response compression; a body that still carries a Content-Encoding is
  * reported for the response to reject.
@@ -37,14 +38,13 @@ final class BodyReader
      *
      * @throws BodyReadFailure
      */
-    public function read(Reply $reply, CallBounds $bounds): Response
+    public function read(Reply $reply, CallBounds $bounds, ?Deadline $attempt = null): Response
     {
         $empty = new Response($reply->status, $reply->headers, '', $this->clock->now());
         $encoding = $this->encoding($reply);
 
         try {
-            $body = $this->collect($reply, $bounds);
-            $this->checkDecoded($reply, $body);
+            $body = $this->collect($reply, $bounds, $attempt);
         } catch (BodyFailure $failure) {
             if ($reply->status >= 200 && $reply->status < 300 && $encoding !== null) {
                 return new Response($reply->status, $reply->headers, '', $this->clock->now(), $encoding);
@@ -64,11 +64,11 @@ final class BodyReader
      *
      * @throws BodyFailure
      */
-    private function collect(Reply $reply, CallBounds $bounds): string
+    private function collect(Reply $reply, CallBounds $bounds, ?Deadline $attempt): string
     {
         $received = 0;
         $parts = [];
-        foreach ($this->chunks($reply, $bounds) as $chunk) {
+        foreach ($this->chunks($reply, $bounds, $attempt) as $chunk) {
             $received += \strlen($chunk);
             $parts[] = $chunk;
         }
@@ -84,11 +84,14 @@ final class BodyReader
      *
      * @throws BodyFailure
      */
-    private function chunks(Reply $reply, CallBounds $bounds): \Generator
+    private function chunks(Reply $reply, CallBounds $bounds, ?Deadline $attempt): \Generator
     {
         while (true) {
             if ($bounds->expired()) {
                 throw new BodyFailure("The body read passed the call's overall bound", true);
+            }
+            if ($attempt?->expired() === true) {
+                throw new BodyFailure('The attempt timed out while reading the body', true);
             }
             $started = $this->timer->monotonic();
 
@@ -115,25 +118,6 @@ final class BodyReader
             if ($chunk !== '') {
                 yield $chunk;
             }
-        }
-    }
-
-    /**
-     * Fail when a compressed 2xx body the stack decoded is not complete JSON: Guzzle and Symfony stop reading a
-     * truncated gzip stream without reporting it, leaving a partial body.
-     *
-     * @throws BodyFailure
-     */
-    private function checkDecoded(Reply $reply, string $body): void
-    {
-        if ($body === '' || $reply->status < 200 || $reply->status >= 300 || $reply->header('x-encoded-content-encoding') === null) {
-            return;
-        }
-
-        try {
-            \json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $failure) {
-            throw new BodyFailure('The compressed response body did not decode completely', false, $failure);
         }
     }
 

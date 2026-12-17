@@ -112,7 +112,7 @@ final class Runner
      */
     public static function vector(string $name): array
     {
-        return Checker::result("webhook-vector/{$name}", self::observeVector($name));
+        return Checker::resultForVector($name, self::observeVector($name));
     }
 
     /**
@@ -200,6 +200,7 @@ final class Runner
                         'kind' => 'scenario',
                         'pass' => ($scenario['steps'] ?? []) === [] ? 'in-process' : $pass,
                         'construct' => $construct,
+                        'requests' => [],
                     ];
                 }
             }
@@ -480,6 +481,9 @@ final class Runner
     ): AlsoAskedClient|\Throwable {
         $client = $scenario['client'] ?? [];
         $arguments = self::constructorOptions($client['options'] ?? []);
+        if (($client['seams']['logger'] ?? null) === 'throwing') {
+            $arguments['logger'] = new ThrowingLogger();
+        }
         if ($httpClient !== null) {
             $arguments['httpClient'] = $httpClient;
         }

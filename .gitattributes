@@ -23,7 +23,6 @@
 /.vale.ini export-ignore
 /.vale/ export-ignore
 /_typos.toml export-ignore
-/biome.json export-ignore
 /ci/ export-ignore
 /composer-dependency-analyser.php export-ignore
 /conformance export-ignore

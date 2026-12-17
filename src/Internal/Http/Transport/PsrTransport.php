@@ -26,6 +26,12 @@ final class PsrTransport implements Transport
     ) {}
 
     #[\Override]
+    public function hasKnownTimeout(): bool
+    {
+        return false;
+    }
+
+    #[\Override]
     public function send(Request $request): Reply
     {
         try {
@@ -39,7 +45,7 @@ final class PsrTransport implements Transport
         } catch (ClientExceptionInterface|\Exception $failure) {
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                Wire::looksLikeTimeout($failure),
+                Wire::isTimeout($failure),
                 $failure,
             );
         }

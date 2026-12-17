@@ -74,6 +74,7 @@ final class WebhooksTest extends TestCase
             self::fail('An event 300.5 s old is outside the tolerance');
         } catch (WebhookVerificationException $error) {
             self::assertSame(WebhookVerificationReason::TimestampOutsideTolerance, $error->reason);
+            self::assertStringNotContainsString('authentic', \strtolower($error->getMessage()));
         }
     }
 
@@ -109,8 +110,12 @@ final class WebhooksTest extends TestCase
         $body = '{"id":"s-1","status":"success","queries":{"x":{"term":"a","results":[]}}}';
         $headers = WebhookSigner::sign($body, self::KEY);
 
-        $this->expectException(WebhookMalformedBodyException::class);
-        Webhooks::verify($body, $headers, self::KEY);
+        try {
+            Webhooks::verify($body, $headers, self::KEY);
+            self::fail('A version one body is malformed');
+        } catch (WebhookMalformedBodyException $error) {
+            self::assertStringContainsString('API v1', $error->getMessage());
+        }
     }
 
     public function testAHeaderThatJoinsSeveralValuesWithACommaUsesTheFirst(): void

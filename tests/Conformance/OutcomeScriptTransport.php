@@ -25,6 +25,12 @@ final class OutcomeScriptTransport implements Transport
     public function __construct(private array $script, private readonly VirtualClock $clock, private readonly string $search) {}
 
     #[\Override]
+    public function hasKnownTimeout(): bool
+    {
+        return true;
+    }
+
+    #[\Override]
     public function send(Request $request): Reply
     {
         $action = 'ok';
@@ -65,7 +71,7 @@ final class OutcomeScriptTransport implements Transport
 
     private function timeout(Request $request): never
     {
-        $this->clock->sleep($request->timeToHeaders);
+        $this->clock->sleep($request->requestTimeout);
 
         throw new TransportFailure('timeout', true);
     }

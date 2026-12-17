@@ -6,12 +6,12 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * Sends through a Symfony HttpClientInterface with no redirects and `timeout` as the inactivity limit.
+ * Sends through a Symfony HttpClientInterface with no redirects and `timeout` as the attempt limit.
  *
  * @internal
  */
@@ -20,34 +20,37 @@ final class SymfonyTransport implements Transport
     public function __construct(private readonly HttpClientInterface $client) {}
 
     #[\Override]
+    public function hasKnownTimeout(): bool
+    {
+        return true;
+    }
+
+    #[\Override]
     public function send(Request $request): Reply
     {
         $options = [
             'headers' => $request->headers,
             'max_redirects' => 0,
-            'timeout' => $request->timeToHeaders,
+            'timeout' => $request->requestTimeout,
             'buffer' => false,
         ];
         if ($request->body !== null) {
             $options['body'] = $request->body;
         }
 
-        $clock = new SystemClock();
-        $started = $clock->monotonic();
-
         try {
             $response = $this->client->request($request->method, $request->url, $options);
+            if (!$this->headersArrived($response, $request->requestTimeout)) {
+                throw new TransportFailure('No response arrived: timed out waiting for the response headers', true);
+            }
             $status = $response->getStatusCode();
             $pairs = self::decodedHeaders(Wire::pairs($response->getHeaders(false)));
+        } catch (TransportFailure $failure) {
+            throw $failure;
         } catch (\Exception|TransportExceptionInterface $failure) {
-            // The native stream client reports both an early reset and a header timeout as "HTTP request failed!";
-            // a failure that used the whole header-timeout budget is the timeout.
-            $ambiguousTimeout = \str_contains($failure->getMessage(), 'Failed to open stream: HTTP request failed!')
-                && $clock->monotonic() - $started >= $request->timeToHeaders * 0.75;
-
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                Wire::looksLikeTimeout($failure) || $ambiguousTimeout,
+                Wire::isTimeout($failure),
                 $failure,
             );
         }
@@ -57,6 +60,25 @@ final class SymfonyTransport implements Transport
             $pairs,
             new SymfonyBody($this->client, $response, $request->bodyInactivityLimit),
         );
+    }
+
+    /**
+     * Wait for the response headers under the attempt timeout, using Symfony's native timeout chunks.
+     *
+     * @throws TransportExceptionInterface when the response fails before its headers
+     */
+    private function headersArrived(ResponseInterface $response, float $timeout): bool
+    {
+        foreach ($this->client->stream($response, $timeout) as $chunk) {
+            if ($chunk->isTimeout()) {
+                return false;
+            }
+            if ($chunk->isFirst()) {
+                return true;
+            }
+        }
+
+        return true;
     }
 
     /**

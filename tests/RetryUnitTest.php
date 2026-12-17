@@ -49,7 +49,7 @@ final class RetryUnitTest extends TestCase
     public function testEachKindOfCallSaysWhatIsSpecialAboutIt(): void
     {
         $clock = new VirtualClock(self::START);
-        $limits = new Limits(30.0, true, 2, 60.0);
+        $limits = new Limits(30.0, 2, 60.0);
         $bounds = CallBounds::of(new Deadline($clock, 100.0));
 
         $get = new GetCall('/search', '/search?page=2', $limits, $bounds, 2);
@@ -77,7 +77,7 @@ final class RetryUnitTest extends TestCase
     public function testASearchPostSendsAsyncWhenTheTimeLeftIsShort(): void
     {
         $clock = new VirtualClock(self::START);
-        $limits = new Limits(130.0, true, 2, 60.0);
+        $limits = new Limits(130.0, 2, 60.0);
         $post = static fn (float $seconds, ?string $key = 'k'): SearchPost => new SearchPost($limits, CallBounds::of(new Deadline($clock, $seconds), new Deadline($clock, 1200.0)), ['terms' => ['a']], self::contextOf($key), null);
         $payload = static function (SearchPost $call, float $timeout, ?AttemptLog $log = null): bool {
             $decoded = \json_decode((string) ($call->payload($timeout, $log ?? new AttemptLog($call, self::START))['json'] ?? ''), true);
@@ -94,7 +94,7 @@ final class RetryUnitTest extends TestCase
         $log->markAsync();
         self::assertTrue($payload($long, 130.0, $log));
         $capped = $post(500.0)->payload(99.0, new AttemptLog($long, self::START));
-        self::assertSame(30.0, $capped['timeout']);
+        self::assertSame(99.0, $capped['timeout']);
         self::assertSame(['Content-Type' => 'application/json', 'Idempotency-Key' => 'k'], $capped['headers']);
         self::assertSame(['Content-Type' => 'application/json'], $post(500.0, null)->payload(130.0, new AttemptLog($long, self::START))['headers']);
         self::assertTrue($long->createsSearch());
@@ -103,7 +103,7 @@ final class RetryUnitTest extends TestCase
 
     public function testThePolicyClassifiesResponsesByStatusAndKindOfCall(): void
     {
-        $limits = new Limits(30.0, false, 2, 10.0);
+        $limits = new Limits(30.0, 2, 10.0);
         $bounds = CallBounds::of();
         $get = new GetCall('/account', '/account', $limits, $bounds);
         $post = new SearchPost($limits, $bounds, ['terms' => ['a']], $this->context('k'), null);
@@ -140,7 +140,7 @@ final class RetryUnitTest extends TestCase
 
     public function testTheAttemptLogKeepsWhatTheAttemptsLeft(): void
     {
-        $post = new SearchPost(new Limits(30.0, true, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
+        $post = new SearchPost(new Limits(30.0, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
         $log = new AttemptLog($post, self::START);
 
         self::assertSame(0, $log->attempts());
@@ -180,7 +180,7 @@ final class RetryUnitTest extends TestCase
 
     public function testALostAttemptLeavesTheLastConflictResponseInPlace(): void
     {
-        $post = new SearchPost(new Limits(30.0, true, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
+        $post = new SearchPost(new Limits(30.0, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
         $log = new AttemptLog($post, self::START);
 
         $log->beginAttempt();
@@ -193,7 +193,7 @@ final class RetryUnitTest extends TestCase
 
     public function testAnotherResponseAfterAConflictClearsTheConflictMessage(): void
     {
-        $post = new SearchPost(new Limits(30.0, true, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
+        $post = new SearchPost(new Limits(30.0, 2, 60.0), CallBounds::of(), ['terms' => ['a']], $this->context('k'), null);
         $log = new AttemptLog($post, self::START);
 
         $log->beginAttempt();
@@ -205,7 +205,7 @@ final class RetryUnitTest extends TestCase
 
     public function testAGetNeverBecomesAmbiguous(): void
     {
-        $get = new GetCall('/account', '/account', new Limits(30.0, true, 2, 60.0), CallBounds::of());
+        $get = new GetCall('/account', '/account', new Limits(30.0, 2, 60.0), CallBounds::of());
         $log = new AttemptLog($get, self::START);
 
         $log->markAmbiguous();
@@ -217,7 +217,7 @@ final class RetryUnitTest extends TestCase
 
     public function testASearchPollEncodesItsSearchIdInThePath(): void
     {
-        $poll = new SearchPoll('x/../../account?q', new Limits(30.0, true, 2, 60.0), CallBounds::of(), $this->context(null));
+        $poll = new SearchPoll('x/../../account?q', new Limits(30.0, 2, 60.0), CallBounds::of(), $this->context(null));
 
         self::assertSame('/search/x%2F..%2F..%2Faccount%3Fq', $poll->path());
         self::assertSame($poll->path(), $poll->target());

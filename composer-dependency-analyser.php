@@ -9,10 +9,11 @@ use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
 $config = new Configuration();
 
 return $config
-    // Guzzle is a requirement, while the SDK also takes a Symfony HttpClientInterface or a PSR-18 client and probes
-    // for Symfony and Nyholm when it builds one. ext-curl picks Guzzle's handler.
+    // Guzzle is a requirement, while the SDK also takes a Symfony HttpClientInterface or a PSR-18 client. ext-curl
+    // picks Guzzle's handler, and the tests implement Guzzle's ClientInterface, whose async methods return one of its
+    // promises.
     ->ignoreErrorsOnPackage('symfony/http-client-contracts', [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnPackage('guzzlehttp/psr7', [ErrorType::SHADOW_DEPENDENCY])
+    ->ignoreErrorsOnPackage('guzzlehttp/promises', [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtension('ext-curl', [ErrorType::SHADOW_DEPENDENCY])
-    ->ignoreErrorsOnPackages(['nyholm/psr7', 'symfony/http-client'], [ErrorType::DEV_DEPENDENCY_IN_PROD])
 ;

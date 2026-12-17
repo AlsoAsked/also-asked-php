@@ -11,11 +11,10 @@ namespace AlsoAsked\Api\Internal;
  */
 final class Defaults
 {
-    public const VERSION = '2.0.1';
+    public const VERSION = '3.0.0';
     public const LIVE_BASE_URL = 'https://alsoaskedapi.com/v1.1';
     public const SANDBOX_BASE_URL = 'https://sandbox.alsoaskedapi.com/v1.1';
-    public const REQUEST_TIMEOUT_SYNC_POST = 130.0;
-    public const REQUEST_TIMEOUT_OTHER = 30.0;
+    public const REQUEST_TIMEOUT = 130.0;
     public const MAX_RETRIES = 2;
     public const MAX_RETRY_WAIT = 60.0;
     public const WAIT_TIMEOUT = 1200.0;
@@ -30,7 +29,7 @@ final class Defaults
     public const POLL_GAPS = [5.0, 10.0, 20.0, 40.0];
     public const POLL_INTERVAL = 60.0;
     public const BODY_EXCERPT_LENGTH = 500;
-    public const WEBHOOK_MAX_BODY_BYTES = 1_073_741_824;
+    public const WEBHOOK_MAX_BODY_BYTES = 33_554_432;
     public const WEBHOOK_TOLERANCE = 300;
     public const IDEMPOTENCY_KEY_RETENTION = 86_400;
     public const IDEMPOTENCY_KEY_CLAIM_TIMEOUT = 360;

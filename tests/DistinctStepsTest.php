@@ -61,7 +61,7 @@ final class DistinctStepsTest extends TestCase
     {
         return Checker::resultForScenario(
             ['expect' => ['distinctSteps' => $stepIds]],
-            ['kind' => 'scenario', 'pass' => 'in-process', 'steps' => $steps],
+            ['kind' => 'scenario', 'pass' => 'in-process', 'steps' => $steps, 'requests' => []],
         );
     }
 }

@@ -38,7 +38,7 @@ final class SymfonyBody implements BodyStream
 
             return $this->nextContent();
         } catch (TransportExceptionInterface $failure) {
-            throw new BodyFailure('The response body broke: '.$failure->getMessage(), Wire::looksLikeTimeout($failure), $failure);
+            throw new BodyFailure('The response body broke: '.$failure->getMessage(), Wire::isTimeout($failure), $failure);
         }
     }
 

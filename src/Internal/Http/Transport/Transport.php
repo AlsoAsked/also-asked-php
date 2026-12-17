@@ -15,6 +15,11 @@ use AlsoAsked\Api\Internal\Http\Request;
 interface Transport
 {
     /**
+     * Whether the transport's timeout is known to the SDK and set per request.
+     */
+    public function hasKnownTimeout(): bool;
+
+    /**
      * Send a request and return its reply once the headers are in.
      *
      * @throws TransportFailure when no response arrived

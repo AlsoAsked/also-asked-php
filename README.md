@@ -6,7 +6,7 @@
 The official PHP client for the [AlsoAsked API](https://developers.alsoasked.com). Give it a list of terms and get back
 the People Also Ask questions for each one, as a tree of typed objects.
 
-> Moving from version 1? See [UPGRADE.md](UPGRADE.md).
+> Moving from version 1 or 2? See [UPGRADE.md](UPGRADE.md).
 
 ## Install
 
@@ -149,7 +149,7 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
         // Not from AlsoAsked, or too old.
         return response()->noContent(401);
     } catch (AlsoAsked\WebhookMalformedBodyException $e) {
-        // Authentic but unusable: a retry would send the same body, so answer 2xx.
+        // Verified but unusable: a retry would send the same body, so answer 2xx.
         Log::warning('AlsoAsked webhook body could not be read', ['error' => $e->getMessage()]);
 
         return response()->noContent();
@@ -268,23 +268,24 @@ echo "Credits: {$client->getAccount()->credits}\n";
 | Option | Default | What it does |
 |---|---|---|
 | `environment` | from the key | Insist on `Environment::Sandbox` or `Environment::Live`; a key for the other one throws. Use it in tests. |
-| `requestTimeout` | 30, or 130 for `performSearch()` | Per attempt; maps to the HTTP stack's native timeout. |
+| `requestTimeout` | 130 | Total per attempt, including the response body, for every operation; maps to the HTTP stack's native timeout where it has one. |
 | `maxRetries` | 2 | Automatic retries. 0 turns them off. |
 | `maxRetryWait` | 60 | The longest rate-limit wait the SDK sleeps through before it throws instead. |
 | `httpClient` | Guzzle | Your own Guzzle, Symfony or PSR-18 client. Turn redirects off in it, or a redirect would send your API key to another host. |
 | `baseUrl` | from the key | Another server, such as a mock. `fromEnv()` also reads `ALSOASKED_BASE_URL`. |
 | `userAgentSuffix` | none | Text added to the `User-Agent` header. |
-| `logger` | none | A callable that receives one human-readable string per request attempt, retry or response. Its messages never include the API key. |
+| `logger` | none | A PSR-3 `LoggerInterface` or a callable; receives one debug diagnostic per request attempt, retry or response. Its messages never include the API key, request or response bodies, or full headers, and its exceptions are caught and dropped. |
 
 Every method that calls the API also takes `deadline:`, a number of seconds or a point in time that bounds the whole
 call, retries included. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default. Every
 operation also takes `requestTimeout:`, `maxRetries:` and `maxRetryWait:` to override those client options for that
 call, its retries and its polls.
 
-`requestTimeout` is the per-attempt timeout the HTTP stack enforces: Guzzle's `timeout` and `connect_timeout`, or
-Symfony's `timeout` (an inactivity timeout). A 30-second body inactivity limit maps to Guzzle stream's `read_timeout`
-or Symfony's body stream timeout where available, and otherwise bounds pauses between body bytes. A `deadline`,
-`waitTimeout` or per-call limit caps an attempt further. A PSR-18 client owns its own timeouts.
+`requestTimeout` bounds each whole attempt, including the response body, and defaults to 130 seconds for every
+operation. The SDK passes it to Guzzle or Symfony as the per-attempt timeout and enforces the same total while reading
+the body. A 30-second body inactivity limit applies only after the response headers arrive, to gaps between body
+bytes. A `deadline`, `waitTimeout` or per-call limit caps an attempt further. A PSR-18 client owns its timeout, which
+the SDK can't see, so `performSearch()` sends its first `POST /search` with `async: true` through such a client.
 
 Error fields and messages carry server-supplied text and headers as received. The API key and webhook signing key never
 appear in the SDK's own message wording, logs, dumps, serialised forms or transport causes.
@@ -319,7 +320,7 @@ shows both.
 - [API documentation](https://developers.alsoasked.com): the endpoints, webhooks, rate limits and credits in full
 - [Examples](https://github.com/AlsoAsked/also-asked-php/tree/main/examples): every call, plus Laravel, Symfony, queue
   jobs, serverless and bulk searches
-- [CHANGELOG.md](CHANGELOG.md), and [UPGRADE.md](UPGRADE.md) for moving from version 1
+- [CHANGELOG.md](CHANGELOG.md), and [UPGRADE.md](UPGRADE.md) for moving from an earlier version
 - Bugs and feature requests: [open an issue](https://github.com/AlsoAsked/also-asked-php/issues). Help with your
   account: [alsoasked.com/contact](https://alsoasked.com/contact)
 - [SECURITY.md](SECURITY.md): reporting a security problem, the supported versions and verifying a release

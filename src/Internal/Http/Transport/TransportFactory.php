@@ -11,15 +11,13 @@ use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\HttpFactory;
-use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Client\ClientInterface as PsrClient;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
-use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Picks the transport for an injected client, or builds a default one: Guzzle when it is installed, else Symfony.
+ * Picks the transport for an injected client, or builds the default Guzzle transport.
  *
  * @internal
  */
@@ -30,13 +28,12 @@ final class TransportFactory
     /**
      * The transport for an injected client, or a default one when there is none.
      *
-     * @throws ConfigurationException when no client is given and neither Guzzle nor Symfony HttpClient is installed, or
-     *                                a PSR-18 client comes with no PSR-17 factory installed
+     * @throws ConfigurationException when the injected client isn't a Guzzle, Symfony or PSR-18 client
      */
     public static function create(?object $client): Transport
     {
         if ($client === null) {
-            return self::build();
+            return self::guzzle();
         }
         if ($client instanceof ClientInterface) {
             return new GuzzleTransport($client);
@@ -56,16 +53,6 @@ final class TransportFactory
     }
 
     /**
-     * The default transport: Guzzle with the handler that fits the runtime, or else Symfony HttpClient.
-     *
-     * @throws ConfigurationException
-     */
-    private static function build(): Transport
-    {
-        return \class_exists(Client::class) ? self::guzzle() : self::withoutGuzzle();
-    }
-
-    /**
      * The default Guzzle transport, on the handler that fits the runtime.
      */
     private static function guzzle(): Transport
@@ -82,46 +69,10 @@ final class TransportFactory
     }
 
     /**
-     * The default transport where Guzzle isn't installed: Symfony HttpClient, or else a configuration error.
-     *
-     * @throws ConfigurationException
-     */
-    private static function withoutGuzzle(): Transport
-    {
-        if (\class_exists(HttpClient::class)) {
-            return new SymfonyTransport(HttpClient::create());
-        }
-
-        throw new ConfigurationException(
-            'No HTTP client is installed. Run `composer require guzzlehttp/guzzle` '
-            .'(or `composer require symfony/http-client`), or pass httpClient.',
-        );
-    }
-
-    /**
-     * The PSR-17 factories for a PSR-18 client: Guzzle's, or else Nyholm's.
-     *
-     * @throws ConfigurationException
+     * The PSR-17 factories for a PSR-18 client: Guzzle's.
      */
     private static function factory(): RequestFactoryInterface&StreamFactoryInterface
     {
-        return \class_exists(HttpFactory::class) ? new HttpFactory() : self::otherFactory();
-    }
-
-    /**
-     * Nyholm's PSR-17 factory, or else a configuration error.
-     *
-     * @throws ConfigurationException
-     */
-    private static function otherFactory(): RequestFactoryInterface&StreamFactoryInterface
-    {
-        if (\class_exists(Psr17Factory::class)) {
-            return new Psr17Factory();
-        }
-
-        throw new ConfigurationException(
-            'No PSR-17 factory is installed for this PSR-18 client. '
-            .'Run `composer require guzzlehttp/psr7` or `composer require nyholm/psr7`.',
-        );
+        return new HttpFactory();
     }
 }
