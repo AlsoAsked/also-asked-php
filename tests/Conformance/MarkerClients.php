@@ -30,11 +30,11 @@ final class MarkerClients
     private function __construct() {}
 
     /**
-     * A Guzzle client on the handler, with a middleware that adds the header.
+     * A Guzzle client on the handler (or Guzzle's default handler), with a middleware that adds the header.
      *
-     * @param callable(RequestInterface, array<string, mixed>): PromiseInterface $handler
+     * @param null|callable(RequestInterface, array<string, mixed>): PromiseInterface $handler
      */
-    public static function guzzle(callable $handler): Client
+    public static function guzzle(?callable $handler = null): Client
     {
         $stack = HandlerStack::create($handler);
         $stack->push(Middleware::mapRequest(static fn (RequestInterface $request): RequestInterface => $request->withHeader(self::HEADER, '1')));

@@ -283,9 +283,11 @@ call, its retries and its polls.
 
 `requestTimeout` bounds each whole attempt, including the response body, and defaults to 130 seconds for every
 operation. The SDK passes it to Guzzle or Symfony as the per-attempt timeout and enforces the same total while reading
-the body. A 30-second body inactivity limit applies only after the response headers arrive, to gaps between body
-bytes. A `deadline`, `waitTimeout` or per-call limit caps an attempt further. A PSR-18 client owns its timeout, which
-the SDK can't see, so `performSearch()` sends its first `POST /search` with `async: true` through such a client.
+the body, except that Guzzle's stream handler (used by a default-constructed injected client) can overrun a total
+timeout by up to one body inactivity gap (30 seconds by default). A 30-second body inactivity limit applies only
+after the response headers arrive, to gaps between body bytes. A `deadline`, `waitTimeout` or per-call limit caps an
+attempt further. A PSR-18 client owns its timeout, which the SDK can't see, so `performSearch()` sends its first
+`POST /search` with `async: true` through such a client.
 
 Error fields and messages carry server-supplied text and headers as received. The API key and webhook signing key never
 appear in the SDK's own message wording, logs, dumps, serialised forms or transport causes.

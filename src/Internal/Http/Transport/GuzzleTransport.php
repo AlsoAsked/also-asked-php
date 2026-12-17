@@ -8,11 +8,8 @@ use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Time\Clock;
 use AlsoAsked\Api\Internal\Time\SystemClock;
-use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
-use GuzzleHttp\Handler\StreamHandler;
-use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
@@ -20,11 +17,11 @@ use Psr\Http\Message\StreamInterface;
 /**
  * Sends through a Guzzle client with no redirects, no HTTP errors and its native timeout options per request.
  *
- * `requestTimeout` maps to Guzzle's total `timeout` and its `connect_timeout`. The body inactivity limit applies only
- * after the response headers: Guzzle 8 keeps its `read_timeout` and progress callback, while Guzzle 7's curl handler
- * gets a raw curl progress callback that is armed by `on_headers`. Guzzle 8's stream handler is the one stack whose
- * `read_timeout` would also cover the header wait, so it starts that timer at the request timeout and arms the body
- * stream itself in `on_headers`.
+ * `requestTimeout` maps to Guzzle's total `timeout`, `connect_timeout` and `read_timeout`. The body inactivity limit
+ * applies only after the response headers: `on_headers` arms the stream-handler response body stream with it (a no-op
+ * on a curl response), while Guzzle 8's curl handler gets a progress callback and Guzzle 7's gets a raw curl progress
+ * callback. The stream handler can overrun the total by one body inactivity gap because the stream timeout covers
+ * each read; the README documents that limit.
  *
  * @internal
  */
@@ -66,7 +63,7 @@ final class GuzzleTransport implements Transport
         $lastAt = null;
         $limit = $request->bodyInactivityLimit;
         $clock = $this->clock;
-        $streamHandler = $this->major >= 8 && $this->usesStreamHandler();
+        $startedAt = $clock->monotonic();
         $options = [
             'allow_redirects' => false,
             'http_errors' => false,
@@ -74,17 +71,15 @@ final class GuzzleTransport implements Transport
             'decode_content' => 'gzip',
             'connect_timeout' => $request->requestTimeout,
             'timeout' => $request->requestTimeout,
-            'read_timeout' => $streamHandler ? $request->requestTimeout : $limit,
-            'on_headers' => static function (ResponseInterface $response) use (&$captured, &$lastDownload, &$lastAt, $clock, $streamHandler, $limit): void {
+            'read_timeout' => $request->requestTimeout,
+            'on_headers' => static function (ResponseInterface $response) use (&$captured, &$lastDownload, &$lastAt, $clock, $limit): void {
                 $captured = $response;
                 $lastDownload = 0;
                 $lastAt = $clock->monotonic();
-                if ($streamHandler) {
-                    self::limitBodyStream($response->getBody(), $limit);
-                }
+                self::limitBodyStream($response->getBody(), $limit);
             },
         ];
-        // The curl handler doesn't implement Guzzle's read_timeout, so bound each gap after the headers ourselves.
+        // The curl handler doesn't apply read_timeout to body gaps, so bound each gap after the headers ourselves.
         $bound = static function (mixed $downloadSize, mixed $downloaded, mixed $uploadSize, mixed $uploaded) use (
             &$captured,
             &$timedOut,
@@ -128,7 +123,9 @@ final class GuzzleTransport implements Transport
                 $options,
             );
         } catch (\Exception|GuzzleException $failure) {
-            $isTimeout = $timedOut || Wire::isTimeout($failure);
+            $isTimeout = $timedOut
+                || Wire::isTimeout($failure)
+                || ($request->requestTimeout > 0 && $clock->monotonic() - $startedAt >= $request->requestTimeout);
             if ($captured !== null) {
                 return new Reply(
                     $captured->getStatusCode(),
@@ -152,27 +149,7 @@ final class GuzzleTransport implements Transport
     }
 
     /**
-     * Whether the injected Guzzle client's underlying handler is the stream handler.
-     */
-    private function usesStreamHandler(): bool
-    {
-        if (!$this->client instanceof Client) {
-            return false;
-        }
-        $handler = $this->client->getConfig('handler');
-        if ($handler instanceof HandlerStack) {
-            try {
-                $handler = (new \ReflectionProperty($handler, 'handler'))->getValue($handler);
-            } catch (\ReflectionException) {
-                return false;
-            }
-        }
-
-        return $handler instanceof StreamHandler;
-    }
-
-    /**
-     * Arm the HTTP resource under a Guzzle 8 stream handler response body with the body inactivity limit.
+     * Arm the HTTP resource under a Guzzle stream handler response body with the body inactivity limit.
      */
     private static function limitBodyStream(StreamInterface $stream, float $limit): void
     {

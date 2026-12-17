@@ -6,18 +6,28 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
+use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * Sends through a Symfony HttpClientInterface with no redirects and `timeout` as the attempt limit.
+ * Sends through a Symfony HttpClientInterface with no redirects, `timeout` as the per-attempt limit and
+ * `max_duration` as the total limit.
  *
  * @internal
  */
 final class SymfonyTransport implements Transport
 {
-    public function __construct(private readonly HttpClientInterface $client) {}
+    private readonly Clock $clock;
+
+    public function __construct(
+        private readonly HttpClientInterface $client,
+        ?Clock $clock = null,
+    ) {
+        $this->clock = $clock ?? new SystemClock();
+    }
 
     #[\Override]
     public function hasKnownTimeout(): bool
@@ -28,10 +38,12 @@ final class SymfonyTransport implements Transport
     #[\Override]
     public function send(Request $request): Reply
     {
+        $startedAt = $this->clock->monotonic();
         $options = [
             'headers' => $request->headers,
             'max_redirects' => 0,
             'timeout' => $request->requestTimeout,
+            'max_duration' => $request->requestTimeout,
             'buffer' => false,
         ];
         if ($request->body !== null) {
@@ -50,7 +62,8 @@ final class SymfonyTransport implements Transport
         } catch (\Exception|TransportExceptionInterface $failure) {
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                Wire::isTimeout($failure),
+                Wire::isTimeout($failure)
+                    || ($request->requestTimeout > 0 && $this->clock->monotonic() - $startedAt >= $request->requestTimeout),
                 $failure,
             );
         }

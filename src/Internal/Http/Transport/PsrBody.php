@@ -31,11 +31,11 @@ final class PsrBody implements BodyStream
             // A stack decoder (Guzzle 7's zlib filter, for example) can emit a notice while reporting a
             // corrupt body; the failed read below maps that to BodyFailure, so the notice isn't useful here.
             $chunk = @$this->stream->read(self::CHUNK_BYTES);
+
+            return $chunk === '' && $this->ended() ? null : $chunk;
         } catch (\Throwable $failure) {
             throw new BodyFailure('The response body broke: '.$failure->getMessage(), Wire::isTimeout($failure), $failure);
         }
-
-        return $chunk === '' && $this->ended() ? null : $chunk;
     }
 
     #[\Override]

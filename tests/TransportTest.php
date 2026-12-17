@@ -23,8 +23,11 @@ use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
+use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface as GuzzleClientInterface;
 use GuzzleHttp\Exception\NetworkTimeoutException;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Exception\TimeoutException;
 use GuzzleHttp\Psr7\FnStream;
@@ -235,15 +238,15 @@ final class TransportTest extends TestCase
         self::assertSame(['X-Api-Key' => 'key'], $options['headers'] ?? null);
         self::assertSame(0, $options['max_redirects'] ?? null);
         self::assertSame(5.0, $options['timeout'] ?? null);
+        self::assertSame(5.0, $options['max_duration'] ?? null);
         self::assertFalse($options['buffer'] ?? null);
-        self::assertArrayNotHasKey('max_duration', $options);
         self::assertSame('{}', $options['body'] ?? null);
         self::assertSame(200, $reply->status);
 
         $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 3.5, 30.0));
         $second = $seen->getArrayCopy()[1] ?? self::fail('The second request was not sent');
         self::assertSame(3.5, $second['options']['timeout'] ?? null);
-        self::assertArrayNotHasKey('max_duration', $second['options']);
+        self::assertSame(3.5, $second['options']['max_duration'] ?? null);
         self::assertArrayNotHasKey('body', $second['options']);
     }
 
@@ -434,7 +437,213 @@ final class TransportTest extends TestCase
         self::assertArrayNotHasKey((int) \constant('CURLOPT_LOW_SPEED_TIME'), $curl);
         self::assertSame(5.0, $client->options['timeout'] ?? null);
         self::assertSame(5.0, $client->options['connect_timeout'] ?? null);
-        self::assertSame(0.25, $client->options['read_timeout'] ?? null);
+        self::assertSame(5.0, $client->options['read_timeout'] ?? null);
+    }
+
+    public function testReadTimeoutIsTheRequestTimeoutForGuzzle7And8(): void
+    {
+        foreach ([7, 8] as $major) {
+            $seen = new \ArrayObject();
+            $client = new class($seen) implements GuzzleClientInterface {
+                /**
+                 * @param \ArrayObject<int, array<array-key, mixed>> $seen
+                 */
+                public function __construct(private readonly \ArrayObject $seen) {}
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function send(RequestInterface $request, array $options = []): ResponseInterface
+                {
+                    $this->seen->append($options);
+
+                    return new Response(200, [], 'ok');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function sendAsync(RequestInterface $request, array $options = []): PromiseInterface
+                {
+                    throw new \LogicException('No async request.');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function request(string $method, mixed $uri, array $options = []): ResponseInterface
+                {
+                    throw new \LogicException('No convenience request.');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function requestAsync(string $method, mixed $uri, array $options = []): PromiseInterface
+                {
+                    throw new \LogicException('No async convenience request.');
+                }
+
+                public function getConfig(?string $option = null): mixed
+                {
+                    return $option === null ? [] : null;
+                }
+            };
+            $transport = new GuzzleTransport($client, $major, new VirtualClock(1_000.0));
+
+            $reply = $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 40.0, 0.25));
+            $options = $seen->getArrayCopy()[0] ?? self::fail('The request was not sent');
+
+            self::assertSame(200, $reply->status);
+            self::assertSame(40.0, $options['read_timeout'] ?? null, "Guzzle {$major} sends the request timeout as read_timeout");
+            self::assertSame(40.0, $options['timeout'] ?? null);
+            self::assertSame(40.0, $options['connect_timeout'] ?? null);
+        }
+    }
+
+    public function testADefaultConstructedGuzzleClientGetsTheRequestTimeoutAsReadTimeout(): void
+    {
+        $client = new Client();
+        $stack = $client->getConfig('handler');
+        if (!$stack instanceof HandlerStack) {
+            self::fail('A default Guzzle client has a handler stack.');
+        }
+
+        /** @var \ArrayObject<int, array<array-key, mixed>> $seen */
+        $seen = new \ArrayObject();
+        $stack->push(static function (callable $handler) use ($seen): callable {
+            return static function (RequestInterface $request, array $options) use ($seen): PromiseInterface {
+                $seen->append($options);
+
+                return new FulfilledPromise(new Response(200, [], 'ok'));
+            };
+        });
+        $transport = new GuzzleTransport($client, null, new VirtualClock(1_000.0));
+
+        $reply = $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 45.0, 0.25));
+        $options = $seen->getArrayCopy()[0] ?? self::fail('The request was not sent');
+
+        self::assertSame(200, $reply->status);
+        self::assertSame(45.0, $options['read_timeout'] ?? null);
+        self::assertSame(45.0, $options['timeout'] ?? null);
+        self::assertSame(45.0, $options['connect_timeout'] ?? null);
+    }
+
+    public function testGuzzle7StreamTimeoutWithoutANativeTimeoutTypeIsATimeoutAtTheRequestTimeout(): void
+    {
+        foreach ([[4.9, false], [5.0, true]] as [$elapsed, $timedOut]) {
+            $clock = new VirtualClock(1_000.0);
+            $client = new class($clock, $elapsed) implements GuzzleClientInterface {
+                public function __construct(
+                    private readonly VirtualClock $clock,
+                    private readonly float $elapsed,
+                ) {}
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function send(RequestInterface $request, array $options = []): ResponseInterface
+                {
+                    $this->clock->sleep($this->elapsed);
+
+                    throw new \RuntimeException('Operation timed out');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function sendAsync(RequestInterface $request, array $options = []): PromiseInterface
+                {
+                    throw new \LogicException('No async request.');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function request(string $method, mixed $uri, array $options = []): ResponseInterface
+                {
+                    throw new \LogicException('No convenience request.');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function requestAsync(string $method, mixed $uri, array $options = []): PromiseInterface
+                {
+                    throw new \LogicException('No async convenience request.');
+                }
+
+                public function getConfig(?string $option = null): mixed
+                {
+                    return $option === null ? [] : null;
+                }
+            };
+            $transport = new GuzzleTransport($client, 7, $clock);
+
+            try {
+                $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 0.25));
+                self::fail('A client that throws gives no response');
+            } catch (TransportFailure $failure) {
+                self::assertSame($timedOut, $failure->timedOut);
+                self::assertStringContainsString('No response arrived', $failure->getMessage());
+            }
+        }
+    }
+
+    public function testSymfonyNativeGenericTransportExceptionAtTheRequestTimeoutIsATimeout(): void
+    {
+        foreach ([[4.9, false], [5.0, true]] as [$elapsed, $timedOut]) {
+            $clock = new VirtualClock(1_000.0);
+            $client = new class($clock, $elapsed) implements HttpClientInterface {
+                public function __construct(
+                    private readonly VirtualClock $clock,
+                    private readonly float $elapsed,
+                ) {}
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function request(string $method, string $url, array $options = []): SymfonyResponse
+                {
+                    $this->clock->sleep($this->elapsed);
+
+                    throw new SymfonyTransportException('Connection reset');
+                }
+
+                #[\Override]
+                public function stream(iterable|SymfonyResponse $responses, ?float $timeout = null): ResponseStreamInterface
+                {
+                    throw new \LogicException('No stream is read.');
+                }
+
+                /**
+                 * @param array<array-key, mixed> $options
+                 */
+                #[\Override]
+                public function withOptions(array $options): static
+                {
+                    return $this;
+                }
+            };
+            $transport = new SymfonyTransport($client, $clock);
+
+            try {
+                $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 30.0));
+                self::fail('A client that throws gives no response');
+            } catch (TransportFailure $failure) {
+                self::assertSame($timedOut, $failure->timedOut);
+                self::assertStringContainsString('No response arrived', $failure->getMessage());
+            }
+        }
     }
 
     public function testTimeoutClassificationUsesNativeTypesAndCodes(): void
@@ -525,6 +734,36 @@ final class TransportTest extends TestCase
                 self::assertStringContainsString("The response body broke: {$message}", $caught->getMessage());
                 self::assertStringContainsString($failure::class, (string) $caught->getPrevious());
             }
+        }
+    }
+
+    public function testAPsrBodyEofFailureAfterAReadIsMapped(): void
+    {
+        $calls = 0;
+        $stream = new FnStream([
+            'eof' => static function () use (&$calls): bool {
+                ++$calls;
+                if ($calls > 1) {
+                    throw new \RuntimeException('Operation timed out', 28);
+                }
+
+                return false;
+            },
+            'read' => static function (int $length): string {
+                self::assertGreaterThan(0, $length);
+
+                return '';
+            },
+            'close' => static function (): void {},
+        ]);
+        $body = new PsrBody($stream);
+
+        try {
+            $body->read();
+            self::fail('A failing eof fails the read');
+        } catch (BodyFailure $caught) {
+            self::assertTrue($caught->timedOut);
+            self::assertStringContainsString('The response body broke: Operation timed out', $caught->getMessage());
         }
     }
 
