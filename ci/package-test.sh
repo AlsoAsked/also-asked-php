@@ -28,7 +28,8 @@ cat > composer.json << 'JSON'
             "cooldown": {
                 "period": "3 days",
                 "ignore": {
-                    "guzzlehttp/guzzle": "Security fixes need to be applied immediately"
+                    "guzzlehttp/guzzle": "Security fixes need to be applied immediately",
+                    "guzzlehttp/psr7": "Security fixes need to be applied immediately"
                 }
             }
         }
