@@ -9,6 +9,7 @@ use AlsoAsked\Api\Internal\Http\Transport\SymfonyTransport;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
@@ -115,6 +116,9 @@ final class HttpClients
         if ($name === 'symfony-native' && $scenario['id'] === 'wire/slow-headers') {
             return "Symfony's native client reports a header timeout and a connection reset as the same TransportException, so the timeout class has no native type";
         }
+        if ($name === 'guzzle-stream' && $scenario['id'] === 'wire/slow-headers' && self::guzzleMajor() < 8) {
+            return "Guzzle 7's stream handler reports a header timeout and a connection reset as the same ConnectException, so the timeout class has no native type";
+        }
         if ($name !== 'symfony-psr18') {
             return null;
         }
@@ -145,6 +149,16 @@ final class HttpClients
                 || !self::resetsAnIdempotentRequest($scenario),
             default => true,
         };
+    }
+
+    /**
+     * The installed Guzzle major, defaulting to 7 when the interface has no version constant.
+     */
+    private static function guzzleMajor(): int
+    {
+        return \defined(ClientInterface::class.'::MAJOR_VERSION')
+            ? (int) \constant(ClientInterface::class.'::MAJOR_VERSION')
+            : 7;
     }
 
     /**

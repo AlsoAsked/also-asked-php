@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Tests;
 
 use AlsoAsked\Api\Tests\Conformance\Support;
+use GuzzleHttp\ClientInterface;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
 
@@ -49,6 +50,15 @@ final class ConformanceRequiresTest extends TestCase
         self::assertSame(
             "symfony-native: Symfony's native client reports a header timeout and a connection reset as the same TransportException, so the timeout class has no native type",
             $reason->invoke(null, 'symfony-native', 'wire/slow-headers', null),
+        );
+        $guzzleMajor = \defined(ClientInterface::class.'::MAJOR_VERSION')
+            ? (int) \constant(ClientInterface::class.'::MAJOR_VERSION')
+            : 7;
+        self::assertSame(
+            $guzzleMajor < 8
+                ? "Guzzle 7's stream handler reports a header timeout and a connection reset as the same ConnectException, so the timeout class has no native type"
+                : null,
+            $reason->invoke(null, 'guzzle-stream', 'wire/slow-headers', null),
         );
         self::assertSame(
             'symfony-psr18: a PSR-18 client owns its timeout, so a one-term performSearch POST is asynchronous',
