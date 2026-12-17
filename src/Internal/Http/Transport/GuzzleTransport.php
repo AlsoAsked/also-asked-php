@@ -73,7 +73,7 @@ final class GuzzleTransport implements Transport
 
                 return 0;
             }
-            if ($lastAt > 0.0 && $now - $lastAt > $limit) {
+            if ($lastAt > 0.0 && $now - $lastAt >= $limit * 0.9) {
                 $timedOut = true;
 
                 return 1;

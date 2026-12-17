@@ -58,7 +58,7 @@ final readonly class Search implements \JsonSerializable
         /**
          * One query per term, which can be fewer than the terms sent.
          *
-         * It is empty while the search runs and once it is deleted; isComplete() and isDeleted() say which.
+         * It is empty while the search runs and once it is deleted; isComplete() and deleted say which.
          */
         public array $queries,
         /** The response metadata of the call that returned the search; null for a search from a webhook event. */
@@ -105,14 +105,6 @@ final readonly class Search implements \JsonSerializable
             $meta,
             $this->queriesPresent,
         );
-    }
-
-    /**
-     * Whether the search is deleted.
-     */
-    public function isDeleted(): bool
-    {
-        return $this->deleted;
     }
 
     /**

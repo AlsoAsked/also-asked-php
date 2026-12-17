@@ -45,7 +45,7 @@ final class ClientFactory
     public static function engine(Config $config, Transport $transport, Seams $seams): Engine
     {
         $deadlines = new Deadlines($seams->clock);
-        $errors = new ErrorFactory($seams->clock, $config->apiKey());
+        $errors = new ErrorFactory($seams->clock);
         $reader = new ResponseReader($errors);
         $requester = new Requester($config, $transport, $seams, $errors);
 

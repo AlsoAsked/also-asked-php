@@ -968,7 +968,7 @@ final class RetryPathsTest extends TestCase
         self::assertFalse($search->isComplete());
     }
 
-    public function testTheApiKeyInServerControlledTextIsRedacted(): void
+    public function testServerControlledTextIsReturnedAsReceived(): void
     {
         $key = 'aa-sandbox-conformance0000000000000000000000000000';
         $client = $this->client(static fn (Request $request): Reply => match ($request->url) {
@@ -984,11 +984,10 @@ final class RetryPathsTest extends TestCase
             $client->getAccount();
             self::fail('A validation error is raised');
         } catch (ValidationException $error) {
-            self::assertStringNotContainsString($key, $error->getMessage());
-            self::assertStringNotContainsString($key, $error->bodyExcerpt ?? '');
+            self::assertStringContainsString($key, $error->getMessage());
             $field = $error->fieldErrors[0] ?? self::fail('No field error');
-            self::assertSame('[redacted]', $field->field);
-            self::assertSame('bad [redacted]', $field->message);
+            self::assertSame($key, $field->field);
+            self::assertSame('bad '.$key, $field->message);
         }
 
         $notAllowed = $this->client(static fn (): Reply => new Reply(
@@ -1001,7 +1000,7 @@ final class RetryPathsTest extends TestCase
             $notAllowed->getAccount();
             self::fail('A method-not-allowed error is raised');
         } catch (MethodNotAllowedException $error) {
-            self::assertSame('GET, [redacted]', $error->allow);
+            self::assertSame('GET, '.$key, $error->allow);
         }
 
         $typed = $this->client(static fn (): Reply => new Reply(
@@ -1014,8 +1013,8 @@ final class RetryPathsTest extends TestCase
             $typed->getAccount();
             self::fail('A 403 is an error');
         } catch (ApiException $error) {
-            self::assertSame('[redacted]', $error->type);
-            self::assertStringNotContainsString($key, $error->getMessage());
+            self::assertSame($key, $error->type);
+            self::assertStringContainsString('x', $error->getMessage());
         }
 
         $redirect = $this->client(static fn (): Reply => new Reply(
@@ -1028,8 +1027,8 @@ final class RetryPathsTest extends TestCase
             $redirect->getAccount();
             self::fail('A redirect is an error');
         } catch (UnexpectedResponseException $error) {
-            self::assertSame('https://example.test/[redacted]', $error->location);
-            self::assertStringNotContainsString($key, $error->getMessage());
+            self::assertSame('https://example.test/'.$key, $error->location);
+            self::assertStringContainsString($key, $error->getMessage());
         }
 
         $untyped = $this->client(static fn (): Reply => new Reply(
@@ -1042,10 +1041,10 @@ final class RetryPathsTest extends TestCase
             $untyped->getAccount();
             self::fail('A 502 is an error');
         } catch (ApiException $error) {
-            self::assertStringNotContainsString($key, $error->getMessage());
-            self::assertStringNotContainsString($key, $error->contentType ?? '');
-            self::assertStringNotContainsString($key, $error->bodyExcerpt ?? '');
-            self::assertStringNotContainsString($key, $error->requestId ?? '');
+            self::assertStringContainsString($key, $error->getMessage());
+            self::assertSame('text/plain; key='.$key, $error->contentType);
+            self::assertStringContainsString($key, $error->bodyExcerpt ?? '');
+            self::assertSame('req-'.$key, $error->requestId);
         }
 
         $caused = $this->client(static function () use ($key): never {

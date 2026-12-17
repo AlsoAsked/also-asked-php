@@ -11,8 +11,9 @@ use AlsoAsked\Api\Model\RateLimit;
  * The base of every exception the SDK throws.
  *
  * The fields hold what the last response of the failing request said, also when its last attempt got none; each is
- * null when that response didn't carry it, or when no attempt of the request got a response. Messages and the
- * serialised form never contain the API key or the webhook signing key.
+ * null when that response didn't carry it, or when no attempt of the request got a response. Server-supplied response
+ * text and headers are returned as received; the SDK's own wording and the serialised form never include the API key
+ * or the webhook signing key.
  *
  * serialize() keeps the message, code, file, line and every error field (scalars, lists and SDK value objects), and
  * drops only getPrevious() and the trace, which can hold the request with its `X-Api-Key`; unserialize() restores

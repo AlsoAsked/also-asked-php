@@ -62,6 +62,7 @@
       "cooldown": {
         "ignore": {
           "guzzlehttp/guzzle": "Security fixes need to be applied immediately",
+          "guzzlehttp/psr7": "Security fixes need to be applied immediately",
           "symfony/http-client": "Security fixes need to be applied immediately"
         }
       }

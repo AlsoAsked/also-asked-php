@@ -12,9 +12,8 @@ Version 1 of this package called API v1. Version 2 calls API v1.1, which differs
 - A search has one list of queries, and each query has a `status` of its own. A search with the status `success` can
   hold queries with the status `no_results` or `error`.
 - Results are a tree: each result has a `position` and its child `results`.
-- A webhook event has an event ID, a type and an environment. Searches made through API v1 still deliver webhook
-  events in the version 1 format, so an old search can deliver a body with no event ID. `Webhooks::verify()` reads both
-  and sets `format` to say which.
+- A webhook event has an event ID, a type and an environment. A body created through API v1 has no event ID and is
+  refused with `WebhookMalformedBodyException`.
 
 ## Code changes
 

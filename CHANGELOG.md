@@ -23,8 +23,17 @@ All notable changes to this package are documented in this file. The format is b
   client. The package no longer conflicts with older Guzzle or Symfony HttpClient versions.
 - An exception from `performSearch()` after the search was created is no longer retryable. Its message says to call
   `waitForSearch()` instead, so you don't pay for a second search.
-- Base URLs are checked more strictly: surrounding whitespace, a `/v1` path, an empty port, `.` or `..` segments and
-  plain `http` to a remote host are refused.
+- `requestTimeout` maps to Guzzle's and Symfony's native per-attempt timeout, and the body inactivity limit maps to
+  their read or idle timeout; the README states what each covers.
+- `Retry-After` and `Date` accept IMF-fixdate, RFC 850 and asctime, and rate-limit and credits headers parse as PHP
+  integers without the 2^53-1 and year-9999 caps.
+- Base URLs parse with PHP's standard URL parser: https, or http to a loopback host, is required, and userinfo, a
+  query, a fragment, an empty path and a `/v1` last segment are refused, while other forms follow the parser.
+- Webhook bodies without `event_id` are rejected as created through API v1, and `WebhookFormat` is v1.1 only.
+- A deadline or bound raises `SearchWaitTimeoutException` while waiting on a known search,
+  `SearchOutcomeUnknownException` after an ambiguous POST and `ApiTimeoutException` otherwise; jitter draw order is no
+  longer pinned.
+- Server-supplied response text and headers are returned as received instead of redacted.
 - An API key or `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`.
 - `startSearch()` is no longer cut off by the 20-minute default `waitTimeout`, and `waitTimeout` no longer cuts the
   first `GET` of `waitForSearch()`.
@@ -32,9 +41,14 @@ All notable changes to this package are documented in this file. The format is b
 - The examples now handle unknown outcomes and long waits the way a real program needs to, and the Laravel webhook
   route is `/api/alsoasked/webhook`.
 
+### Removed
+
+- `Search::isDeleted()` and `SearchSummary::isDeleted()`; use the `deleted` field, which the API still returns.
+
 ### Security
 
-- The API key is redacted from error messages and fields, even when a server echoes it back.
+- The API key and webhook signing key never appear in SDK-generated messages, logs, dumps, serialised forms or
+  transport causes; request header displays redact `X-Api-Key`.
 
 ### Fixed
 
@@ -43,15 +57,14 @@ All notable changes to this package are documented in this file. The format is b
 - Every `429` is a `RateLimitException`, and a status of 600 or above is no longer retried as a server error.
 - A poll that fails after a retried `POST` raises its own error with the search ID, not
   `SearchOutcomeUnknownException`.
-- `deleteSearch()` retries its confirming `GET`, so a brief server error no longer turns a deletion into
-  `NotFoundException`.
+- `deleteSearch()` treats a typed `not_found` after a lost response or 5xx as success, with no confirming `GET`.
 - `waitForSearch()` with a `waitTimeout` of `0` now checks the search once instead of failing without a request.
 - A call whose `deadline` has already passed sends nothing and says so in its error message.
 - Exceptions after a lost response keep the Ray ID, credits, rate limit and `Retry-After` of the last response.
 - Ray IDs from Cloudflare error bodies are recorded when the `CF-Ray` header is missing.
 - Late sleeps during `409` conflicts and `429`s raise the right exception and never send an extra `POST`.
-- `Webhooks::verify()` is stricter about signing keys, headers and malformed bodies, and keeps every query of a v1
-  body.
+- `Webhooks::verify()` rejects authentic webhook bodies created through API v1 with
+  `WebhookMalformedBodyException` naming API v1.
 - `Webhooks::verify()` checks the timestamp tolerance before the signature, so an expired request is reported as
   outside the tolerance even when its signature doesn't match.
 - Unusable headers, timestamps and `Retry-After` values are treated as missing instead of misread.

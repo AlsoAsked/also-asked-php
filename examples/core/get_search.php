@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require __DIR__.'/../vendor/autoload.php';
 
-// snippet:start get_search op.getSearch helper.Search.isComplete helper.Search.isDeleted helper.Search.resultsDepthFirst helper.Result.resultsDepthFirst
+// snippet:start get_search op.getSearch helper.Search.isComplete helper.Search.resultsDepthFirst helper.Result.resultsDepthFirst
 use AlsoAsked\Api\AlsoAskedClient;
 
 $searchId = '9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba';
@@ -12,7 +12,7 @@ $searchId = '9J1VrsN0ku2E6xW8M5Xh3zylpfZgIcba';
 $client = AlsoAskedClient::fromEnv();
 $search = $client->getSearch($searchId);
 
-if ($search->isDeleted()) {
+if ($search->deleted) {
     echo "Search {$search->id} was deleted\n";
 
     return;

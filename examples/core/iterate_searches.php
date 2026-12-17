@@ -21,7 +21,7 @@ while (true) {
                 continue;
             }
             $seen[$summary->id] = true;
-            echo "{$summary->id}: ", $summary->isDeleted() ? 'deleted' : $summary->status?->value, "\n";
+            echo "{$summary->id}: ", $summary->deleted ? 'deleted' : $summary->status?->value, "\n";
         }
 
         break;

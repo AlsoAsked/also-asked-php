@@ -55,7 +55,7 @@ final readonly class SearchLifecycle
         $timeout = $request->termCount() === 1 ? Defaults::REQUEST_TIMEOUT_SYNC_POST : Defaults::REQUEST_TIMEOUT_OTHER;
         $done = $this->post($request, $state, CallBounds::of($bound, $waitBound), $timeout, $options, null);
         $search = $this->reader->started($done, $request->key, $state);
-        if ($search->isDeleted()) {
+        if ($search->deleted) {
             throw $this->errors->deletedOnStart($search->id, $done->facts($request->key, $search->id), $done->meta);
         }
         $state->started($search, $search->meta?->replayed === true);
@@ -235,7 +235,7 @@ final readonly class SearchLifecycle
             $search = $search->withMeta($meta);
         }
         $state->polled($search, $meta);
-        if ($search->isDeleted()) {
+        if ($search->deleted) {
             throw $this->errors->deletedWhileWaiting($search->id, $done->facts($key, $search->id), $meta);
         }
 

@@ -76,21 +76,13 @@ final class SearchHydrator
             'region' => Coerce::region($data['region'] ?? null),
             'coordinates' => Coerce::coordinates($data),
             'status' => Coerce::searchStatus($data['status'] ?? null),
-            'deleted' => self::isDeleted($data),
+            'deleted' => ($data['deleted'] ?? null) === true,
             'depth' => Coerce::nullableInt32($data['depth'] ?? null),
             'cached' => Coerce::nullableBool($data['cached'] ?? null),
             'createdAt' => Coerce::dateOrEpoch($data['created_at'] ?? null),
             'updatedAt' => Coerce::dateOrEpoch($data['updated_at'] ?? null),
             'cachedAt' => Coerce::date($data['cached_at'] ?? null),
         ];
-    }
-
-    /**
-     * Whether a decoded search body says the search is deleted.
-     */
-    public static function isDeleted(mixed $wire): bool
-    {
-        return \is_array($wire) && ($wire['deleted'] ?? null) === true;
     }
 
     /**

@@ -134,7 +134,6 @@ use AlsoAsked\Api\Exception as AlsoAsked;
 use AlsoAsked\Api\Webhooks;
 use App\Jobs\ProcessFinishedSearch;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
@@ -161,11 +160,6 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
     if ($event->environment !== null && !$event->environment->is($expected)) {
         return response()->noContent();
     }
-    // A version 1 body has no environment: accept it only for a search this app recorded when it started it.
-    if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
-        return response()->noContent();
-    }
-
     // Queue the search ID, never the raw request; the job branches on the search's status.
     ProcessFinishedSearch::dispatch($event->search->id, $event->eventId);
 
@@ -274,7 +268,7 @@ echo "Credits: {$client->getAccount()->credits}\n";
 | Option | Default | What it does |
 |---|---|---|
 | `environment` | from the key | Insist on `Environment::Sandbox` or `Environment::Live`; a key for the other one throws. Use it in tests. |
-| `requestTimeout` | 30, or 130 for `performSearch()` | How long to wait for each response. |
+| `requestTimeout` | 30, or 130 for `performSearch()` | Per attempt; maps to the HTTP stack's native timeout. |
 | `maxRetries` | 2 | Automatic retries. 0 turns them off. |
 | `maxRetryWait` | 60 | The longest rate-limit wait the SDK sleeps through before it throws instead. |
 | `httpClient` | Guzzle | Your own Guzzle, Symfony or PSR-18 client. Turn redirects off in it, or a redirect would send your API key to another host. |
@@ -286,6 +280,14 @@ Every method that calls the API also takes `deadline:`, a number of seconds or a
 call, retries included. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default. Every
 operation also takes `requestTimeout:`, `maxRetries:` and `maxRetryWait:` to override those client options for that
 call, its retries and its polls.
+
+`requestTimeout` is the per-attempt timeout the HTTP stack enforces: Guzzle's `timeout` and `connect_timeout`, or
+Symfony's `timeout` (an inactivity timeout). A 30-second body inactivity limit maps to Guzzle stream's `read_timeout`
+or Symfony's body stream timeout where available, and otherwise bounds pauses between body bytes. A `deadline`,
+`waitTimeout` or per-call limit caps an attempt further. A PSR-18 client owns its own timeouts.
+
+Error fields and messages carry server-supplied text and headers as received. The API key and webhook signing key never
+appear in the SDK's own message wording, logs, dumps, serialised forms or transport causes.
 
 ### Network
 

@@ -212,8 +212,6 @@ final class DecodeTest extends TestCase
 
         $query = self::at($search->queries, 0);
         self::assertSame('child', self::at(self::at($query->results, 0)->results, 0)->question);
-        self::assertTrue(SearchHydrator::isDeleted(['deleted' => true]));
-        self::assertFalse(SearchHydrator::isDeleted('x'));
         $this->expectException(DecodeFailure::class);
         SearchHydrator::hydrate([]);
     }

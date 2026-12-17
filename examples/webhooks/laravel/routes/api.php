@@ -10,15 +10,12 @@ declare(strict_types=1);
 // 2. Keep the route out of CSRF protection. Put it in routes/api.php (run `php artisan install:api` if your app has
 //    none), or exempt it with `$middleware->preventRequestForgery(except: ['alsoasked/webhook'])`. In Laravel 13
 //    `withoutMiddleware([ValidateCsrfToken::class])` doesn't remove it.
-// 3. Record each search you start, so the handler can accept a version 1 body for it, for example
-//    `Cache::put("alsoasked:search:{$search->id}", true, now()->addDay())` after startSearch().
 // snippet:start webhook_laravel helper.verifyWebhook
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception as AlsoAsked;
 use AlsoAsked\Api\Webhooks;
 use App\Jobs\ProcessFinishedSearch;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
@@ -45,11 +42,6 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
     if ($event->environment !== null && !$event->environment->is($expected)) {
         return response()->noContent();
     }
-    // A version 1 body has no environment: accept it only for a search this app recorded when it started it.
-    if ($event->environment === null && !Cache::has("alsoasked:search:{$event->search->id}")) {
-        return response()->noContent();
-    }
-
     // Queue the search ID, never the raw request; the job branches on the search's status.
     ProcessFinishedSearch::dispatch($event->search->id, $event->eventId);
 

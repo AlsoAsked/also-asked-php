@@ -44,13 +44,11 @@ final class Normaliser
                 ...self::searchFields($value),
                 'queries' => \array_map(self::value(...), $value->queries),
                 'isComplete' => $value->isComplete(),
-                'isDeleted' => $value->isDeleted(),
                 'resultsDepthFirst' => self::positions($value->resultsDepthFirst()),
             ],
             $value instanceof SearchSummary => [
                 ...self::searchFields($value),
                 'terms' => $value->terms,
-                'isDeleted' => $value->isDeleted(),
             ],
             $value instanceof SearchPage => [
                 'results' => \array_map(self::value(...), $value->results),

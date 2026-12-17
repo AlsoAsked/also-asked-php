@@ -46,7 +46,7 @@ final class AlsoAskedClient
      * $client = new AlsoAskedClient('aa-sandbox-...', Environment::Sandbox, maxRetries: 2);
      * ```
      *
-     * @param string $apiKey the API key; never shown in messages or dumps
+     * @param string $apiKey the API key; never shown in the SDK's own messages or dumps
      * @param null|Environment $environment an assertion: a key from the other environment is a ConfigurationException;
      *                                      pass Sandbox in tests
      * @param null|string $baseUrl the origin plus the version path, for example a mock server's; turns off the

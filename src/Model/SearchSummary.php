@@ -31,7 +31,7 @@ final readonly class SearchSummary
         public ?Coordinates $coordinates,
         /** The search's status, or null for a deleted search. */
         public ?SearchStatusValue $status,
-        /** Whether the search is deleted. */
+        /** Whether the search is deleted; iterateSearches() yields deleted searches too. */
         public bool $deleted,
         /** The depth of the search (1, 2 or 3), or null for a deleted search. */
         public ?int $depth,
@@ -48,12 +48,4 @@ final readonly class SearchSummary
         /** The search's terms as the API stored them; empty for a deleted search. */
         public array $terms,
     ) {}
-
-    /**
-     * Whether the search is deleted. iterateSearches() yields deleted searches too.
-     */
-    public function isDeleted(): bool
-    {
-        return $this->deleted;
-    }
 }
