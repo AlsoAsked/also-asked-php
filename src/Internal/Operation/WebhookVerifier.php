@@ -88,7 +88,9 @@ final class WebhookVerifier
             return WebhookEventHydrator::hydrate($rawBody);
         } catch (DecodeFailure $failure) {
             throw new WebhookMalformedBodyException(
-                'The webhook body is authentic but empty, not a JSON object or can\'t be decoded.',
+                \str_contains($failure->getMessage(), 'API v1')
+                    ? $failure->getMessage()
+                    : 'The webhook body is authentic but empty, not a JSON object or can\'t be decoded.',
                 $failure,
             );
         }

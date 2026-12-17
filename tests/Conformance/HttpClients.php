@@ -8,9 +8,7 @@ use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
 use AlsoAsked\Api\Internal\Http\Transport\SymfonyTransport;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use GuzzleHttp\Client;
-use GuzzleHttp\ClientInterface as GuzzleClient;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
@@ -60,13 +58,11 @@ final class HttpClients
             return TransportFactory::create($injected);
         }
 
-        $clock = new SystemClock();
-
         return match ($name) {
             'guzzle-curl' => TransportFactory::create(null),
-            'guzzle-stream' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new StreamHandler())]), false, $clock),
-            'symfony-curl' => new SymfonyTransport(new CurlHttpClient(), $clock),
-            'symfony-native' => new SymfonyTransport(new NativeHttpClient(), $clock),
+            'guzzle-stream' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new StreamHandler())])),
+            'symfony-curl' => new SymfonyTransport(new CurlHttpClient()),
+            'symfony-native' => new SymfonyTransport(new NativeHttpClient()),
             'symfony-psr18' => TransportFactory::create(new Psr18Client(new CurlHttpClient(['max_redirects' => 0]))),
             default => throw new \InvalidArgumentException("Unknown HTTP client {$name}"),
         };
@@ -125,9 +121,8 @@ final class HttpClients
      * Whether a stack meets a runtime condition of contract/requires.json for a scenario. Symfony's curl client
      * resends a GET, HEAD, OPTIONS, TRACE or QUERY request itself, up to twice, when the connection resets before any
      * response bytes (CurlResponse::perform), so the server sees more requests than the SDK made attempts; it doesn't
-     * resend a POST. An injected Guzzle 7 client has no header-phase bound except the deadline (CONTRACT.md, "PHP
-     * timeout options per client"). Every other condition holds on every PHP stack, and a condition this runner
-     * doesn't know holds, so the scenario runs.
+     * resend a POST. Every other condition holds on every PHP stack, and a condition this runner doesn't know holds,
+     * so the scenario runs.
      *
      * @param array<string, mixed> $scenario
      */
@@ -136,9 +131,6 @@ final class HttpClients
         return match ($requires) {
             "the HTTP stack doesn't resend a request after a connection reset" => !\in_array($name, ['symfony-curl', 'symfony-psr18'], true)
                 || !self::resetsAnIdempotentRequest($scenario),
-            "the SDK can bound an injected client's time to headers per request" => !\str_starts_with($name, 'guzzle')
-                || ($scenario['client']['options']['httpClient'] ?? 'sdk') === 'sdk'
-                || (int) \constant(GuzzleClient::class.'::MAJOR_VERSION') >= 8,
             default => true,
         };
     }

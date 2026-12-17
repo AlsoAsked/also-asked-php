@@ -111,10 +111,4 @@ abstract readonly class BaseCall implements Call
     {
         return ['json' => null, 'headers' => [], 'timeout' => $timeout];
     }
-
-    #[\Override]
-    public function confirmation(float $timeout): ?Call
-    {
-        return null;
-    }
 }

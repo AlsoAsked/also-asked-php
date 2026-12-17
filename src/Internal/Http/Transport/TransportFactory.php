@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Exception\ConfigurationException;
-use AlsoAsked\Api\Internal\Time\Clock;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Handler\CurlHandler;
@@ -37,20 +35,19 @@ final class TransportFactory
      */
     public static function create(?object $client): Transport
     {
-        $clock = new SystemClock();
         if ($client === null) {
-            return self::build($clock);
+            return self::build();
         }
         if ($client instanceof ClientInterface) {
-            return new GuzzleTransport($client, null, $clock);
+            return new GuzzleTransport($client);
         }
         if ($client instanceof HttpClientInterface) {
-            return new SymfonyTransport($client, $clock);
+            return new SymfonyTransport($client);
         }
         if ($client instanceof PsrClient) {
             $factory = self::factory();
 
-            return new PsrTransport($client, $factory, $factory, $clock);
+            return new PsrTransport($client, $factory, $factory);
         }
 
         throw new ConfigurationException(
@@ -63,23 +60,17 @@ final class TransportFactory
      *
      * @throws ConfigurationException
      */
-    private static function build(Clock $clock): Transport
+    private static function build(): Transport
     {
-        return \class_exists(Client::class) ? self::guzzle($clock) : self::withoutGuzzle($clock);
+        return \class_exists(Client::class) ? self::guzzle() : self::withoutGuzzle();
     }
 
     /**
      * The default Guzzle transport, on the handler that fits the runtime.
      */
-    private static function guzzle(Clock $clock): Transport
+    private static function guzzle(): Transport
     {
-        $handler = self::handler();
-
-        return new GuzzleTransport(
-            new Client(['handler' => HandlerStack::create($handler)]),
-            $handler instanceof CurlHandler,
-            $clock,
-        );
+        return new GuzzleTransport(new Client(['handler' => HandlerStack::create(self::handler())]));
     }
 
     /**
@@ -95,10 +86,10 @@ final class TransportFactory
      *
      * @throws ConfigurationException
      */
-    private static function withoutGuzzle(Clock $clock): Transport
+    private static function withoutGuzzle(): Transport
     {
         if (\class_exists(HttpClient::class)) {
-            return new SymfonyTransport(HttpClient::create(), $clock);
+            return new SymfonyTransport(HttpClient::create());
         }
 
         throw new ConfigurationException(

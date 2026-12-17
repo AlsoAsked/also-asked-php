@@ -67,20 +67,25 @@ final class Headers
     }
 
     /**
-     * A header value as an integer, or null unless it is a run of ASCII digits no greater than `$max`.
+     * A header value as a non-negative integer, or null unless it is a run of ASCII digits within PHP's int range.
      */
-    public static function boundedInteger(?string $value, int $max): ?int
+    public static function integer(?string $value): ?int
     {
         if ($value === null || !self::isDigits($value)) {
             return null;
         }
         $significant = \ltrim($value, '0');
-        if (\strlen($significant) > 18) {
+        if ($significant === '') {
+            return 0;
+        }
+        $max = (string) PHP_INT_MAX;
+        if (\strlen($significant) > \strlen($max)
+            || (\strlen($significant) === \strlen($max) && \strcmp($significant, $max) > 0)
+        ) {
             return null;
         }
-        $number = (int) $significant;
 
-        return $number <= $max ? $number : null;
+        return (int) $significant;
     }
 
     /**

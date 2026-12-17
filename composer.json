@@ -25,6 +25,7 @@
     "security": "https://github.com/AlsoAsked/also-asked-php/security/policy"
   },
   "require": {
+    "ext-filter": "*",
     "ext-hash": "*",
     "ext-json": "*",
     "guzzlehttp/guzzle": "^7.8 || ^8.0",

@@ -20,7 +20,6 @@ use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Http\Transport\PsrTransport;
 use AlsoAsked\Api\Internal\Seams;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Internal\Tuning;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
@@ -107,7 +106,6 @@ $factoryClient = ClientFactory::create(
             }
         },
         new HttpFactory(),
-        new SystemClock(),
     ),
     new Seams(),
 );

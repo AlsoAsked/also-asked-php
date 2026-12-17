@@ -23,9 +23,10 @@ final class ConformanceRequiresTest extends TestCase
         }
 
         self::assertSame(
-            ["the SDK can bound an injected client's time to headers per request"],
-            Support::manifestRequires('wire/injected-client-timeouts', 'request-timeout'),
+            ["the HTTP stack doesn't resend a request after a connection reset"],
+            Support::manifestRequires('wire/reset-before-write', null),
         );
+        self::assertSame([], Support::manifestRequires('wire/injected-client-timeouts', null));
         self::assertSame([], Support::manifestRequires('wire/proxy-connect', null));
     }
 
@@ -43,7 +44,7 @@ final class ConformanceRequiresTest extends TestCase
         self::assertNull($reason->invoke(null, 'guzzle-curl', 'wire/proxy-connect', null));
         self::assertSame(
             "symfony-curl: the HTTP stack doesn't resend a request after a connection reset",
-            $reason->invoke(null, 'symfony-curl', 'edge/reset-on-get-search', null),
+            $reason->invoke(null, 'symfony-curl', 'wire/reset-before-write', null),
         );
     }
 }

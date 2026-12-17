@@ -20,7 +20,6 @@ const CRITICAL = [
     'Testing/WebhookSigner.php',
     'Internal/Operation/WebhookVerifier.php',
     'Internal/Decode/WebhookEventHydrator.php',
-    'Internal/Decode/WebhookV1Normaliser.php',
     'Internal/Retry/',
     'Internal/Error/',
     'Exception/',

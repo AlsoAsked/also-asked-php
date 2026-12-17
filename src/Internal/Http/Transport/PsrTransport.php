@@ -6,7 +6,6 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
-use AlsoAsked\Api\Internal\Time\Clock;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -24,7 +23,6 @@ final class PsrTransport implements Transport
         private readonly ClientInterface $client,
         private readonly RequestFactoryInterface $requests,
         private readonly StreamFactoryInterface $streams,
-        private readonly Clock $clock,
     ) {}
 
     #[\Override]
@@ -36,14 +34,12 @@ final class PsrTransport implements Transport
             throw self::buildFailure($failure);
         }
 
-        $started = $this->clock->monotonic();
-
         try {
             $response = $this->client->sendRequest($psr);
         } catch (ClientExceptionInterface|\Exception $failure) {
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                Wire::looksLikeTimeout($failure, $this->clock->monotonic() - $started, $request->timeToHeaders),
+                Wire::looksLikeTimeout($failure),
                 $failure,
             );
         }
@@ -51,7 +47,7 @@ final class PsrTransport implements Transport
         return new Reply(
             $response->getStatusCode(),
             Wire::pairs($response->getHeaders()),
-            new PsrBody($response->getBody(), $request->bodyInactivityLimit, $this->clock),
+            new PsrBody($response->getBody()),
         );
     }
 

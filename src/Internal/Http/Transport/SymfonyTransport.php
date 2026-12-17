@@ -6,7 +6,7 @@ namespace AlsoAsked\Api\Internal\Http\Transport;
 
 use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
-use AlsoAsked\Api\Internal\Time\Clock;
+use AlsoAsked\Api\Internal\Time\SystemClock;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -17,10 +17,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class SymfonyTransport implements Transport
 {
-    public function __construct(
-        private readonly HttpClientInterface $client,
-        private readonly Clock $clock,
-    ) {}
+    public function __construct(private readonly HttpClientInterface $client) {}
 
     #[\Override]
     public function send(Request $request): Reply
@@ -31,23 +28,26 @@ final class SymfonyTransport implements Transport
             'timeout' => $request->timeToHeaders,
             'buffer' => false,
         ];
-        if ($request->totalLimit !== null) {
-            $options['max_duration'] = \max(0.001, $request->totalLimit);
-        }
         if ($request->body !== null) {
             $options['body'] = $request->body;
         }
 
-        $started = $this->clock->monotonic();
+        $clock = new SystemClock();
+        $started = $clock->monotonic();
 
         try {
             $response = $this->client->request($request->method, $request->url, $options);
             $status = $response->getStatusCode();
             $pairs = self::decodedHeaders(Wire::pairs($response->getHeaders(false)));
         } catch (\Exception|TransportExceptionInterface $failure) {
+            // The native stream client reports both an early reset and a header timeout as "HTTP request failed!";
+            // a failure that used the whole header-timeout budget is the timeout.
+            $ambiguousTimeout = \str_contains($failure->getMessage(), 'Failed to open stream: HTTP request failed!')
+                && $clock->monotonic() - $started >= $request->timeToHeaders * 0.75;
+
             throw new TransportFailure(
                 'No response arrived: '.$failure->getMessage(),
-                Wire::looksLikeTimeout($failure, $this->clock->monotonic() - $started, $request->timeToHeaders),
+                Wire::looksLikeTimeout($failure) || $ambiguousTimeout,
                 $failure,
             );
         }
@@ -55,7 +55,7 @@ final class SymfonyTransport implements Transport
         return new Reply(
             $status,
             $pairs,
-            new SymfonyBody($this->client, $response, $request->bodyInactivityLimit, $this->clock),
+            new SymfonyBody($this->client, $response, $request->bodyInactivityLimit),
         );
     }
 

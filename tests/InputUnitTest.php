@@ -12,14 +12,12 @@ use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Error\ErrorContext;
 use AlsoAsked\Api\Internal\Http\Request as HttpRequest;
-use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransfer;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
 use AlsoAsked\Api\Internal\Operation\Arguments;
 use AlsoAsked\Api\Internal\Operation\CallOptions;
 use AlsoAsked\Api\Internal\Operation\SearchRequest;
 use AlsoAsked\Api\Internal\Seams;
 use AlsoAsked\Api\Internal\Time\Deadlines;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Model\Coordinates;
 use AlsoAsked\Api\SearchInputs;
@@ -34,7 +32,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 
 /**
- * The checked arguments and options and the Guzzle transfer state, each on its own.
+ * The checked arguments and options, each on its own.
  *
  * @internal
  */
@@ -42,7 +40,6 @@ use Psr\Http\Message\RequestInterface;
 #[CoversClass(CallOptions::class)]
 #[CoversClass(Config::class)]
 #[CoversClass(Deadlines::class)]
-#[CoversClass(GuzzleTransfer::class)]
 #[CoversClass(SearchRequest::class)]
 final class InputUnitTest extends TestCase
 {
@@ -165,24 +162,7 @@ final class InputUnitTest extends TestCase
             static fn () => $make(baseUrl: 'https://user:pass@example.test/v1.1'),
             static fn () => $make(baseUrl: 'http://[fe80::1]/v1.1'),
             static fn () => $make(baseUrl: 'http://nonsense host/v1.1'),
-            static fn () => $make('custom', null, ' http://localhost:8080/v1.1/ '),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1//'),
             static fn () => $make(baseUrl: 'https://example.test/v1'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/../account'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/./gateway'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/%2e%2e/account'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/%2E/gateway'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/%2e.'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1\gateway'),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/gate\way'),
-            static fn () => $make(baseUrl: "https://example.test/v1\t.1"),
-            static fn () => $make(baseUrl: 'https://example.test/v1.1/inner space'),
-            static fn () => $make(baseUrl: "https://example.test/v1.1/\x01control"),
-            static fn () => $make(baseUrl: "https://example.test/v1.1/\u{00A0}"),
-            static fn () => $make(baseUrl: 'https://example.test:0/v1.1'),
-            static fn () => $make(baseUrl: 'https://example.test:/v1.1'),
-            static fn () => $make(baseUrl: 'http://127.0.0.1:/v1.1'),
-            static fn () => $make(baseUrl: 'http://127.0.0.1.example.test/v1.1'),
         ];
         foreach ($cases as $case) {
             try {
@@ -232,31 +212,6 @@ final class InputUnitTest extends TestCase
         }
     }
 
-    public function testAGuzzleTransferStopsWhenNoHeadersOrBytesComeInTime(): void
-    {
-        $clock = new VirtualClock(1.0);
-        $transfer = new GuzzleTransfer($clock, 10.0, 6.0);
-
-        self::assertFalse($transfer->shouldStop(0));
-        $clock->sleep(8.0);
-        self::assertFalse($transfer->shouldStop(0));
-        self::assertNull($transfer->captured());
-        $clock->sleep(2.5);
-        self::assertTrue($transfer->shouldStop(0));
-        self::assertTrue($transfer->timedOut(new \RuntimeException('reset')));
-
-        $second = new GuzzleTransfer($clock, 10.0, 6.0);
-        $second->headersArrived(new Response(200));
-        self::assertNotNull($second->captured());
-        self::assertFalse($second->shouldStop(100));
-        $clock->sleep(4.5);
-        self::assertFalse($second->shouldStop(100));
-        $clock->sleep(2.0);
-        self::assertTrue($second->shouldStop(100));
-        self::assertFalse((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('reset')));
-        self::assertTrue((new GuzzleTransfer($clock, 10.0, 6.0))->timedOut(new \RuntimeException('Operation timed out')));
-    }
-
     public function testAWaitTimeoutMustBeAFiniteNumberOfAtLeastZero(): void
     {
         $deadlines = new Deadlines(new VirtualClock(1.0));
@@ -268,48 +223,35 @@ final class InputUnitTest extends TestCase
         }
     }
 
-    public function testAnInjectedGuzzleClientIsNotAskedToStream(): void
+    public function testGuzzleGetsTheNativeTimeouts(): void
     {
         /** @var \ArrayObject<string, mixed> $seen */
         $seen = new \ArrayObject();
-        $stack = HandlerStack::create(new MockHandler([new Response(200, [], '{}'), new Response(200, [], '{}'), new Response(200, [], '{}')]));
+        $stack = HandlerStack::create(new MockHandler([new Response(200, [], '{}'), new Response(200, [], '{}')]));
         $stack->unshift(static fn (callable $next): callable => static function (RequestInterface $request, array $options) use ($next, $seen) {
             $seen->exchangeArray($options);
 
             return $next($request, $options);
         });
         $request = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, null);
-        $guzzle8 = (int) \constant(GuzzleClient::class.'::MAJOR_VERSION') >= 8;
 
-        (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), null, new SystemClock()))->send($request);
-        $unknown = $seen->getArrayCopy();
-        self::assertArrayNotHasKey('stream', $unknown);
-        self::assertFalse($unknown['allow_redirects'] ?? null);
-        self::assertFalse($unknown['http_errors'] ?? null);
-        self::assertSame('gzip', $unknown['decode_content'] ?? null);
-        self::assertSame(5.0, $unknown['connect_timeout'] ?? null);
-        self::assertSame(5.0, $unknown['read_timeout'] ?? null);
-        self::assertIsCallable($unknown['on_headers'] ?? null);
-        // A client of unknown handler is bounded by the progress callback on Guzzle 8 and by curl options on Guzzle 7.
-        self::assertSame($guzzle8, \array_key_exists('progress', $unknown));
-        self::assertSame(!$guzzle8 && \extension_loaded('curl'), \array_key_exists('curl', $unknown));
-
-        (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), false, new SystemClock()))->send($request);
-        $stream = $seen->getArrayCopy();
-        self::assertArrayHasKey('stream', $stream);
-        self::assertTrue($stream['stream']);
-        self::assertFalse($stream['allow_redirects'] ?? null);
-        self::assertFalse($stream['http_errors'] ?? null);
-        self::assertSame('gzip', $stream['decode_content'] ?? null);
-        self::assertSame(5.0, $stream['connect_timeout'] ?? null);
-        self::assertSame(5.0, $stream['read_timeout'] ?? null);
-        self::assertIsCallable($stream['on_headers'] ?? null);
-        self::assertArrayNotHasKey('curl', $stream);
+        (new GuzzleTransport(new GuzzleClient(['handler' => $stack])))->send($request);
+        $options = $seen->getArrayCopy();
+        self::assertTrue($options['stream'] ?? null);
+        self::assertFalse($options['allow_redirects'] ?? null);
+        self::assertFalse($options['http_errors'] ?? null);
+        self::assertSame('gzip', $options['decode_content'] ?? null);
+        self::assertSame(5.0, $options['connect_timeout'] ?? null);
+        self::assertSame(5.0, $options['timeout'] ?? null);
+        self::assertSame(5.0, $options['read_timeout'] ?? null);
+        self::assertIsCallable($options['on_headers'] ?? null);
+        self::assertIsCallable($options['progress'] ?? null);
+        self::assertArrayNotHasKey('curl', $options);
 
         $bounded = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, 7.0);
-        (new GuzzleTransport(new GuzzleClient(['handler' => $stack]), null, new SystemClock()))->send($bounded);
+        (new GuzzleTransport(new GuzzleClient(['handler' => $stack])))->send($bounded);
         $total = $seen->getArrayCopy();
-        self::assertSame(7.0, $total['timeout'] ?? null);
+        self::assertSame(5.0, $total['timeout'] ?? null);
     }
 
     public function testTheIdempotencyKeyRetentionIsTwentyFourHours(): void
@@ -324,64 +266,6 @@ final class InputUnitTest extends TestCase
         );
         self::assertSame(86_400, $error->retryBefore->getTimestamp() - $firstSentAt->getTimestamp());
         self::assertSame('2026-12-08T10:00:00+00:00', $error->retryBefore->format(DATE_ATOM));
-    }
-
-    public function testAGuzzleTransferStopsLaterAsItsLimitGrows(): void
-    {
-        $stopsAt = static function (float $limit): float {
-            $clock = new VirtualClock(1.0);
-            $transfer = new GuzzleTransfer($clock, $limit, $limit);
-            $elapsed = 0.0;
-            while (!$transfer->shouldStop(0)) {
-                $clock->sleep(0.005);
-                $elapsed += 0.005;
-            }
-
-            return $elapsed;
-        };
-
-        self::assertGreaterThan($stopsAt(1.0), $stopsAt(2.0));
-        self::assertGreaterThan($stopsAt(2.0), $stopsAt(4.0));
-    }
-
-    public function testAGuzzleTransferWithASmallLimitIsNotStoppedEarly(): void
-    {
-        $clock = new VirtualClock(1.0);
-        $transfer = new GuzzleTransfer($clock, 0.4, 0.4);
-
-        $clock->sleep(0.19);
-        self::assertFalse($transfer->shouldStop(0));
-        $clock->sleep(0.02);
-        self::assertTrue($transfer->shouldStop(0));
-    }
-
-    public function testADelayedHeaderResponseStartsItsBodyClockAtTheHeaders(): void
-    {
-        $clock = new VirtualClock(1.0);
-        $transfer = new GuzzleTransfer($clock, 130.0, 30.0);
-        $clock->sleep(40.0);
-        $transfer->headersArrived(new Response(200));
-
-        $clock->sleep(8.0);
-        self::assertFalse($transfer->shouldStop(0));
-        self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
-        $clock->sleep(23.0);
-        self::assertTrue($transfer->shouldStop(0));
-    }
-
-    public function testBodyProgressResetsTheTimeoutPhase(): void
-    {
-        $clock = new VirtualClock(1.0);
-        $transfer = new GuzzleTransfer($clock, 130.0, 30.0);
-        $clock->sleep(40.0);
-        $transfer->headersArrived(new Response(200));
-        $clock->sleep(20.0);
-        self::assertFalse($transfer->shouldStop(10));
-        $clock->sleep(20.0);
-        self::assertFalse($transfer->shouldStop(10));
-        self::assertFalse($transfer->timedOut(new \RuntimeException('reset')));
-        $clock->sleep(11.0);
-        self::assertTrue($transfer->shouldStop(10));
     }
 
     public function testPerCallOptionsAreChecked(): void

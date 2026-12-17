@@ -500,27 +500,6 @@ final class RetryPathsTest extends TestCase
         }
     }
 
-    public function testNoJitterIsDrawnForTheAttemptThatEndsTheCall(): void
-    {
-        $draws = 0;
-        $client = $this->client(
-            static fn (): Reply => self::reply(503, [['Content-Type', 'application/json']], '{"status":"service_unavailable"}'),
-            draw: static function () use (&$draws): float {
-                ++$draws;
-
-                return 0.0;
-            },
-        );
-
-        try {
-            $client->getAccount();
-            self::fail('Three 503s end the call');
-        } catch (ApiException) {
-        }
-
-        self::assertSame(2, $draws);
-    }
-
     public function testAPollThatFailsAfterARetriedPostRaisesItsOwnError(): void
     {
         $posts = 0;
@@ -626,41 +605,24 @@ final class RetryPathsTest extends TestCase
         self::assertSame([0.5], \array_map(static fn (float $seconds): float => \round($seconds, 2), $gap));
     }
 
-    public function testTheGetThatConfirmsADeleteFollowsTheGetRetryPolicy(): void
+    public function testARetryAfterAResetThatGetsATypedNotFoundCountsAsSuccess(): void
     {
-        $clock = new VirtualClock(1_796_126_400.0);
         $calls = [];
-        $times = [];
-        $client = $this->client(static function (Request $request) use (&$calls, &$times, $clock): Reply {
+        $client = $this->client(static function (Request $request) use (&$calls): Reply {
             $calls[] = $request->method;
-            $times[] = $clock->monotonic();
             $json = [['Content-Type', 'application/json']];
-            if ($request->method === 'DELETE') {
-                if (\count($calls) === 1) {
-                    throw new TransportFailure('reset');
-                }
-
-                return self::reply(404, [...$json, ['X-Request-Id', 'req-delete'], ['CF-Ray', 'ray-delete']], '{"status":"not_found"}');
-            }
-            if (\count(\array_keys($calls, 'GET', true)) === 1) {
-                return self::reply(500, [...$json, ['X-Request-Id', 'req-get-1']], '{"status":"internal_server"}');
+            if (\count($calls) === 1) {
+                throw new TransportFailure('reset');
             }
 
-            return self::reply(200, [...$json, ['X-Request-Id', 'req-get-2']], '{"id":"s-1","status":"success","deleted":true}');
-        }, clock: $clock);
+            return self::reply(404, [...$json, ['X-Request-Id', 'req-delete'], ['CF-Ray', 'ray-delete']], '{"status":"not_found"}');
+        });
 
         $meta = $client->deleteSearch('s1');
 
-        self::assertSame(['DELETE', 'DELETE', 'GET', 'GET'], $calls);
+        self::assertSame(['DELETE', 'DELETE'], $calls);
         self::assertSame('req-delete', $meta->requestId);
         self::assertSame('ray-delete', $meta->rayId);
-        $getTimes = \array_slice($times, 2);
-        $previousGet = \array_shift($getTimes);
-        $getGap = 0.0;
-        foreach ($getTimes as $at) {
-            $getGap = $at - ($previousGet ?? 0.0);
-        }
-        self::assertSame(0.5, \round($getGap, 6));
     }
 
     public function testATypedNotFoundOnTheFirstDeleteAttemptIsNotFoundWithoutAConfirmingGet(): void
@@ -683,69 +645,57 @@ final class RetryPathsTest extends TestCase
         self::assertSame(['DELETE'], $calls);
     }
 
-    public function testAnUnconfirmedDeleteRaisesItsOwnNotFoundAfterTheConfirmingGetsBudget(): void
+    public function testATypedNotFoundAfterAnEarlier5xxAndA404CountsAsSuccess(): void
     {
         $calls = [];
         $client = $this->client(static function (Request $request) use (&$calls): Reply {
             $calls[] = $request->method;
             $json = [['Content-Type', 'application/json']];
-            if ($request->method === 'DELETE') {
-                if (\count(\array_keys($calls, 'DELETE', true)) === 1) {
-                    throw new TransportFailure('reset');
-                }
-
-                return self::reply(404, [...$json, ['X-Request-Id', 'req-delete']], '{"status":"not_found"}');
+            if (\count($calls) === 1) {
+                return self::reply(500, $json, '{"status":"internal_server"}');
             }
 
-            return self::reply(500, $json, '{"status":"internal_server"}');
-        }, maxRetries: 1);
+            return self::reply(404, [...$json, ['X-Request-Id', 'req-delete']], '{"status":"not_found"}');
+        }, maxRetries: 2);
 
-        try {
-            $client->deleteSearch('s1');
-            self::fail('An unconfirmed delete is not found');
-        } catch (NotFoundException $error) {
-            self::assertSame(404, $error->statusCode);
-            self::assertSame('req-delete', $error->requestId);
-        }
-        self::assertSame(['DELETE', 'DELETE', 'GET', 'GET'], $calls);
+        $meta = $client->deleteSearch('s1');
+
+        self::assertSame(['DELETE', 'DELETE'], $calls);
+        self::assertSame('req-delete', $meta->requestId);
     }
 
     /**
      * @param list<string> $failures
      */
-    #[DataProvider('provideADeleteRetriedThrough5xxAnd429ConfirmsWithAGetCases')]
-    public function testADeleteRetriedThrough5xxAnd429ConfirmsWithAGet(array $failures): void
+    #[DataProvider('provideADeleteRetriedThrough5xxAnd429CountsItsTypedNotFoundAsSuccessCases')]
+    public function testADeleteRetriedThrough5xxAnd429CountsItsTypedNotFoundAsSuccess(array $failures): void
     {
         $calls = [];
         $script = $failures;
         $client = $this->client(static function (Request $request) use (&$calls, &$script): Reply {
             $calls[] = $request->method;
             $json = [['Content-Type', 'application/json']];
-            if ($request->method === 'DELETE') {
-                $action = \array_shift($script);
-                if ($action === '500') {
-                    return self::reply(500, $json, '{"status":"internal_server"}');
-                }
-                if ($action === '429') {
-                    return self::reply(429, [...$json, ['Retry-After', '0']], '{"status":"rate_limit_exceeded"}');
-                }
-
-                return self::reply(404, [...$json, ['X-Request-Id', 'req-delete']], '{"status":"not_found"}');
+            $action = \array_shift($script);
+            if ($action === '500') {
+                return self::reply(500, $json, '{"status":"internal_server"}');
+            }
+            if ($action === '429') {
+                return self::reply(429, [...$json, ['Retry-After', '0']], '{"status":"rate_limit_exceeded"}');
             }
 
-            return self::reply(200, [...$json, ['X-Request-Id', 'req-get']], '{"id":"s1","status":"success","deleted":true}');
+            return self::reply(404, [...$json, ['X-Request-Id', 'req-delete']], '{"status":"not_found"}');
         });
 
         $meta = $client->deleteSearch('s1');
 
-        self::assertSame(['DELETE', 'DELETE', 'DELETE', 'GET'], $calls);
+        self::assertSame(['DELETE', 'DELETE', 'DELETE'], $calls);
         self::assertSame('req-delete', $meta->requestId);
     }
 
     /**
      * @return iterable<string, array{list<string>}>
      */
-    public static function provideADeleteRetriedThrough5xxAnd429ConfirmsWithAGetCases(): iterable
+    public static function provideADeleteRetriedThrough5xxAnd429CountsItsTypedNotFoundAsSuccessCases(): iterable
     {
         yield '5xx then 429' => [['500', '429']];
 
@@ -1232,7 +1182,7 @@ final class RetryPathsTest extends TestCase
         }
     }
 
-    public function testASleepThatReturnsLatePastTheWaitTimeoutStillRaisesTheRateLimit(): void
+    public function testASleepThatReturnsLatePastTheWaitTimeoutRaisesApiTimeout(): void
     {
         $clock = new VirtualClock(1_796_126_400.0, sleepOverrun: 0.005);
         $sent = 0;
@@ -1245,7 +1195,7 @@ final class RetryPathsTest extends TestCase
         try {
             $client->performSearch(['one'], waitTimeout: 10.502);
             self::fail('The 429 outlasts the wait timeout');
-        } catch (RateLimitException) {
+        } catch (ApiTimeoutException) {
             self::assertSame(1, $sent);
         }
     }

@@ -58,16 +58,14 @@ final class RetryUnitTest extends TestCase
         self::assertFalse($get->createsSearch());
         self::assertFalse($get->waitsOutRateLimit());
         self::assertNull($get->conflictBound());
-        self::assertNull($get->confirmation(5.0));
         self::assertNull($get->searchId());
         self::assertNull($get->search());
         self::assertNull($get->idempotencyKey());
 
         $delete = new DeleteCall('s-1', $limits, $bounds);
         self::assertSame('DELETE', $delete->method());
-        $confirmation = $delete->confirmation(5.0);
-        self::assertSame(['GET', '/search/s-1', 5.0, $limits->maxRetries], [$confirmation->method(), $confirmation->target(), $confirmation->limits()->requestTimeout, $confirmation->limits()->maxRetries]);
-        self::assertSame($bounds, $confirmation->bounds());
+        self::assertSame('/search/s-1', $delete->target());
+        self::assertSame($bounds, $delete->bounds());
 
         $poll = new SearchPoll('s-1', $limits, $bounds, $this->context('k'));
         self::assertSame('s-1', $poll->searchId());

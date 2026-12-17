@@ -20,7 +20,6 @@ use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
-use AlsoAsked\Api\Internal\Time\SystemClock;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use GuzzleHttp\Psr7\FnStream;
@@ -88,7 +87,7 @@ final class TransportTest extends TestCase
                 throw new \RuntimeException('connection refused');
             }
         };
-        $transport = new PsrTransport($client, new HttpFactory(), new HttpFactory(), new SystemClock());
+        $transport = new PsrTransport($client, new HttpFactory(), new HttpFactory());
         $request = new Request('POST', 'http://127.0.0.1/v1.1/search', ['X-Test' => '1'], '{}', 5.0, 5.0, null);
 
         try {
@@ -134,7 +133,7 @@ final class TransportTest extends TestCase
                 return $this->calls;
             }
         };
-        $transport = new PsrTransport($http, $requests, new HttpFactory(), new SystemClock());
+        $transport = new PsrTransport($http, $requests, new HttpFactory());
         $config = new Config(
             'aa-sandbox-conformance0000000000000000000000000000',
             Environment::Sandbox,
@@ -211,7 +210,7 @@ final class TransportTest extends TestCase
     {
         /** @var \ArrayObject<int, array{method: string, url: string, options: array<array-key, mixed>}> $seen */
         $seen = new \ArrayObject();
-        $transport = new SymfonyTransport($this->symfonyClient($seen), new SystemClock());
+        $transport = new SymfonyTransport($this->symfonyClient($seen));
 
         $reply = $transport->send(new Request('POST', 'http://127.0.0.1/v1.1/search', ['X-Api-Key' => 'key'], '{}', 5.0, 6.0, 10.0));
         $first = $seen->getArrayCopy()[0] ?? self::fail('The request was not sent');
@@ -222,7 +221,7 @@ final class TransportTest extends TestCase
         self::assertSame(0, $options['max_redirects'] ?? null);
         self::assertSame(5.0, $options['timeout'] ?? null);
         self::assertFalse($options['buffer'] ?? null);
-        self::assertSame(10.0, $options['max_duration'] ?? null);
+        self::assertArrayNotHasKey('max_duration', $options);
         self::assertSame('{}', $options['body'] ?? null);
         self::assertSame(200, $reply->status);
 
@@ -260,7 +259,7 @@ final class TransportTest extends TestCase
                 return $this;
             }
         };
-        $transport = new SymfonyTransport($client, new SystemClock());
+        $transport = new SymfonyTransport($client);
 
         try {
             $transport->send(new Request('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 30.0, null));
@@ -288,7 +287,7 @@ final class TransportTest extends TestCase
                 $closed = true;
             },
         ]);
-        $body = new PsrBody($stream, 5.0, new SystemClock());
+        $body = new PsrBody($stream);
 
         self::assertSame('abc', $body->read());
         self::assertNull($body->read());
@@ -311,7 +310,7 @@ final class TransportTest extends TestCase
                 },
                 'close' => static function (): void {},
             ]);
-            $body = new PsrBody($stream, 5.0, new SystemClock());
+            $body = new PsrBody($stream);
 
             try {
                 $body->read();
@@ -372,7 +371,7 @@ final class TransportTest extends TestCase
             }
         };
 
-        return new SymfonyBody($client, $response, 5.0, new SystemClock());
+        return new SymfonyBody($client, $response, 5.0);
     }
 
     /**

@@ -18,13 +18,8 @@ use AlsoAsked\Api\Model\ResponseMeta;
  */
 final class Response
 {
-    private const MAX_SAFE_INTEGER = 9_007_199_254_740_991;
-
     /** The longest `Retry-After` delay, 365 days, to which every delay is clamped before it is used or reported. */
     private const MAX_RETRY_AFTER = 31_536_000.0;
-
-    /** The last second of the year 9999, the last date every language formats. */
-    private const MAX_RESET = 253_402_300_799;
 
     private ?ErrorBody $errorBody = null;
 
@@ -86,7 +81,8 @@ final class Response
      * Seconds to wait from a `Retry-After`: delta seconds, or an HTTP date minus the response's `Date`.
      *
      * Either form is clamped to 0 … 31536000 seconds (365 days), and a run of digits of any length is read as text, so
-     * it never overflows. A `Date` that isn't an IMF-fixdate counts as absent (CONTRACT.md, "Rate limits").
+     * it never overflows. Both headers accept IMF-fixdate, RFC 850 and asctime; an unusable `Date` counts as absent
+     * (CONTRACT.md, "Rate limits").
      *
      * @param float $now the local clock, used only when the response has no usable `Date`
      */
@@ -153,7 +149,7 @@ final class Response
         return new ResponseMeta(
             $this->requestId(),
             $this->rayId(),
-            Headers::boundedInteger($this->header('X-AlsoAsked-Credits'), self::MAX_SAFE_INTEGER),
+            Headers::integer($this->header('X-AlsoAsked-Credits')),
             $this->rateLimit(),
             $idempotencyKey,
             false,
@@ -165,14 +161,20 @@ final class Response
      */
     private function rateLimit(): ?RateLimit
     {
-        $limit = Headers::boundedInteger($this->header('X-RateLimit-Limit'), self::MAX_SAFE_INTEGER);
-        $remaining = Headers::boundedInteger($this->header('X-RateLimit-Remaining'), self::MAX_SAFE_INTEGER);
-        $reset = Headers::boundedInteger($this->header('X-RateLimit-Reset'), self::MAX_RESET);
+        $limit = Headers::integer($this->header('X-RateLimit-Limit'));
+        $remaining = Headers::integer($this->header('X-RateLimit-Remaining'));
+        $reset = Headers::integer($this->header('X-RateLimit-Reset'));
         if ($limit === null || $remaining === null || $reset === null) {
             return null;
         }
 
-        return new RateLimit($limit, $remaining, new \DateTimeImmutable('@'.$reset));
+        try {
+            $resetAt = new \DateTimeImmutable('@'.$reset);
+        } catch (\Exception) {
+            return null;
+        }
+
+        return new RateLimit($limit, $remaining, $resetAt);
     }
 
     /**
@@ -184,20 +186,33 @@ final class Response
     }
 
     /**
-     * A strict IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`) as Unix seconds.
+     * An HTTP-date as Unix seconds: IMF-fixdate, RFC 850 or asctime (CONTRACT.md, "Rate limits").
      */
     private static function httpDate(string $value): ?int
     {
-        $pattern = '/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} '
-            .'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$/D';
-        if (\preg_match($pattern, $value) !== 1) {
-            return null;
-        }
-        $date = \DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $value, new \DateTimeZone('UTC'));
-        if ($date === false || $date->format('D, d M Y H:i:s \G\M\T') !== $value) {
-            return null;
+        $utc = new \DateTimeZone('UTC');
+        $formats = [
+            '!D, d M Y H:i:s \G\M\T',
+            '!l, d-M-y H:i:s \G\M\T',
+            '!D M j H:i:s Y',
+        ];
+        foreach ($formats as $format) {
+            $date = \DateTimeImmutable::createFromFormat($format, $value, $utc);
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+                continue;
+            }
+            $weekday = \strstr($value, ',', true);
+            if ($weekday === false) {
+                $weekday = \substr($value, 0, 3);
+            }
+            if (\strcasecmp($date->format(\strlen($weekday) === 3 ? 'D' : 'l'), $weekday) !== 0) {
+                continue;
+            }
+
+            return $date->getTimestamp();
         }
 
-        return $date->getTimestamp();
+        return null;
     }
 }

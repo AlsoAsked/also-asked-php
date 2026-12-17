@@ -31,10 +31,16 @@ final class Wire
     }
 
     /**
-     * Whether a failure that took `$elapsed` seconds against a limit of `$limit` was most likely that limit.
+     * Whether a transport failure reports a timeout.
      */
-    public static function looksLikeTimeout(\Throwable $failure, float $elapsed, float $limit): bool
+    public static function looksLikeTimeout(\Throwable $failure): bool
     {
-        return $elapsed >= $limit * 0.9 || \preg_match('/timed out|timeout|too slow/i', $failure->getMessage()) === 1;
+        for ($current = $failure; $current !== null; $current = $current->getPrevious()) {
+            if (\preg_match('/timed out|timeout|too slow/i', $current->getMessage()) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

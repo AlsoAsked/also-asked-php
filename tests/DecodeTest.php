@@ -12,7 +12,6 @@ use AlsoAsked\Api\Internal\Decode\Json;
 use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Decode\SearchPageHydrator;
 use AlsoAsked\Api\Internal\Decode\WebhookEventHydrator;
-use AlsoAsked\Api\Internal\Decode\WebhookV1Normaliser;
 use AlsoAsked\Api\Internal\Http\Response;
 use AlsoAsked\Api\Model\ResponseMeta;
 use AlsoAsked\Api\Model\Result;
@@ -31,7 +30,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SearchHydrator::class)]
 #[CoversClass(SearchPageHydrator::class)]
 #[CoversClass(WebhookEventHydrator::class)]
-#[CoversClass(WebhookV1Normaliser::class)]
 final class DecodeTest extends TestCase
 {
     public function testJsonRefusesWhatTheSdkNeverDecodes(): void
@@ -269,19 +267,16 @@ final class DecodeTest extends TestCase
         self::assertSame([], FieldErrorHydrator::hydrate(null));
     }
 
-    public function testAVersionOneWebhookBodyIsRebuiltAsVersionOnePointOne(): void
+    public function testAVersionOneWebhookBodyIsRefusedNamingApiV1(): void
     {
-        $child = ['question' => 'child', 'results' => []];
-        $body = ['id' => 's-1', 'status' => 'success', 'queries' => [['term' => 'beans', 'results' => [['question' => 'parent', 'results' => [$child]], $child]]]];
+        $body = ['id' => 's-1', 'status' => 'success', 'queries' => [['term' => 'beans', 'results' => []]]];
 
-        $event = WebhookEventHydrator::hydrate(\json_encode($body, JSON_THROW_ON_ERROR));
-
-        self::assertSame('v1', $event->format->value);
-        self::assertNull($event->eventId);
-        $query = self::at($event->search->queries, 0);
-        self::assertCount(1, $query->results);
-        self::assertSame([1, 1], self::at(self::at($query->results, 0)->results, 0)->position);
-        self::assertSame('success', $query->status->value);
+        try {
+            WebhookEventHydrator::hydrate(\json_encode($body, JSON_THROW_ON_ERROR));
+            self::fail('A body without event_id is created through API v1');
+        } catch (DecodeFailure $failure) {
+            self::assertStringContainsString('API v1', $failure->getMessage());
+        }
     }
 
     public function testAVersionOnePointOneWebhookBodyKeepsItsEnvelope(): void
@@ -306,35 +301,10 @@ final class DecodeTest extends TestCase
         }
     }
 
-    public function testAVersionOneBodyThatIsNotWellFormedIsRefused(): void
+    public function testAWebhookBodyThatIsNotAJsonObjectIsRefused(): void
     {
-        foreach ([
-            ['id' => 's', 'queries' => 'x'],
-            ['id' => 's', 'queries' => ['a' => ['term' => 'x']]],
-            ['id' => 's', 'queries' => ['x']],
-            ['id' => 's', 'queries' => [['results' => ['a' => 1]]]],
-            ['id' => 's', 'queries' => [['results' => ['x']]]],
-        ] as $body) {
-            try {
-                WebhookV1Normaliser::normalise($body);
-                self::fail('A malformed v1 body should fail');
-            } catch (DecodeFailure $failure) {
-                self::assertNotSame('', $failure->getMessage());
-            }
-        }
         $this->expectException(DecodeFailure::class);
         WebhookEventHydrator::hydrate('[1]');
-    }
-
-    public function testAVersionOneBodyKeepsItsQueriesOnlyForASuccessfulSearch(): void
-    {
-        $query = ['term' => 'a', 'results' => []];
-        $success = WebhookV1Normaliser::normalise(['id' => 's', 'status' => 'success', 'queries' => [$query]]);
-        $failed = WebhookV1Normaliser::normalise(['id' => 's', 'status' => 'error', 'queries' => [$query]]);
-
-        self::assertSame([['term' => 'a', 'results' => [], 'status' => null]], $success['queries'] ?? 'missing');
-        self::assertSame([], $failed['queries'] ?? 'missing');
-        self::assertSame(['id' => 's', 'queries' => null], WebhookV1Normaliser::normalise(['id' => 's']));
     }
 
     /**

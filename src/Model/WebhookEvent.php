@@ -20,13 +20,13 @@ final readonly class WebhookEvent
      * @internal
      */
     public function __construct(
-        /** The event ID, the same on every retry of one event; null for a v1 body. */
-        public ?string $eventId,
-        /** The body format: v1.1, or v1 for searches made through API v1. */
+        /** The event ID, the same on every retry of one event. */
+        public string $eventId,
+        /** The body format: v1.1. */
         public WebhookFormatValue $format,
-        /** The event type from the signed body; null for a v1 body. */
+        /** The event type from the signed body. */
         public ?WebhookEventTypeValue $type,
-        /** The environment the search ran in, from the signed body; null for a v1 body. */
+        /** The environment the search ran in, from the signed body. */
         public ?EnvironmentValue $environment,
         /** The search the event is about, in its state when the body was built. */
         public Search $search,

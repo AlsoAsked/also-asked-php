@@ -25,14 +25,6 @@ final readonly class Limits
     ) {}
 
     /**
-     * The limits of the GET that confirms a deletion: `$timeout` seconds, and the retries and Retry-After cap of a GET.
-     */
-    public static function forConfirmation(float $timeout, int $maxRetries, float $maxRetryWait): self
-    {
-        return new self($timeout, false, $maxRetries, $maxRetryWait);
-    }
-
-    /**
      * The same limits with the request timeout cut to `$seconds`.
      */
     public function cappedAt(?float $seconds): self

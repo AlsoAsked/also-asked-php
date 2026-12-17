@@ -93,13 +93,4 @@ interface Call
      *                                                                                  the time to the headers
      */
     public function payload(float $timeout, AttemptLog $log): array;
-
-    /**
-     * The call that tells whether a 404 on this one only means that an earlier attempt succeeded.
-     *
-     * It is null for a call that has no such question.
-     *
-     * @param float $timeout seconds the confirming request may take
-     */
-    public function confirmation(float $timeout): ?self;
 }

@@ -8,8 +8,6 @@ use AlsoAsked\Api\Exception\AlsoAskedException;
 use AlsoAsked\Api\Exception\ApiConnectionException;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Internal\Config;
-use AlsoAsked\Api\Internal\Decode\DecodeFailure;
-use AlsoAsked\Api\Internal\Decode\SearchHydrator;
 use AlsoAsked\Api\Internal\Error\CallFacts;
 use AlsoAsked\Api\Internal\Error\ErrorFactory;
 use AlsoAsked\Api\Internal\Http\BodyReader;
@@ -27,8 +25,7 @@ use AlsoAsked\Api\Model\ResponseMeta;
 /**
  * Sends one logical request through the retry policy.
  *
- * That covers attempts, backoff, 429 and 409 waits, deadlines and the DELETE confirmation. It raises the contract's
- * error when the request fails.
+ * That covers attempts, backoff, 429 and 409 waits and deadlines. It raises the contract's error when the request fails.
  *
  * @internal
  */
@@ -82,7 +79,7 @@ final class Requester
                 $call->path(),
                 $sent->response->status,
             ));
-            $done = $this->handleResponse($log, $sent, $sent->response, $timeout);
+            $done = $this->handleResponse($log, $sent, $sent->response);
             if ($done !== null) {
                 return $done;
             }
@@ -94,7 +91,7 @@ final class Requester
      *
      * @throws AlsoAskedException
      */
-    private function handleResponse(AttemptLog $log, Sent $sent, Response $response, float $timeout): ?Completed
+    private function handleResponse(AttemptLog $log, Sent $sent, Response $response): ?Completed
     {
         $broken = $sent->error !== null;
         if ($broken && $response->status < 300) {
@@ -102,7 +99,7 @@ final class Requester
 
             return null;
         }
-        if (!$broken && $this->confirmsDeletion($log, $response, $timeout)) {
+        if (!$broken && $this->deletedAfterRetry($log, $response)) {
             return $this->finish($log, $response);
         }
         $action = $this->classify($log, $response);
@@ -153,25 +150,8 @@ final class Requester
             $log->call(),
             $log->tries(),
             $response->retryAfter($this->seams->clock->now()),
-            fn (): float => $this->canRetry($log, $response) ? $this->seams->draw() : 0.0,
+            fn (): float => $this->seams->draw(),
         );
-    }
-
-    /**
-     * Whether a response could be followed by another attempt, so that a delay needs its jitter.
-     *
-     * An attempt that ends the call draws nothing: no retry left, or a bound that had already passed when its response
-     * arrived.
-     */
-    private function canRetry(AttemptLog $log, Response $response): bool
-    {
-        $call = $log->call();
-
-        return !$call->bounds()->expired() && match (true) {
-            Policy::isConflict($response, $call) => $call->conflictBound()?->expired() !== true,
-            $call->waitsOutRateLimit() && $response->status === 429 => true,
-            default => $log->retries() < $call->limits()->maxRetries,
-        };
     }
 
     /**
@@ -375,34 +355,15 @@ final class Requester
     }
 
     /**
-     * Whether a 404 on a retried DELETE only means that an earlier attempt already deleted the search.
-     *
-     * A read of the search confirms it.
+     * Whether a typed 404 on a retried DELETE only means that an earlier attempt already deleted the search.
      */
-    private function confirmsDeletion(AttemptLog $log, Response $response, float $timeout): bool
+    private function deletedAfterRetry(AttemptLog $log, Response $response): bool
     {
-        $confirmation = $log->call()->confirmation($timeout);
-
-        return $confirmation !== null
+        return $log->call()->method() === 'DELETE'
             && $response->status === 404
             && $log->attempts() > 1
             && $log->hadRetryableFailure()
-            && $response->errorBody()->type() === 'not_found'
-            && $this->isDeleted($confirmation);
-    }
-
-    /**
-     * Whether a read of the search finds it deleted; a read that fails or doesn't decode finds nothing.
-     */
-    private function isDeleted(Call $read): bool
-    {
-        try {
-            $done = $this->execute($read);
-
-            return SearchHydrator::isDeleted($done->response->json());
-        } catch (AlsoAskedException|DecodeFailure) {
-            return false;
-        }
+            && $response->errorBody()->type() === 'not_found';
     }
 
     /**
@@ -419,10 +380,8 @@ final class Requester
     }
 
     /**
-     * The error for a bound that ran out.
-     *
-     * It is the unknown outcome of a search that may exist, the wait timeout of a search being polled, a rate limit, or
-     * a plain deadline timeout.
+     * The error for a bound that ran out: the unknown outcome of a search that may exist, the wait timeout of a search
+     * being polled, or a plain deadline timeout.
      */
     private function deadlineExpired(AttemptLog $log, ?Response $response): AlsoAskedException
     {
@@ -439,9 +398,6 @@ final class Requester
         $searchId = $call->searchId();
         if ($searchId !== null) {
             return $this->errors->waitTimeout($searchId, $log->waitFacts($facts, $seen, $retryAfter));
-        }
-        if ($response !== null && $response->status === 429) {
-            return $this->responseError($log, $response);
         }
 
         return $this->errors->deadlineTimeout($facts);

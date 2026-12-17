@@ -385,7 +385,7 @@ final class ModelManifestTest extends TestCase
         }
         $fixture = self::fixture($name, $models);
         self::removeField($fixture, $field);
-        if ($missing === 'error') {
+        if ($missing === 'error' || $missing === 'malformed') {
             try {
                 self::hydrate($name, $fixture);
                 self::fail($name.'.'.self::fieldString($field, 'concept').' should fail without a value');
