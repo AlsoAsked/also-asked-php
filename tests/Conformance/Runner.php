@@ -191,7 +191,8 @@ final class Runner
             $expected = $scenario['expect'];
             $form = (string) ($scenario['client']['options']['httpClient'] ?? 'sdk');
             $injected = $socket ? HttpClients::injected($http, $form) : null;
-            $built = self::construct($scenario, $injected);
+            $logger = null;
+            $built = self::construct($scenario, $injected, $logger);
             $construct = null;
             if (isset($expected['construct'])) {
                 $construct = self::observeConstruct($built, $expected['construct']);
@@ -258,6 +259,9 @@ final class Runner
                 'realTime' => \microtime(true) - $realStarted,
                 'keysAsked' => $keys->asked(),
             ];
+            if (\array_key_exists('loggerCalled', $expected)) {
+                $observation['loggerCalled'] = $logger !== null && $logger->called;
+            }
             if ($construct !== null) {
                 $observation['construct'] = $construct;
             }
@@ -473,16 +477,19 @@ final class Runner
      * options the scenario states and the HTTP client it injects. The construction error, if any, is returned.
      *
      * @param array<string, mixed> $scenario
+     * @param null|ThrowingLogger $logger the logger installed for the throwing-logger scenario, if any
      */
     private static function construct(
         #[\SensitiveParameter]
         array $scenario,
         ?object $httpClient,
+        ?ThrowingLogger &$logger = null,
     ): AlsoAskedClient|\Throwable {
         $client = $scenario['client'] ?? [];
         $arguments = self::constructorOptions($client['options'] ?? []);
         if (($client['seams']['logger'] ?? null) === 'throwing') {
-            $arguments['logger'] = new ThrowingLogger();
+            $logger = new ThrowingLogger();
+            $arguments['logger'] = $logger;
         }
         if ($httpClient !== null) {
             $arguments['httpClient'] = $httpClient;

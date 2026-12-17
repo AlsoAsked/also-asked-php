@@ -9,6 +9,9 @@ use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Http\BodyFailure;
+use AlsoAsked\Api\Internal\Http\BodyReader;
+use AlsoAsked\Api\Internal\Http\BodyReadFailure;
+use AlsoAsked\Api\Internal\Http\Reply;
 use AlsoAsked\Api\Internal\Http\Request;
 use AlsoAsked\Api\Internal\Http\Transport\GuzzleTransport;
 use AlsoAsked\Api\Internal\Http\Transport\PsrBody;
@@ -21,6 +24,8 @@ use AlsoAsked\Api\Internal\Http\Transport\TransportFailure;
 use AlsoAsked\Api\Internal\Http\Transport\Wire;
 use AlsoAsked\Api\Internal\Retry\Requester;
 use AlsoAsked\Api\Internal\Seams;
+use AlsoAsked\Api\Internal\Time\CallBounds;
+use AlsoAsked\Api\Internal\Time\Deadline;
 use AlsoAsked\Api\Internal\Tuning;
 use AlsoAsked\Api\Tests\Conformance\VirtualClock;
 use GuzzleHttp\Client;
@@ -221,6 +226,29 @@ final class TransportTest extends TestCase
                 self::assertStringContainsString("The response body broke: {$message}", $caught->getMessage());
                 self::assertSame($failure, $caught->getPrevious());
             }
+        }
+    }
+
+    public function testASymfonyBodyFailureAfterTheAttemptDeadlineIsATimeout(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $failure = new class('connection reset') extends \RuntimeException implements TransportExceptionInterface {};
+        $body = $this->symfonyBody(static function (SymfonyResponse $response) use ($clock, $failure): \Generator {
+            $clock->sleep(6.0);
+
+            yield $response => self::chunk('', failure: $failure);
+        });
+        $reader = new BodyReader($clock, 30.0, $clock);
+
+        try {
+            $reader->read(new Reply(200, [], $body), CallBounds::of(), new Deadline($clock, 6.0));
+            self::fail('A broken body fails the read');
+        } catch (BodyReadFailure $caught) {
+            self::assertTrue($caught->timedOut);
+            self::assertStringContainsString(
+                'The attempt timed out while reading the body',
+                $caught->getPrevious()?->getMessage() ?? '',
+            );
         }
     }
 

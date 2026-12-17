@@ -16,12 +16,14 @@ git archive --format=tar HEAD | tar -x -C "$work/dist"
 php tools/check-dist.php "$work/dist"
 
 cd "$work/app"
-cat > composer.json << 'JSON'
+version="$(sed -n "s/^ *public const VERSION = '\([^']*\)';.*/\1/p" /app/src/Internal/Defaults.php)"
+[ -n "$version" ] || { echo "no version constant in Defaults.php" >&2; exit 1; }
+cat > composer.json << JSON
 {
     "repositories": [
-        {"type": "path", "url": "../dist", "options": {"symlink": false, "versions": {"alsoasked/also-asked-php": "2.0.0"}}}
+        {"type": "path", "url": "../dist", "options": {"symlink": false, "versions": {"alsoasked/also-asked-php": "$version"}}}
     ],
-    "require": {"alsoasked/also-asked-php": "2.0.0"},
+    "require": {"alsoasked/also-asked-php": "$version"},
     "config": {
         "allow-plugins": {},
         "policy": {

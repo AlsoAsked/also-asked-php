@@ -13,9 +13,9 @@ below.
   exceptions are caught and dropped. Other values raise a `TypeError`.
 - **Timeouts:** `requestTimeout` is a total per-attempt timeout including the response body and defaults to 130
   seconds for every operation; it replaces the 30-second default for non-synchronous requests. The 30-second body
-  inactivity limit applies only after the response headers arrive, to gaps between body bytes. A PSR-18 client owns
-  its timeout and the SDK can't see it, so `performSearch()` sends its first `POST /search` with `async: true`
-  through a PSR-18 client. Guzzle's stream handler (including the default-constructed client) can exceed a total
+  inactivity limit applies only after the response headers arrive, to gaps between body bytes. A PSR-18 client other
+  than Guzzle or Symfony owns its timeout and the SDK can't see it, so `performSearch()` sends its first `POST /search`
+  with `async: true` through such a client. Guzzle's stream handler (including the default-constructed client) can exceed a total
   timeout by up to one inactivity gap, at most 30 seconds.
 - **Webhooks:** a body created through API v1 is refused with `WebhookMalformedBodyException`.
   `WebhookFormat::V1` is removed and `WebhookFormat` is v1.1 only; `WebhookEvent::$eventId` is always a string.

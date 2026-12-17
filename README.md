@@ -173,8 +173,14 @@ Route::post('/alsoasked/webhook', static function (Request $request): Response {
 - Events can arrive when a search is created, when it starts and when it finishes, and one can be delivered more than
   once. Deduplicate on `$event->eventId`, and let the job check `isComplete()` on the search it fetches.
 - One signing key signs live and sandbox events, so the handler ignores the events of the other environment.
-- For a large search, raise the body limit in front of your handler, or pass `notifyWebhooks: false` and collect the
-  search with `getSearch()`.
+- An event carries the whole search, so a large search is a large request: about 250 MB for 1,000 terms at depth 3.
+  Raise the body limits in front of your handler (nginx's `client_max_body_size` is 1 MB by default) and
+  `memory_limit` to about three times your largest search, or pass `notifyWebhooks: false` for large searches and
+  collect them with `getSearch()`.
+- In Laravel, put the route in `routes/api.php` so CSRF protection doesn't reject it, raise `post_max_size`
+  (8 MB by default), and skip `TrimStrings` and `ConvertEmptyStringsToNull` for the route as
+  [`bootstrap/app.php`](https://github.com/AlsoAsked/also-asked-php/blob/main/examples/webhooks/laravel/bootstrap/app.php)
+  does.
 
 Complete handlers for [Laravel](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks/laravel) and
 [Symfony](https://github.com/AlsoAsked/also-asked-php/tree/main/examples/webhooks/symfony) are in the examples.
@@ -271,13 +277,14 @@ echo "Credits: {$client->getAccount()->credits}\n";
 | `requestTimeout` | 130 | Total per attempt, including the response body, for every operation; maps to the HTTP stack's native timeout where it has one. |
 | `maxRetries` | 2 | Automatic retries. 0 turns them off. |
 | `maxRetryWait` | 60 | The longest rate-limit wait the SDK sleeps through before it throws instead. |
-| `httpClient` | Guzzle | Your own Guzzle, Symfony or PSR-18 client. Turn redirects off in it, or a redirect would send your API key to another host. |
+| `httpClient` | Guzzle | Your own Guzzle, Symfony or PSR-18 client. The SDK turns redirects off per request for Guzzle and Symfony; for any other PSR-18 client, turn redirects off in it, or a redirect would send your API key to another host. |
 | `baseUrl` | from the key | Another server, such as a mock. `fromEnv()` also reads `ALSOASKED_BASE_URL`. |
 | `userAgentSuffix` | none | Text added to the `User-Agent` header. |
 | `logger` | none | A PSR-3 `LoggerInterface` or a callable; receives one debug diagnostic per request attempt, retry or response. Its messages never include the API key, request or response bodies, or full headers, and its exceptions are caught and dropped. |
 
 Every method that calls the API also takes `deadline:`, a number of seconds or a point in time that bounds the whole
-call, retries included. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default. Every
+call, retries included. For `iterateSearches()`, a number of seconds bounds each page request and a point in time
+bounds the whole walk. `performSearch()` and `waitForSearch()` take `waitTimeout:`, 20 minutes by default. Every
 operation also takes `requestTimeout:`, `maxRetries:` and `maxRetryWait:` to override those client options for that
 call, its retries and its polls.
 
@@ -286,8 +293,8 @@ operation. The SDK passes it to Guzzle or Symfony as the per-attempt timeout and
 the body, except that Guzzle's stream handler (used by a default-constructed injected client) can overrun a total
 timeout by up to one body inactivity gap (30 seconds by default). A 30-second body inactivity limit applies only
 after the response headers arrive, to gaps between body bytes. A `deadline`, `waitTimeout` or per-call limit caps an
-attempt further. A PSR-18 client owns its timeout, which the SDK can't see, so `performSearch()` sends its first
-`POST /search` with `async: true` through such a client.
+attempt further. A PSR-18 client other than Guzzle or Symfony owns its timeout, which the SDK can't see, so
+`performSearch()` sends its first `POST /search` with `async: true` through such a client.
 
 Error fields and messages carry server-supplied text and headers as received. The API key and webhook signing key never
 appear in the SDK's own message wording, logs, dumps, serialised forms or transport causes.
