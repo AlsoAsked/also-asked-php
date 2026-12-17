@@ -8,14 +8,15 @@ below.
 ### Code changes
 
 - **`close()` is gone.** `AlsoAskedClient` owns no connection, so remove any `$client->close()` call.
-- **Logger:** the `logger` option accepts a PSR-3 `Psr\Log\LoggerInterface` or a callable. It receives one diagnostic
-  per request attempt, retry or response at debug level, never with keys, bodies or full headers. Logger exceptions
-  are caught and dropped. A callable still works; other values raise a `TypeError`.
+- **Logger:** the new `logger` option accepts a PSR-3 `Psr\Log\LoggerInterface` or a callable. It receives one
+  diagnostic per request attempt, retry or response at debug level, never with keys, bodies or full headers. Logger
+  exceptions are caught and dropped. Other values raise a `TypeError`.
 - **Timeouts:** `requestTimeout` is a total per-attempt timeout including the response body and defaults to 130
   seconds for every operation; it replaces the 30-second default for non-synchronous requests. The 30-second body
   inactivity limit applies only after the response headers arrive, to gaps between body bytes. A PSR-18 client owns
   its timeout and the SDK can't see it, so `performSearch()` sends its first `POST /search` with `async: true`
-  through a PSR-18 client.
+  through a PSR-18 client. Guzzle's stream handler (including the default-constructed client) can exceed a total
+  timeout by up to one inactivity gap, at most 30 seconds.
 - **Webhooks:** a body created through API v1 is refused with `WebhookMalformedBodyException`.
   `WebhookFormat::V1` is removed and `WebhookFormat` is v1.1 only; `WebhookEvent::$eventId` is always a string.
   Timestamp out-of-window messages and docs no longer call the request authentic, because tolerance is checked
@@ -23,8 +24,9 @@ below.
 - **Decoding:** JSON numbers and timestamps use PHP's standard decoder and date parser. Out-of-range numbers and
   unusable timestamps decode as missing, and `Retry-After` seconds that overflow PHP's integer range are
   unparsable. The HTTP stack negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
-- **Base URLs:** a base URL must be https, or http to a loopback host, with a path and no userinfo, query, fragment
-  or `/v1` last segment. One trailing slash is removed.
+- **Base URLs:** a base URL is still required to be https, or http to a loopback host, with a path and no userinfo,
+  query or fragment. New in version 3, a base URL whose last path segment is `/v1` is refused, and edge-case base
+  URLs follow PHP's standard URL parser. One trailing slash is removed.
 - **Retries and waits:** per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides are available on every
   operation. An error from `performSearch()` after the search was created is no longer retryable and says to call
   `waitForSearch()` instead. `startSearch()` is not cut off by `waitTimeout`, and `waitForSearch()` with a
@@ -35,7 +37,7 @@ below.
 
 PHP 8.3 or later. Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK; pass your own Guzzle, Symfony
 HttpClient or PSR-18 client as `httpClient` if you prefer another stack. `psr/log` is required for the logger
-option.
+option; versions 2 and 3 (`^2.0 || ^3.0`) are supported.
 
 ## Upgrading from version 1 to version 2
 

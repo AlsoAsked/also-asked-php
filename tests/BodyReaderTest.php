@@ -130,6 +130,35 @@ final class BodyReaderTest extends TestCase
         self::assertStringContainsString('The attempt timed out while reading the body', $failure->getMessage());
     }
 
+    public function testAGenericTransportFailureAfterTheAttemptDeadlineIsATimeout(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $body = new class($clock) implements BodyStream {
+            public function __construct(private readonly VirtualClock $clock) {}
+
+            #[\Override]
+            public function read(): ?string
+            {
+                $this->clock->sleep(6);
+
+                throw new BodyFailure('The response body broke: connection reset', false);
+            }
+
+            #[\Override]
+            public function close(): void {}
+        };
+
+        $failure = $this->failureOf(
+            new BodyReader($clock, 30.0, $clock),
+            new Reply(200, [], $body),
+            [],
+            new Deadline($clock, 6.0),
+        );
+
+        self::assertTrue($failure->timedOut);
+        self::assertStringContainsString('The attempt timed out while reading the body', $failure->getPrevious()?->getMessage() ?? '');
+    }
+
     public function testAClosingFailureIsIgnored(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);

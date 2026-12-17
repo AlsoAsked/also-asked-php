@@ -11,12 +11,12 @@ All notable changes to this package are documented in this file. The format is b
 - Every operation takes per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that call, its
   retries and its polls.
 - Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working client.
+- `psr/log` 2 or 3 (`^2.0 || ^3.0`) is required for the `logger` option.
+- The `logger` option on the client and `fromEnv()` takes a PSR-3 `LoggerInterface` or a callable and logs one
+  diagnostic per request attempt, retry or response at debug level, without keys, bodies or full headers.
 
 ### Changed
 
-- **Breaking:** the `logger` option on the client and `fromEnv()` takes a PSR-3 `LoggerInterface` or a callable. It
-  logs one diagnostic per request attempt, retry or response at debug level, without keys, bodies or full headers,
-  and catches and drops logger exceptions.
 - **Breaking:** `requestTimeout` is a total per-attempt timeout covering connect, headers and body, and defaults to
   130 seconds for every operation; it replaces the 30-second default for non-synchronous requests. The body
   inactivity limit applies only after the response headers arrive.
@@ -26,10 +26,9 @@ All notable changes to this package are documented in this file. The format is b
   `WebhookFormat::V1` is removed and `WebhookEvent::$eventId` is always a string.
 - **Breaking:** webhook out-of-window messages and enum docs no longer call the request authentic, because the
   timestamp tolerance is checked before the signature.
-- **Breaking:** the default webhook body cap is 32 MiB (33554432 bytes), not 1 GiB.
-- **Breaking:** `Retry-After` seconds parse with PHP's integer parser; overflow and malformed values are unparsable.
-- **Breaking:** base URLs parse with PHP's standard URL parser; https, or http to a loopback host, is required, and
-  userinfo, a query, a fragment, an empty path and a `/v1` last segment are refused.
+- **Breaking:** a `Retry-After` in seconds that overflows PHP's integer range is unparsable.
+- **Breaking:** a base URL whose last path segment is `/v1` is refused, and edge-case base URLs follow PHP's standard
+  URL parser.
 - JSON numbers and timestamps now use PHP's standard JSON decoder and date parser, so large or unusual values decode
   as missing and large JSON responses parse much faster.
 - Guzzle or Symfony now negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
@@ -39,7 +38,6 @@ All notable changes to this package are documented in this file. The format is b
 - A deadline or bound raises `SearchWaitTimeoutException` while waiting on a known search,
   `SearchOutcomeUnknownException` after an ambiguous POST and `ApiTimeoutException` otherwise; jitter draw order is no
   longer pinned.
-- Server-supplied response text and headers are returned as received instead of redacted.
 - An API key or `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`.
 - `startSearch()` is no longer cut off by the 20-minute default `waitTimeout`, and `waitTimeout` no longer cuts the
   first `GET` of `waitForSearch()`.
@@ -50,7 +48,8 @@ All notable changes to this package are documented in this file. The format is b
 ### Removed
 
 - **Breaking:** `AlsoAskedClient::close()`; the client owns no connection.
-- `Search::isDeleted()` and `SearchSummary::isDeleted()`; use the `deleted` field, which the API still returns.
+- **Breaking:** `Search::isDeleted()` and `SearchSummary::isDeleted()`; use the `deleted` field, which the API still
+  returns.
 
 ### Security
 
@@ -76,6 +75,8 @@ All notable changes to this package are documented in this file. The format is b
   outside the tolerance even when its signature doesn't match.
 - Unusable headers, timestamps and `Retry-After` values are treated as missing instead of misread.
 - The Guzzle transport no longer mistakes a slow response for an inactive body.
+- A Symfony attempt timeout expiring during the response body now raises `ApiTimeoutException`; the README documents
+  that Guzzle's stream handler can overrun a total timeout by up to one body inactivity gap.
 - `MethodNotAllowedException::$statusCode` carries the real status instead of always `405`.
 - A PSR-17 factory failure is a `ConfigurationException` instead of a raw exception that was retried.
 - Large JSON bodies with many escaped strings parse reliably.

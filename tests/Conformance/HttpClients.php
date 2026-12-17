@@ -9,7 +9,6 @@ use AlsoAsked\Api\Internal\Http\Transport\SymfonyTransport;
 use AlsoAsked\Api\Internal\Http\Transport\Transport;
 use AlsoAsked\Api\Internal\Http\Transport\TransportFactory;
 use GuzzleHttp\Client;
-use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\HandlerStack;
@@ -27,7 +26,7 @@ use Symfony\Component\HttpClient\Psr18Client;
  */
 final class HttpClients
 {
-    public const NAMES = ['guzzle-curl', 'guzzle-stream', 'symfony-curl', 'symfony-native', 'symfony-psr18'];
+    public const NAMES = ['guzzle-curl', 'guzzle-stream', 'guzzle-default', 'symfony-curl', 'symfony-native', 'symfony-psr18'];
 
     private const INJECTED_HEADERS = ['User-Agent' => 'injected-client/1.0', 'Accept' => 'text/html'];
 
@@ -62,6 +61,7 @@ final class HttpClients
         return match ($name) {
             'guzzle-curl' => TransportFactory::create(null),
             'guzzle-stream' => new GuzzleTransport(new Client(['handler' => HandlerStack::create(new StreamHandler())])),
+            'guzzle-default' => TransportFactory::create(new Client()),
             'symfony-curl' => new SymfonyTransport(new CurlHttpClient()),
             'symfony-native' => new SymfonyTransport(new NativeHttpClient()),
             'symfony-psr18' => TransportFactory::create(new Psr18Client(new CurlHttpClient(['max_redirects' => 0]))),
@@ -91,6 +91,7 @@ final class HttpClients
         return match ($name) {
             'guzzle-curl' => self::guzzle(new CurlHandler(), $options),
             'guzzle-stream' => self::guzzle(new StreamHandler(), $options),
+            'guzzle-default' => self::guzzle(null, $options),
             'symfony-curl' => new CurlHttpClient(self::symfonyOptions($options)),
             'symfony-native' => new NativeHttpClient(self::symfonyOptions($options)),
             'symfony-psr18' => new Psr18Client(new CurlHttpClient(self::symfonyOptions($options + ['redirects' => false]))),
@@ -112,12 +113,6 @@ final class HttpClients
     {
         if (\str_starts_with((string) $scenario['id'], 'controls/')) {
             return null;
-        }
-        if ($name === 'symfony-native' && $scenario['id'] === 'wire/slow-headers') {
-            return "Symfony's native client reports a header timeout and a connection reset as the same TransportException, so the timeout class has no native type";
-        }
-        if ($name === 'guzzle-stream' && $scenario['id'] === 'wire/slow-headers' && self::guzzleMajor() < 8) {
-            return "Guzzle 7's stream handler reports a header timeout and a connection reset as the same ConnectException, so the timeout class has no native type";
         }
         if ($name !== 'symfony-psr18') {
             return null;
@@ -149,16 +144,6 @@ final class HttpClients
                 || !self::resetsAnIdempotentRequest($scenario),
             default => true,
         };
-    }
-
-    /**
-     * The installed Guzzle major, defaulting to 7 when the interface has no version constant.
-     */
-    private static function guzzleMajor(): int
-    {
-        return \defined(ClientInterface::class.'::MAJOR_VERSION')
-            ? (int) \constant(ClientInterface::class.'::MAJOR_VERSION')
-            : 7;
     }
 
     /**
@@ -205,6 +190,7 @@ final class HttpClients
         return match ($name) {
             'guzzle-curl' => MarkerClients::guzzle(new CurlHandler()),
             'guzzle-stream' => MarkerClients::guzzle(new StreamHandler()),
+            'guzzle-default' => MarkerClients::guzzle(),
             'symfony-curl' => MarkerClients::symfony(new CurlHttpClient()),
             'symfony-native' => MarkerClients::symfony(new NativeHttpClient()),
             'symfony-psr18' => MarkerClients::psr18(new Psr18Client(new CurlHttpClient(['max_redirects' => 0]))),
@@ -215,9 +201,9 @@ final class HttpClients
     /**
      * @param array<string, mixed> $options
      */
-    private static function guzzle(CurlHandler|StreamHandler $handler, array $options): Client
+    private static function guzzle(CurlHandler|StreamHandler|null $handler, array $options): Client
     {
-        $config = ['handler' => HandlerStack::create($handler)];
+        $config = $handler === null ? [] : ['handler' => HandlerStack::create($handler)];
         if (isset($options['redirects'])) {
             $config['allow_redirects'] = $options['redirects'];
         }

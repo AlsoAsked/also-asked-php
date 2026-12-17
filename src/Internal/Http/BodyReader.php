@@ -98,7 +98,10 @@ final class BodyReader
             try {
                 $chunk = $reply->body->read();
             } catch (BodyFailure $failure) {
-                if (!$failure->timedOut && $this->timer->monotonic() - $started > $this->inactivityLimit) {
+                if (!$failure->timedOut && $attempt !== null && $attempt->remaining() === 0.0) {
+                    throw new BodyFailure('The attempt timed out while reading the body', true, $failure);
+                }
+                if (!$failure->timedOut && $this->timer->monotonic() - $started >= $this->inactivityLimit) {
                     throw new BodyFailure(
                         'No body bytes arrived for '.$this->inactivityLimit.' seconds',
                         true,
@@ -109,7 +112,7 @@ final class BodyReader
                 throw $failure;
             }
             $waited = $this->timer->monotonic() - $started;
-            if ($waited > $this->inactivityLimit) {
+            if ($waited >= $this->inactivityLimit) {
                 throw new BodyFailure('No body bytes arrived for '.$this->inactivityLimit.' seconds', true);
             }
             if ($chunk === null) {

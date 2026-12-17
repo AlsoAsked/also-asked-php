@@ -241,20 +241,29 @@ jobs:
       - name: Check that every job passed
         if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
         run: |
-          echo "Job results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" = success ]; then
-              continue
-            fi
-            if [ "$result" = skipped ] && [ "$EVENT" = pull_request ]; then
-              continue
-            fi
-            exit 1
-          done
-# END template: ci-passed
+          echo "Job results: $NEEDS"
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          needs = json.loads(os.environ["NEEDS"])
+          event = os.environ["EVENT"]
+          allowed_skips = {"smoke"} if event == "pull_request" else set()
+          failed = [
+              f"{name}: {job.get('result')}"
+              for name, job in needs.items()
+              if job.get("result") != "success"
+              and not (job.get("result") == "skipped" and name in allowed_skips)
+          ]
+          if failed:
+              print("::error::" + ", ".join(failed))
+              sys.exit(1)
+          PY
+  # END template: ci-passed
     needs:
       - lint
       - php
