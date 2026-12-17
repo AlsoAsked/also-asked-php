@@ -2,8 +2,8 @@
 
 ## Upgrading from version 2 to version 3
 
-Version 3 keeps the hand-written client and API v1.1, and changes the option types, timeouts and webhook formats
-below.
+Version 3 keeps the hand-written client and API v1.1. It adds a logger and per-call options, and changes the
+timeouts, response decoding and webhook formats below.
 
 ### Code changes
 
@@ -12,25 +12,25 @@ below.
   diagnostic per request attempt, retry or response at debug level, never with keys, bodies or full headers. Logger
   exceptions are caught and dropped. Other values raise a `TypeError`.
 - **Timeouts:** `requestTimeout` is a total per-attempt timeout including the response body and defaults to 130
-  seconds for every operation; it replaces the 30-second default for non-synchronous requests. The 30-second body
-  inactivity limit applies only after the response headers arrive, to gaps between body bytes. A PSR-18 client other
+  seconds for every operation; it was 30 seconds except for a synchronous one-term `performSearch()`. Under the
+  defaults a call can now block for about 6.8 minutes, up from about 2.5, so check any request or job time limits.
+  The 30-second body inactivity limit is unchanged. When the deadline cuts short the wait after a `429`, the call now
+  raises `ApiTimeoutException` instead of `RateLimitException`. A PSR-18 client other
   than Guzzle or Symfony owns its timeout and the SDK can't see it, so `performSearch()` sends its first `POST /search`
-  with `async: true` through such a client. Guzzle's stream handler (including the default-constructed client) can exceed a total
-  timeout by up to one inactivity gap, at most 30 seconds.
+  with `async: true` through such a client. Guzzle's stream handler (including the default-constructed client) can
+  exceed a total timeout by up to one inactivity gap, at most 30 seconds.
 - **Webhooks:** a body created through API v1 is refused with `WebhookMalformedBodyException`.
   `WebhookFormat::V1` is removed and `WebhookFormat` is v1.1 only; `WebhookEvent::$eventId` is always a string.
   Timestamp out-of-window messages and docs no longer call the request authentic, because tolerance is checked
   before the signature.
-- **Decoding:** JSON numbers and timestamps use PHP's standard decoder and date parser. Out-of-range numbers and
-  unusable timestamps decode as missing, and `Retry-After` seconds that overflow PHP's integer range are
-  unparsable. The HTTP stack negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
-- **Base URLs:** a base URL is still required to be https, or http to a loopback host, with a path and no userinfo,
-  query or fragment. New in version 3, a base URL whose last path segment is `/v1` is refused, and edge-case base
-  URLs follow PHP's standard URL parser. One trailing slash is removed.
+- **Decoding:** response fields are read more strictly. A float or out-of-range number in an integer field, or a
+  timestamp that isn't RFC 3339 with an offset, reads as missing instead of being rounded, clamped or guessed. The
+  HTTP stack negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
+- **Base URLs:** a base URL whose last path segment is `v1` is now refused; use `/v1.1`.
 - **Retries and waits:** per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides are available on every
   operation. An error from `performSearch()` after the search was created is no longer retryable and says to call
   `waitForSearch()` instead. `startSearch()` is not cut off by `waitTimeout`, and `waitForSearch()` with a
-  `waitTimeout` of 0 still reads the search once.
+  `waitTimeout` of 0 now reads the search once.
 - **Models:** `Search::isDeleted()` and `SearchSummary::isDeleted()` are removed; use their `deleted` field.
 
 ### Requirements
@@ -53,8 +53,8 @@ Version 1 of this package called API v1. Version 2 calls API v1.1, which differs
 - A search has one list of queries, and each query has a `status` of its own. A search with the status `success` can
   hold queries with the status `no_results` or `error`.
 - Results are a tree: each result has a `position` and its child `results`.
-- A webhook event has an event ID, a type and an environment. A body created through API v1 has no event ID and is
-  refused with `WebhookMalformedBodyException`.
+- A webhook event has an event ID, a type and an environment. A body created through API v1 has none of them;
+  version 2 still reads it, with those fields `null`, and version 3 refuses it.
 
 ### Code changes
 

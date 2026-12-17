@@ -10,80 +10,65 @@ All notable changes to this package are documented in this file. The format is b
 
 ### Added
 
-- Every operation takes per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides for that call, its
-  retries and its polls.
-- Guzzle 7.8 or later (or Guzzle 8) is installed with the SDK, so a bare `composer require` gives a working client.
-- `psr/log` 2 or 3 (`^2.0 || ^3.0`) is required for the `logger` option.
-- The `logger` option on the client and `fromEnv()` takes a PSR-3 `LoggerInterface` or a callable and logs one
-  diagnostic per request attempt, retry or response at debug level, without keys, bodies or full headers.
+- A `logger` option on the client and `fromEnv()`, taking a PSR-3 `LoggerInterface` or a callable. It logs one debug
+  message per attempt, retry or response, without keys, bodies or full headers.
+- Per-call `requestTimeout`, `maxRetries` and `maxRetryWait` overrides on every operation.
 
 ### Changed
 
-- **Breaking:** `requestTimeout` is a total per-attempt timeout covering connect, headers and body, and defaults to
-  130 seconds for every operation; it replaces the 30-second default for non-synchronous requests. The body
-  inactivity limit applies only after the response headers arrive.
-- **Breaking:** `performSearch()` sends its first search POST with `async: true` through a PSR-18 client other than
-  Guzzle or Symfony, whose timeout the SDK can't see.
-- **Breaking:** webhook bodies created through API v1 are refused with `WebhookMalformedBodyException`;
-  `WebhookFormat::V1` is removed and `WebhookEvent::$eventId` is always a string.
-- **Breaking:** webhook out-of-window messages and enum docs no longer call the request authentic, because the
-  timestamp tolerance is checked before the signature.
-- **Breaking:** a `Retry-After` in seconds that overflows PHP's integer range is unparsable.
-- **Breaking:** a base URL whose last path segment is `/v1` is refused, and edge-case base URLs follow PHP's standard
-  URL parser.
-- JSON numbers and timestamps now use PHP's standard JSON decoder and date parser, so large or unusual values decode
-  as missing and large JSON responses parse much faster.
-- Guzzle or Symfony now negotiates and decodes compressed responses; the SDK no longer decodes gzip itself.
+- **Breaking:** `requestTimeout` now defaults to 130 seconds for every operation (it was 30 seconds except for a
+  synchronous one-term `performSearch()`) and covers the whole attempt: connect, headers and body. Under the defaults a
+  call can now block for about 6.8 minutes, up from about 2.5.
+- **Breaking:** When the deadline cuts short the wait after a `429`, the call raises `ApiTimeoutException` instead of
+  `RateLimitException`.
+- **Breaking:** Webhook bodies created through API v1 are rejected with `WebhookMalformedBodyException`.
+  `WebhookFormat::V1` is removed, and `WebhookEvent::$eventId` is always a string.
+- **Breaking:** A base URL whose last path segment is `/v1` is refused.
+- **Breaking:** An API key or `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`.
+- With a PSR-18 client other than Guzzle or Symfony, whose timeout the SDK can't see, `performSearch()` starts the
+  search asynchronously and polls for it.
+- The package now requires `guzzlehttp/guzzle` 7.8 or later (or 8), so `composer require` alone gives a working
+  client. It also requires `psr/log` 2 or 3 and `ext-filter`.
+- Response fields are read more strictly: a float or out-of-range number in an integer field, or a timestamp that
+  isn't RFC 3339 with an offset, reads as missing instead of being rounded, clamped or guessed.
+- Guzzle or Symfony now decodes compressed responses instead of the SDK.
+- `Retry-After` and `Date` accept all three HTTP date formats.
 - An exception from `performSearch()` after the search was created is no longer retryable. Its message says to call
   `waitForSearch()` instead, so you don't pay for a second search.
-- `Retry-After` and `Date` accept IMF-fixdate, RFC 850 and asctime; unusable headers are treated as missing.
-- A deadline or bound raises `SearchWaitTimeoutException` while waiting on a known search,
-  `SearchOutcomeUnknownException` after an ambiguous POST and `ApiTimeoutException` otherwise; jitter draw order is no
-  longer pinned.
-- An API key or `userAgentSuffix` that isn't printable ASCII is a `ConfigurationException`.
-- `startSearch()` is no longer cut off by the 20-minute default `waitTimeout`, and `waitTimeout` no longer cuts the
-  first `GET` of `waitForSearch()`.
-- `WebhookSigner::sampleBody()` now returns a live event. Replace `"environment":"live"` in it for a sandbox one.
-- The examples now handle unknown outcomes and long waits the way a real program needs to, and the Laravel webhook
-  route is `/api/alsoasked/webhook`.
+- A retried `deleteSearch()` that gets `not_found` no longer sends a confirming `GET` before succeeding.
+- A poll that keeps getting `429` without `Retry-After` now backs off up to 8 seconds instead of retrying about
+  every second.
+- `startSearch()` is no longer cut off by the 20-minute default `waitTimeout`, and `waitTimeout` no longer cuts short
+  the first request of `waitForSearch()`.
+- `WebhookSigner::sampleBody()` returns a live event instead of a sandbox one.
+- The examples handle unknown outcomes and long waits the way a real program needs to, and the Laravel webhook route
+  is `/api/alsoasked/webhook`.
 
 ### Removed
 
 - **Breaking:** `AlsoAskedClient::close()`; the client owns no connection.
-- **Breaking:** `Search::isDeleted()` and `SearchSummary::isDeleted()`; use the `deleted` field, which the API still
-  returns.
+- **Breaking:** `Search::isDeleted()` and `SearchSummary::isDeleted()`; use the `deleted` field.
+
+### Fixed
+
+- Every `429` is a `RateLimitException`.
+- `Webhooks::verify()` checks the timestamp before the signature, so an expired delivery is reported as outside the
+  tolerance, and its message no longer calls the request authentic.
+- A poll that fails after a retried `POST` raises its own error with the search ID, not
+  `SearchOutcomeUnknownException`.
+- `waitForSearch()` with a `waitTimeout` of `0` checks the search once instead of failing without a request.
+- A call whose `deadline` has already passed says in its message that no request was sent.
+- Exceptions after a lost response keep the Ray ID, credits, rate limit and `Retry-After` of the last response.
+- Unusable headers, timestamps and `Retry-After` values read as missing instead of being misread.
+- The Guzzle transport no longer mistakes a slow response for an inactive body.
+- A Symfony timeout during the response body raises `ApiTimeoutException`.
+- `MethodNotAllowedException::$statusCode` carries the real status instead of always `405`.
+- A PSR-17 factory failure is a `ConfigurationException` and is no longer retried.
 
 ### Security
 
 - The API key and webhook signing key never appear in SDK-generated messages, logs, dumps, serialised forms or
-  transport causes; request header displays redact `X-Api-Key`.
-
-### Fixed
-
-- A poll that keeps getting `429` now backs off up to 8 seconds instead of retrying about every second.
-- A response field of the wrong type decodes as missing instead of failing the whole response.
-- Every `429` is a `RateLimitException`, and a status of 600 or above is no longer retried as a server error.
-- A poll that fails after a retried `POST` raises its own error with the search ID, not
-  `SearchOutcomeUnknownException`.
-- `deleteSearch()` treats a typed `not_found` after a lost response or 5xx as success, with no confirming `GET`.
-- `waitForSearch()` with a `waitTimeout` of `0` now checks the search once instead of failing without a request.
-- A call whose `deadline` has already passed sends nothing and says so in its error message.
-- Exceptions after a lost response keep the Ray ID, credits, rate limit and `Retry-After` of the last response.
-- Ray IDs from Cloudflare error bodies are recorded when the `CF-Ray` header is missing.
-- Late sleeps during `409` conflicts and `429`s raise the right exception and never send an extra `POST`.
-- `Webhooks::verify()` rejects webhook bodies created through API v1 with `WebhookMalformedBodyException` naming API
-  v1.
-- `Webhooks::verify()` checks the timestamp tolerance before the signature, so an expired request is reported as
-  outside the tolerance even when its signature doesn't match.
-- Unusable headers, timestamps and `Retry-After` values are treated as missing instead of misread.
-- The Guzzle transport no longer mistakes a slow response for an inactive body.
-- A Symfony attempt timeout expiring during the response body now raises `ApiTimeoutException`; the README documents
-  that Guzzle's stream handler can overrun a total timeout by up to one body inactivity gap.
-- `MethodNotAllowedException::$statusCode` carries the real status instead of always `405`.
-- A PSR-17 factory failure is a `ConfigurationException` instead of a raw exception that was retried.
-- Large JSON bodies with many escaped strings parse reliably.
-- A body that still carries a content encoding the SDK can't decode is an `UnexpectedResponseException` naming the
-  encoding, and an empty compressed body stays empty.
+  transport causes, and request header displays redact `X-Api-Key`.
 
 ## [2.0.1] - 2026-12-12
 
@@ -148,7 +133,10 @@ Version 2.0.0 replaces the generated version 1 client with a hand-written SDK fo
 
 - Initial release.
 
-[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/AlsoAsked/also-asked-php/compare/v2.0.1...v3.0.0
+[2.0.1]: https://github.com/AlsoAsked/also-asked-php/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/AlsoAsked/also-asked-php/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/AlsoAsked/also-asked-php/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/AlsoAsked/also-asked-php/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AlsoAsked/also-asked-php/releases/tag/v1.0.0
