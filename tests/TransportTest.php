@@ -410,6 +410,14 @@ final class TransportTest extends TestCase
             {
                 throw new \LogicException('No async convenience request.');
             }
+
+            /**
+             * Guzzle 7's ClientInterface still declares getConfig(); Guzzle 8 removed it from the interface.
+             */
+            public function getConfig(?string $option = null): mixed
+            {
+                return $option === null ? [] : null;
+            }
         };
         $transport = new GuzzleTransport($client, 7, $clock);
 
