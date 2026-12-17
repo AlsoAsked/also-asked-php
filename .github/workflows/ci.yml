@@ -41,20 +41,6 @@ jobs:
           persist-credentials: false
           submodules: true
       # END template: checkout
-      # BEGIN template: install-mise
-      - name: Install mise
-        env:
-          MISE_VERSION: v2026.11.14
-          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
-        run: |
-          bin="$RUNNER_TEMP/mise-bin"
-          mkdir -p "$bin"
-          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
-            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
-          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
-          chmod 0755 "$bin/mise"
-          echo "$bin" >> "$GITHUB_PATH"
-      # END template: install-mise
       # BEGIN template: install-tools
       - name: Install tools
         uses: ./.github/actions/install-tools  # zizmor: ignore[self-repository] actionlint rejects the $/ form
@@ -83,20 +69,6 @@ jobs:
           persist-credentials: false
           submodules: true
       # END template: checkout
-      # BEGIN template: install-mise
-      - name: Install mise
-        env:
-          MISE_VERSION: v2026.11.14
-          MISE_SHA256: 6fa596291e9758106f761fea4f8e7fac6c3e7ff4714d5c0b9a76e16068db14f6
-        run: |
-          bin="$RUNNER_TEMP/mise-bin"
-          mkdir -p "$bin"
-          curl -fsSL --proto '=https' -m 120 -o "$bin/mise" \
-            "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64"
-          echo "${MISE_SHA256}  $bin/mise" | sha256sum -c -
-          chmod 0755 "$bin/mise"
-          echo "$bin" >> "$GITHUB_PATH"
-      # END template: install-mise
       # BEGIN template: install-tools
       - name: Install tools
         uses: ./.github/actions/install-tools  # zizmor: ignore[self-repository] actionlint rejects the $/ form
@@ -256,11 +228,17 @@ jobs:
   # BEGIN template: ci-passed
   ci-passed:
     name: ci-passed
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    runs-on: runs-on=${{ github.run_id }}/cpu=2/ram=8/family=m7a+m7i+c7a+c7i
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Fail a fork pull request
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "::error::A maintainer must push this branch; a fork pull request cannot run the required checks."
+          exit 1
       - name: Check that every job passed
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
@@ -268,7 +246,7 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
-  # END template: ci-passed
+# END template: ci-passed
     needs:
       - lint
       - php
