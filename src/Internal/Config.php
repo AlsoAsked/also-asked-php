@@ -6,6 +6,7 @@ namespace AlsoAsked\Api\Internal;
 
 use AlsoAsked\Api\Enum\Environment;
 use AlsoAsked\Api\Exception\ConfigurationException;
+use Psr\Log\LoggerInterface;
 
 /**
  * The validated options of a client, and the one place that reads the process environment.
@@ -21,7 +22,7 @@ final readonly class Config
     /** Retries after no response, a 5xx or a 429. */
     public int $maxRetries;
 
-    /** Seconds per attempt, or null for the defaults of each call. */
+    /** Total seconds per attempt, including the response body, or null for the default. */
     public ?float $requestTimeout;
 
     /** The longest 429 Retry-After to sleep before a retry, in seconds. */
@@ -35,11 +36,9 @@ final readonly class Config
     private \SensitiveParameterValue $key;
 
     /**
-     * The optional diagnostic hook; its messages never carry the API key.
-     *
-     * @var null|\Closure(string): void
+     * The optional debug logger; its messages never carry the API key.
      */
-    private ?\Closure $logger;
+    private ?LoggerInterface $logger;
 
     /**
      * Check the options of a client and keep them.
@@ -97,7 +96,9 @@ final readonly class Config
     }
 
     /**
-     * Send one human-readable diagnostic to the configured logger, with any API key redacted.
+     * Send one debug diagnostic to the configured logger, with any API key redacted.
+     *
+     * A logger is a diagnostic hook, never part of the call: its exception is caught and dropped.
      */
     public function log(string $message): void
     {
@@ -108,7 +109,12 @@ final readonly class Config
         if ($apiKey !== '') {
             $message = \str_replace($apiKey, '[redacted]', $message);
         }
-        ($this->logger)($message);
+
+        try {
+            $this->logger->debug($message);
+        } catch (\Throwable) {
+            // A throwing logger must not lose a call or the search it created.
+        }
     }
 
     /**
@@ -121,10 +127,7 @@ final readonly class Config
     public function defaults(): array
     {
         return [
-            'requestTimeout' => [
-                'synchronousPerformSearchPost' => $this->requestTimeout ?? Defaults::REQUEST_TIMEOUT_SYNC_POST,
-                'other' => $this->requestTimeout ?? Defaults::REQUEST_TIMEOUT_OTHER,
-            ],
+            'requestTimeout' => $this->requestTimeout ?? Defaults::REQUEST_TIMEOUT,
             'maxRetries' => $this->maxRetries,
             'maxRetryWait' => $this->maxRetryWait,
             'waitTimeout' => Defaults::WAIT_TIMEOUT,

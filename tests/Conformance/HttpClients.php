@@ -100,20 +100,32 @@ final class HttpClients
     /**
      * Why a stack takes no part in a scenario, or null when it does: a PSR-18 client owns its timeouts, so the SDK
      * can't hold it to the scenario's request timeout, and the stack only takes the scenarios that inject a client.
-     * This is the runner's choice of stacks, not a runtime condition of the contract; the results check runs only the
-     * Guzzle curl stack, which takes every scenario.
+     * It also can't see a PSR-18 client's timeout, so the SDK sends a one-term performSearch's first POST with
+     * `async: true`; scenarios that expect the shared synchronous `async: false` POST are left out. This is the
+     * runner's choice of stacks, not a runtime condition of the contract; the results check runs only the Guzzle curl
+     * stack, which takes every scenario.
      *
      * @param array<string, mixed> $scenario
      */
     public static function inapplicable(string $name, array $scenario): ?string
     {
-        if ($name !== 'symfony-psr18' || \str_starts_with((string) $scenario['id'], 'controls/')) {
+        if (\str_starts_with((string) $scenario['id'], 'controls/')) {
+            return null;
+        }
+        if ($name === 'symfony-native' && $scenario['id'] === 'wire/slow-headers') {
+            return "Symfony's native client reports a header timeout and a connection reset as the same TransportException, so the timeout class has no native type";
+        }
+        if ($name !== 'symfony-psr18') {
             return null;
         }
         $form = $scenario['client']['options']['httpClient'] ?? 'sdk';
 
-        return $form === 'sdk' || $scenario['id'] === 'wire/injected-client-timeouts'
-            ? 'a PSR-18 client owns its timeouts, and the stack only takes the scenarios that inject a client'
+        if ($form === 'sdk' || $scenario['id'] === 'wire/injected-client-timeouts') {
+            return 'a PSR-18 client owns its timeouts, and the stack only takes the scenarios that inject a client';
+        }
+
+        return self::expectsSynchronousOneTermSearch($scenario)
+            ? 'a PSR-18 client owns its timeout, so a one-term performSearch POST is asynchronous'
             : null;
     }
 
@@ -133,6 +145,27 @@ final class HttpClients
                 || !self::resetsAnIdempotentRequest($scenario),
             default => true,
         };
+    }
+
+    /**
+     * Whether any exchange expects the shared one-term `performSearch` synchronous POST.
+     *
+     * @param array<string, mixed> $scenario
+     */
+    private static function expectsSynchronousOneTermSearch(array $scenario): bool
+    {
+        foreach ($scenario['exchanges'] ?? [] as $exchange) {
+            $request = $exchange['request'] ?? null;
+            if (!\is_array($request) || ($request['method'] ?? null) !== 'POST' || ($request['path'] ?? null) !== '/search') {
+                continue;
+            }
+            $body = $request['body']['json'] ?? null;
+            if (\is_array($body) && ($body['async'] ?? null) === false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

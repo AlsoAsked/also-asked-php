@@ -114,6 +114,22 @@ final class BodyReaderTest extends TestCase
         self::assertTrue($failure->timedOut);
     }
 
+    public function testTheAttemptDeadlineEndsTheRead(): void
+    {
+        $clock = new VirtualClock(1_796_126_400.0);
+        $reply = new Reply(200, [], new ScriptedBody(['x']));
+
+        $failure = $this->failureOf(
+            new BodyReader($clock, 30.0, $clock),
+            $reply,
+            [],
+            new Deadline($clock, 0.0),
+        );
+
+        self::assertTrue($failure->timedOut);
+        self::assertStringContainsString('The attempt timed out while reading the body', $failure->getMessage());
+    }
+
     public function testAClosingFailureIsIgnored(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
@@ -151,25 +167,35 @@ final class BodyReaderTest extends TestCase
         self::assertSame(30.0, (new Response(429, [['Retry-After', 'Tue, 01 Dec 2026 12:00:30 GMT'], ['Date', 'Tue, 01 Dec 2026 12:00:00 GMT']], ''))->retryAfter(0.0));
     }
 
-    public function testACompressedBodyThatDidNotDecodeCompletelyFails(): void
+    public function testRetryAfterSecondsUseIntegerParsingAndOverflowIsUnparsable(): void
+    {
+        $retryAfter = static fn (string $value): ?float => (new Response(429, [['Retry-After', $value]], ''))->retryAfter(0.0);
+
+        self::assertSame(30.0, $retryAfter('00030'));
+        self::assertSame(31_536_000.0, $retryAfter((string) PHP_INT_MAX));
+        self::assertSame(31_536_000.0, $retryAfter('31536001'));
+        self::assertNull($retryAfter((string) PHP_INT_MAX.'0'));
+        self::assertNull($retryAfter('1e3'));
+        self::assertNull($retryAfter('-1'));
+    }
+
+    public function testABodyStillCarryingAContentEncodingDoesNotSetTheUnsupportedEncodingOnAnEmptyBody(): void
     {
         $clock = new VirtualClock(1_796_126_400.0);
         $reply = new Reply(200, [['x-encoded-content-encoding', 'gzip']], new ScriptedBody(['{"id":"a"']));
 
-        $failure = $this->failureOf(new BodyReader($clock, 30.0, $clock), $reply, []);
-
-        self::assertFalse($failure->timedOut);
-        self::assertStringContainsString('did not decode completely', $failure->getMessage());
-        self::assertSame('', $failure->response->body);
+        $response = (new BodyReader($clock, 30.0, $clock))->read($reply, CallBounds::of());
+        self::assertSame('{"id":"a"', $response->body);
+        self::assertNull($response->unsupportedEncoding);
     }
 
     /**
      * @param list<Deadline> $bounds
      */
-    private function failureOf(BodyReader $reader, Reply $reply, array $bounds): BodyReadFailure
+    private function failureOf(BodyReader $reader, Reply $reply, array $bounds, ?Deadline $attempt = null): BodyReadFailure
     {
         try {
-            $reader->read($reply, CallBounds::of(...$bounds));
+            $reader->read($reply, CallBounds::of(...$bounds), $attempt);
         } catch (BodyReadFailure $failure) {
             return $failure;
         }

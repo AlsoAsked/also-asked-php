@@ -46,5 +46,13 @@ final class ConformanceRequiresTest extends TestCase
             "symfony-curl: the HTTP stack doesn't resend a request after a connection reset",
             $reason->invoke(null, 'symfony-curl', 'wire/reset-before-write', null),
         );
+        self::assertSame(
+            "symfony-native: Symfony's native client reports a header timeout and a connection reset as the same TransportException, so the timeout class has no native type",
+            $reason->invoke(null, 'symfony-native', 'wire/slow-headers', null),
+        );
+        self::assertSame(
+            'symfony-psr18: a PSR-18 client owns its timeout, so a one-term performSearch POST is asynchronous',
+            $reason->invoke(null, 'symfony-psr18', 'requests/user-agent-and-accept-injected', null),
+        );
     }
 }

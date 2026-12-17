@@ -10,7 +10,7 @@ use AlsoAsked\Api\Enum\WebhookFormatValue;
 use AlsoAsked\Api\Model\WebhookEvent;
 
 /**
- * Parses the body of an authentic version 1.1 webhook into a WebhookEvent.
+ * Parses the body of a verified version 1.1 webhook into a WebhookEvent.
  *
  * It verifies nothing: the caller has checked the signature.
  *
@@ -29,7 +29,10 @@ final class WebhookEventHydrator
     {
         $body = Json::object(Json::parse($raw), 'body is not a JSON object');
         if (!\array_key_exists('event_id', $body)) {
-            throw new DecodeFailure('The webhook body was created through API v1, which this SDK does not decode.');
+            throw new DecodeFailure(
+                'The webhook body was created through API v1, which this SDK does not decode.',
+                v1Webhook: true,
+            );
         }
         $eventId = $body['event_id'];
         if (!\is_string($eventId)) {

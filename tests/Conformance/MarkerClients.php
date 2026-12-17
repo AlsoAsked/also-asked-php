@@ -88,6 +88,12 @@ final class MarkerClients
             public function __construct(private Transport $inner) {}
 
             #[\Override]
+            public function hasKnownTimeout(): bool
+            {
+                return $this->inner->hasKnownTimeout();
+            }
+
+            #[\Override]
             public function send(Request $request): Reply
             {
                 return $this->inner->send(new Request(
@@ -95,9 +101,8 @@ final class MarkerClients
                     $request->url,
                     [...$request->headers, MarkerClients::HEADER => '1'],
                     $request->body,
-                    $request->timeToHeaders,
+                    $request->requestTimeout,
                     $request->bodyInactivityLimit,
-                    $request->totalLimit,
                 ));
             }
         };

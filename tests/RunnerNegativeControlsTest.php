@@ -89,6 +89,7 @@ final class RunnerNegativeControlsTest extends TestCase
             'kind' => 'scenario',
             'pass' => 'in-process',
             'steps' => ['s1' => $this->observe(new \RuntimeException("bad signature with {$key}"), $expected)],
+            'requests' => [],
         ];
         $scenario['expect'] = ['steps' => ['s1' => $expected]];
         $result = Checker::resultForScenario($scenario, $observation);
@@ -163,6 +164,7 @@ final class RunnerNegativeControlsTest extends TestCase
             'kind' => 'scenario',
             'pass' => 'in-process',
             'steps' => ['s1' => $this->observe($actual, $expected)],
+            'requests' => [],
         ];
 
         return Checker::resultForScenario($scenario, $observation);

@@ -80,8 +80,8 @@ final class Response
     /**
      * Seconds to wait from a `Retry-After`: delta seconds, or an HTTP date minus the response's `Date`.
      *
-     * Either form is clamped to 0 … 31536000 seconds (365 days), and a run of digits of any length is read as text, so
-     * it never overflows. Both headers accept IMF-fixdate, RFC 850 and asctime; an unusable `Date` counts as absent
+     * Seconds use PHP's integer parsing, so overflow is unparsable, and every delay clamps to 0 … 31536000 seconds
+     * (365 days). Both headers accept IMF-fixdate, RFC 850 and asctime; an unusable `Date` counts as absent
      * (CONTRACT.md, "Rate limits").
      *
      * @param float $now the local clock, used only when the response has no usable `Date`
@@ -92,12 +92,9 @@ final class Response
         if ($value === null) {
             return null;
         }
-        if (Headers::isDigits($value)) {
-            $significant = \ltrim($value, '0');
-
-            $seconds = \strlen($significant) > 9 ? self::MAX_RETRY_AFTER : (float) $significant;
-
-            return \min(self::MAX_RETRY_AFTER, $seconds);
+        $seconds = Headers::integer($value);
+        if ($seconds !== null) {
+            return \min(self::MAX_RETRY_AFTER, (float) $seconds);
         }
         $at = self::httpDate($value);
         if ($at === null) {
@@ -200,13 +197,6 @@ final class Response
             $date = \DateTimeImmutable::createFromFormat($format, $value, $utc);
             $errors = \DateTimeImmutable::getLastErrors();
             if ($date === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
-                continue;
-            }
-            $weekday = \strstr($value, ',', true);
-            if ($weekday === false) {
-                $weekday = \substr($value, 0, 3);
-            }
-            if (\strcasecmp($date->format(\strlen($weekday) === 3 ? 'D' : 'l'), $weekday) !== 0) {
                 continue;
             }
 

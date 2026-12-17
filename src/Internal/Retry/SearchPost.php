@@ -63,9 +63,6 @@ final readonly class SearchPost extends BaseCall
     public function payload(float $timeout, AttemptLog $log): array
     {
         $async = $log->sendsAsync() || $this->mustBeAsync($timeout);
-        if ($async && $this->limits()->timeoutIsDefault) {
-            $timeout = \min($timeout, Defaults::REQUEST_TIMEOUT_OTHER);
-        }
         $headers = ['Content-Type' => 'application/json'];
         $key = $this->ledger->idempotencyKey();
         if ($key !== null) {

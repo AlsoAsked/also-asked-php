@@ -5,38 +5,12 @@ declare(strict_types=1);
 namespace AlsoAsked\Api\Tests\Conformance;
 
 /**
- * Drives the conformance repository's central observation checker: one persistent Python process for the PHPUnit
- * suite's many single observations, and the command-line checker for a whole results document.
+ * Drives the conformance repository's central observation checker: one persistent `--serve` Python process for the
+ * PHPUnit suite's many single observations, and the command-line checker for a whole results document.
  */
 final class Checker
 {
     private const string FORMAT = 'also-asked-observations/1';
-
-    private const string BRIDGE = <<<'PY'
-        import json
-        import sys
-        from pathlib import Path
-
-        sys.path.insert(0, sys.argv[1])
-        from tools import check_observations, checker_vectors
-        from tools.common import load_json
-
-        manifest = load_json(Path(sys.argv[2]))
-        for line in sys.stdin:
-            request = json.loads(line)
-            operation = request["op"]
-            if operation == "document":
-                answer = check_observations.check_document(request["document"], manifest, "php")
-            elif operation == "scenario":
-                answer = check_observations.result_for_scenario(
-                    request["scenario"], request["observation"], language="php"
-                )
-            elif operation == "vectors":
-                answer = checker_vectors.check()
-            else:
-                raise ValueError(f"unknown checker operation {operation!r}")
-            print(json.dumps(answer), flush=True)
-        PY;
 
     /** @var null|resource */
     private static mixed $process = null;
@@ -83,6 +57,23 @@ final class Checker
         $result = self::request(['op' => 'scenario', 'scenario' => $scenario, 'observation' => $observation]);
         if (!\is_array($result)) {
             throw new \RuntimeException('The central checker gave no scenario result');
+        }
+
+        return $result;
+    }
+
+    /**
+     * Return the result entry for one webhook vector observation.
+     *
+     * @param array<string, mixed> $observation
+     *
+     * @return array<string, mixed>
+     */
+    public static function resultForVector(string $name, array $observation): array
+    {
+        $result = self::request(['op' => 'vector', 'name' => $name, 'observation' => $observation]);
+        if (!\is_array($result)) {
+            throw new \RuntimeException('The central checker gave no vector result');
         }
 
         return $result;
@@ -187,7 +178,12 @@ final class Checker
             throw new \RuntimeException("The central checker exited: {$error}");
         }
 
-        return \json_decode($answer, true, 512, JSON_THROW_ON_ERROR);
+        $decoded = \json_decode($answer, true, 512, JSON_THROW_ON_ERROR);
+        if (\is_array($decoded) && isset($decoded['error']) && \is_string($decoded['error'])) {
+            throw new \RuntimeException("The central checker failed: {$decoded['error']}");
+        }
+
+        return $decoded;
     }
 
     private static function start(): void
@@ -202,7 +198,7 @@ final class Checker
             2 => ['file', self::$errorFile, 'w'],
         ];
         $process = \proc_open(
-            ['python3', '-u', '-c', self::BRIDGE, Support::root(), Support::root().'/scenarios/manifest.json'],
+            ['python3', '-u', Support::root().'/tools/check_observations.py', '--serve', '--language', 'php'],
             $descriptors,
             $pipes,
         );

@@ -30,7 +30,7 @@ final class PsrBody implements BodyStream
             }
             $chunk = $this->stream->read(self::CHUNK_BYTES);
         } catch (\Throwable $failure) {
-            throw new BodyFailure('The response body broke: '.$failure->getMessage(), Wire::looksLikeTimeout($failure), $failure);
+            throw new BodyFailure('The response body broke: '.$failure->getMessage(), Wire::isTimeout($failure), $failure);
         }
 
         return $chunk === '' && $this->ended() ? null : $chunk;

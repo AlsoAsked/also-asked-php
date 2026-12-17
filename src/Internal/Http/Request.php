@@ -20,11 +20,9 @@ final readonly class Request
         public string $url,
         public array $headers,
         public ?string $body,
-        /** The time-to-headers limit of the attempt, in seconds. */
-        public float $timeToHeaders,
-        /** The longest gap without body bytes, in seconds. */
+        /** The total limit of the attempt, including the response body, in seconds. */
+        public float $requestTimeout,
+        /** The longest gap without body bytes after the response headers, in seconds. */
         public float $bodyInactivityLimit,
-        /** The time left to the call's deadline or wait timeout, or null when neither is set. */
-        public ?float $totalLimit,
     ) {}
 }

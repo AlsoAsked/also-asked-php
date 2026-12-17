@@ -10,6 +10,7 @@ use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\RateLimitException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\Internal\CallbackLogger;
 use AlsoAsked\Api\Internal\ClientFactory;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Defaults;
@@ -24,6 +25,7 @@ use AlsoAsked\Api\Model\Search;
 use AlsoAsked\Api\Model\SearchPage;
 use AlsoAsked\Api\Model\SearchSummary;
 use Psr\Http\Client\ClientInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -51,8 +53,7 @@ final class AlsoAskedClient
      *                                      pass Sandbox in tests
      * @param null|string $baseUrl the origin plus the version path, for example a mock server's; turns off the
      *                             key-prefix check. https, or http to a loopback host only
-     * @param null|float|int $requestTimeout seconds per attempt; the default is 130 for a synchronous performSearch()
-     *                                       POST and 30 for the rest
+     * @param null|float|int $requestTimeout total seconds per attempt, including the response body; the default is 130
      * @param int $maxRetries retries after no response, a 5xx or a 429; 0 turns them off
      * @param float|int $maxRetryWait the longest 429 Retry-After to sleep before a retry, in seconds; a longer one
      *                                raises at once, and 0 raises on any Retry-After.
@@ -65,10 +66,15 @@ final class AlsoAskedClient
      *                                                             timeouts and no-redirect for Guzzle and Symfony;
      *                                                             another client owns its timeouts and redirects, and a
      *                                                             client that follows redirects sends the `X-Api-Key`
-     *                                                             header to the new host: turn redirects off in it
+     *                                                             header to the new host: turn redirects off in it.
+     *                                                             A PSR-18 client's timeout is unknown to the SDK, so
+     *                                                             performSearch() sends its first search POST as
+     *                                                             `async: true` through one
      * @param null|string $userAgentSuffix appended to the User-Agent after a space
-     * @param null|callable(string): void $logger receives one human-readable diagnostic per request attempt, retry or
-     *                                            response; its messages never include the API key
+     * @param null|callable(string): void|LoggerInterface $logger receives one debug diagnostic per request attempt,
+     *                                                            retry or response; its exceptions are caught and
+     *                                                            dropped, and its messages never include the API key,
+     *                                                            request or response bodies, or full headers
      *
      * @throws ConfigurationException when the key, the environment or the base URL is invalid
      */
@@ -82,7 +88,7 @@ final class AlsoAskedClient
         float|int $maxRetryWait = Defaults::MAX_RETRY_WAIT,
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
-        ?callable $logger = null,
+        callable|LoggerInterface|null $logger = null,
     ) {
         $this->engine = ClientFactory::production(
             new Config(
@@ -94,7 +100,7 @@ final class AlsoAskedClient
                     $maxRetries,
                     $maxRetryWait,
                     $userAgentSuffix,
-                    $logger === null ? null : \Closure::fromCallable($logger),
+                    $logger instanceof LoggerInterface ? $logger : ($logger === null ? null : new CallbackLogger($logger)),
                 ),
             ),
             $httpClient,
@@ -149,10 +155,12 @@ final class AlsoAskedClient
      * $client = AlsoAskedClient::fromEnv();
      * ```
      *
-     * @param null|float|int $requestTimeout seconds
+     * @param null|float|int $requestTimeout total seconds per attempt, including the response body
      * @param float|int $maxRetryWait seconds
-     * @param null|callable(string): void $logger receives one human-readable diagnostic per request attempt, retry or
-     *                                            response; its messages never include the API key
+     * @param null|callable(string): void|LoggerInterface $logger receives one debug diagnostic per request attempt,
+     *                                                            retry or response; its exceptions are caught and
+     *                                                            dropped, and its messages never include the API key,
+     *                                                            request or response bodies, or full headers
      *
      * @throws ConfigurationException when `ALSOASKED_API_KEY` is unset or invalid
      */
@@ -164,7 +172,7 @@ final class AlsoAskedClient
         float|int $maxRetryWait = Defaults::MAX_RETRY_WAIT,
         ClientInterface|HttpClientInterface|null $httpClient = null,
         ?string $userAgentSuffix = null,
-        ?callable $logger = null,
+        callable|LoggerInterface|null $logger = null,
     ): self {
         $apiKey = Config::environmentVariable('ALSOASKED_API_KEY');
         if ($apiKey === null || $apiKey === '') {
@@ -212,7 +220,8 @@ final class AlsoAskedClient
      *
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time, bounding the whole call
      *                                                    with its retries and sleeps
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -245,7 +254,8 @@ final class AlsoAskedClient
      * @param null|int $page the page number; the API's default is 1
      * @param null|int $count searches per page, 1 to 100; the API's default is 10
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -276,7 +286,8 @@ final class AlsoAskedClient
      * @param string $searchId the search ID, ASCII letters and digits
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time; without one, reading a
      *                                                    large body is bounded only per gap
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -307,7 +318,8 @@ final class AlsoAskedClient
      *
      * @param string $searchId the search ID, ASCII letters and digits
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -360,7 +372,8 @@ final class AlsoAskedClient
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|float|int $waitTimeout seconds for the whole call, polls included; default 1200
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -410,7 +423,8 @@ final class AlsoAskedClient
      *                                   merges those that become equal
      * @param null|SearchOptions $options the other search inputs, including the idempotency key
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -443,7 +457,8 @@ final class AlsoAskedClient
      * @param string $searchId the search ID, ASCII letters and digits
      * @param null|float|int $waitTimeout seconds for the whole call; default 1200
      * @param null|\DateTimeInterface|float|int $deadline seconds from now, or a point in time
-     * @param null|float|int $requestTimeout seconds per attempt for this call, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for this call, including the body, or null for the
+     *                                       client's option
      * @param null|int $maxRetries retries for this call, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After this call sleeps, or null for the client's option
      *
@@ -480,7 +495,8 @@ final class AlsoAskedClient
      * @param null|int $count searches per request, 1 to 100; default 100
      * @param null|\DateTimeInterface|float|int $deadline seconds from now bounding each page request, or a point in
      *                                                    time bounding the whole walk
-     * @param null|float|int $requestTimeout seconds per attempt for each page request, or null for the client's option
+     * @param null|float|int $requestTimeout total seconds per attempt for each page request, including the body, or
+     *                                       null for the client's option
      * @param null|int $maxRetries retries for each page request, or null for the client's option
      * @param null|float|int $maxRetryWait the longest 429 Retry-After each page request sleeps, or null for the client's
      *                                     option

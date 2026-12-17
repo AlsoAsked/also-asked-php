@@ -43,8 +43,8 @@ final class Webhooks
      *                                                      `$_SERVER` keys (`HTTP_X_ALSOASKED_SIGNATURE`) work too
      * @param string $signingKey the webhook signing key, for example from `ALSOASKED_WEBHOOK_SIGNING_KEY`
      *
-     * @throws WebhookVerificationException when the request isn't authentic or is too old: answer 401
-     * @throws WebhookMalformedBodyException when the body is authentic but unusable: answer 2xx and log it
+     * @throws WebhookVerificationException when the request fails verification or is too old: answer 401
+     * @throws WebhookMalformedBodyException when the body passed verification but is unusable: answer 2xx and log it
      * @throws ConfigurationException when the signing key is empty, or starts or ends with a space, a control character
      *                                or a character that isn't printable ASCII
      */

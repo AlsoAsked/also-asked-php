@@ -19,7 +19,10 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Client\ClientInterface as PsrClient;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Log\AbstractLogger;
 
 /**
  * @internal
@@ -264,6 +267,99 @@ final class AlsoAskedClientTest extends TestCase
         }
 
         self::assertTrue(self::anyContains($messages, 'GET /account'));
+    }
+
+    public function testAPsr3LoggerReceivesDebugDiagnostics(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<array{level: mixed, message: string}> */
+            public array $records = [];
+
+            /**
+             * @param mixed $level
+             * @param array<array-key, mixed> $context
+             */
+            #[\Override]
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->records[] = ['level' => $level, 'message' => (string) $message];
+            }
+        };
+        $stack = HandlerStack::create(new MockHandler([new Response(200, ['Content-Type' => 'application/json'], '{"id":"a-1"}')]));
+        $client = new AlsoAskedClient(
+            self::SANDBOX_KEY,
+            maxRetries: 0,
+            httpClient: new \GuzzleHttp\Client(['handler' => $stack]),
+            logger: $logger,
+        );
+
+        $client->getAccount();
+
+        self::assertNotSame([], $logger->records);
+        foreach ($logger->records as $record) {
+            self::assertSame('debug', $record['level']);
+            self::assertStringNotContainsString(self::SANDBOX_KEY, $record['message']);
+        }
+    }
+
+    public function testAThrowingLoggerDoesNotLoseACreatedSearch(): void
+    {
+        foreach ([
+            static function (string $message): void {
+                throw new \RuntimeException('The callable logger throws.');
+            },
+            new class extends AbstractLogger {
+                /**
+                 * @param mixed $level
+                 * @param array<array-key, mixed> $context
+                 */
+                #[\Override]
+                public function log($level, string|\Stringable $message, array $context = []): void
+                {
+                    throw new \RuntimeException('The PSR-3 logger throws.');
+                }
+            },
+        ] as $logger) {
+            $stack = HandlerStack::create(new MockHandler([
+                new Response(200, ['Content-Type' => 'application/json'], '{"id":"a-1","status":"success","queries":[]}'),
+            ]));
+            $client = new AlsoAskedClient(
+                self::SANDBOX_KEY,
+                maxRetries: 0,
+                httpClient: new \GuzzleHttp\Client(['handler' => $stack]),
+                logger: $logger,
+            );
+
+            $search = $client->performSearch('one');
+
+            self::assertSame('a-1', $search->id);
+            self::assertNotNull($search->meta?->idempotencyKey);
+        }
+    }
+
+    public function testAPsr18ClientSendsTheFirstSearchPostAsynchronous(): void
+    {
+        $psr = new class implements PsrClient {
+            public ?string $body = null;
+
+            #[\Override]
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->body = (string) $request->getBody();
+
+                return new Response(200, ['Content-Type' => 'application/json'], '{"id":"a-1","status":"success","queries":[]}');
+            }
+        };
+        $client = new AlsoAskedClient(self::SANDBOX_KEY, maxRetries: 0, httpClient: $psr);
+
+        $search = $client->performSearch('one');
+
+        self::assertSame('a-1', $search->id);
+        $body = $psr->body;
+        self::assertIsString($body);
+        $decoded = \json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+        self::assertTrue($decoded['async'] ?? null);
     }
 
     public function testPerCallOptionsAreValidatedBeforeAnythingIsSent(): void

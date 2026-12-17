@@ -9,6 +9,7 @@ use AlsoAsked\Api\Enum\Language;
 use AlsoAsked\Api\Exception\ConfigurationException;
 use AlsoAsked\Api\Exception\InvalidArgumentException;
 use AlsoAsked\Api\Exception\SearchOutcomeUnknownException;
+use AlsoAsked\Api\Internal\CallbackLogger;
 use AlsoAsked\Api\Internal\Config;
 use AlsoAsked\Api\Internal\Error\ErrorContext;
 use AlsoAsked\Api\Internal\Http\Request as HttpRequest;
@@ -234,7 +235,7 @@ final class InputUnitTest extends TestCase
 
             return $next($request, $options);
         });
-        $request = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, null);
+        $request = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0);
 
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack])))->send($request);
         $options = $seen->getArrayCopy();
@@ -256,7 +257,7 @@ final class InputUnitTest extends TestCase
             self::assertIsArray($options['curl'] ?? null);
         }
 
-        $bounded = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0, 7.0);
+        $bounded = new HttpRequest('GET', 'http://127.0.0.1/v1.1/account', [], null, 5.0, 5.0);
         (new GuzzleTransport(new GuzzleClient(['handler' => $stack])))->send($bounded);
         $total = $seen->getArrayCopy();
         self::assertSame(5.0, $total['timeout'] ?? null);
@@ -306,9 +307,9 @@ final class InputUnitTest extends TestCase
     public function testTheLogOptionRedactsTheApiKey(): void
     {
         $messages = [];
-        $config = new Config('aa-sandbox-k', null, null, new Tuning(null, 2, 60, null, static function (string $message) use (&$messages): void {
+        $config = new Config('aa-sandbox-k', null, null, new Tuning(null, 2, 60, null, new CallbackLogger(static function (string $message) use (&$messages): void {
             $messages[] = $message;
-        }));
+        })));
         $config->log('request failed with aa-sandbox-k in the body');
 
         self::assertSame(['request failed with [redacted] in the body'], $messages);
