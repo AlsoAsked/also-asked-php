@@ -6,6 +6,8 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-18
+
 ### Fixed
 
 - The Laravel webhook example no longer says the event ID can be null.
@@ -137,7 +139,8 @@ Version 2.0.0 replaces the generated version 1 client with a hand-written SDK fo
 
 - Initial release.
 
-[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/AlsoAsked/also-asked-php/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/AlsoAsked/also-asked-php/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/AlsoAsked/also-asked-php/compare/v2.0.1...v3.0.0
 [2.0.1]: https://github.com/AlsoAsked/also-asked-php/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/AlsoAsked/also-asked-php/compare/v1.1.0...v2.0.0

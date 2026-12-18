@@ -11,7 +11,7 @@ namespace AlsoAsked\Api\Internal;
  */
 final class Defaults
 {
-    public const VERSION = '3.0.0';
+    public const VERSION = '3.0.1';
     public const LIVE_BASE_URL = 'https://alsoaskedapi.com/v1.1';
     public const SANDBOX_BASE_URL = 'https://sandbox.alsoaskedapi.com/v1.1';
     public const REQUEST_TIMEOUT = 130.0;
