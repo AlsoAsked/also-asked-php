@@ -19,11 +19,11 @@ final class ProcessFinishedSearch implements ShouldQueue
     use Queueable;
 
     /**
-     * Queue the search ID and the event ID to deduplicate on (null for a v1 body).
+     * Queue the search ID and the event ID to deduplicate on.
      */
     public function __construct(
         public readonly string $searchId,
-        public readonly ?string $eventId,
+        public readonly string $eventId,
     ) {}
 
     /**
