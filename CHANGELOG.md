@@ -6,6 +6,10 @@ All notable changes to this package are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- The Laravel webhook example no longer says the event ID can be null.
+
 ## [3.0.0] - 2026-12-17
 
 ### Added
